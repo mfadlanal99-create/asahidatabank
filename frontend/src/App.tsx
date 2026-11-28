@@ -1,0 +1,605 @@
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  Activity,
+  AlertTriangle,
+  Bell,
+  Building2,
+  CalendarClock,
+  ClipboardList,
+  Cpu,
+  FileText,
+  LayoutGrid,
+  LogOut,
+  Moon,
+  Package,
+  Plus,
+  Repeat,
+  Search,
+  ShieldAlert,
+  ShoppingCart,
+  Sun,
+} from "lucide-react";
+import { api } from "./api";
+import { AssetsView } from "./components/AssetsView";
+import { CommandCenter } from "./components/CommandCenter";
+import { CreateModal } from "./components/CreateModal";
+import { GeminiCommandBar } from "./components/GeminiCommandBar";
+import { HandoversView } from "./components/HandoversView";
+import { LoginPage } from "./components/LoginPage";
+import { NotificationPanel } from "./components/NotificationPanel";
+import { PortalSelector } from "./components/PortalSelector";
+import { PartsView } from "./components/PartsView";
+import { PermitsView } from "./components/PermitsView";
+import { PurchaseOrdersView } from "./components/PurchaseOrdersView";
+import {
+  BreakdownsView,
+  DocumentsView,
+  SchedulesView,
+} from "./components/VaultScheduleRcaViews";
+import { VendorsView } from "./components/VendorsView";
+import { WorkOrdersView } from "./components/WorkOrdersView";
+import type {
+  ActivityItem,
+  Asset,
+  BreakdownLog,
+  DashboardSummary,
+  DocumentItem,
+  MaintenanceSchedule,
+  PurchaseOrder,
+  ReliabilityAnalytics,
+  SafetyPermit,
+  ShiftHandover,
+  SparePart,
+  UserProfile,
+  Vendor,
+  WorkOrder,
+} from "./types";
+import type { Tab } from "./utils";
+
+const NAV_ITEMS: { id: Tab; label: string; icon: typeof Activity }[] = [
+  { id: "dashboard", label: "Command Center", icon: Activity },
+  { id: "work_orders", label: "Work Orders", icon: ClipboardList },
+  { id: "assets", label: "Asset Registry", icon: Cpu },
+  { id: "parts", label: "MRO Inventory", icon: Package },
+  { id: "purchase_orders", label: "Purchase Orders", icon: ShoppingCart },
+  { id: "vendors", label: "Vendors CRM", icon: Building2 },
+  { id: "permits", label: "Safety & LOTO", icon: ShieldAlert },
+  { id: "handovers", label: "Shift Log", icon: Repeat },
+  { id: "schedules", label: "PM Schedule", icon: CalendarClock },
+  { id: "breakdowns", label: "RCA Logs", icon: AlertTriangle },
+  { id: "documents", label: "Document Vault", icon: FileText },
+];
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>("dashboard");
+  const [dark, setDark] = useState(false);
+  const [user, setUser] = useState<UserProfile | null>(() => {
+    try {
+      const token = localStorage.getItem("adb_token");
+      const raw = localStorage.getItem("adb_user");
+      return token && raw ? (JSON.parse(raw) as UserProfile) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [platform, setPlatform] = useState<"portal" | "databank" | "smts">("portal");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
+  const [parts, setParts] = useState<SparePart[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
+  const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const [schedules, setSchedules] = useState<MaintenanceSchedule[]>([]);
+  const [breakdowns, setBreakdowns] = useState<BreakdownLog[]>([]);
+  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [permits, setPermits] = useState<SafetyPermit[]>([]);
+  const [handovers, setHandovers] = useState<ShiftHandover[]>([]);
+  const [analytics, setAnalytics] = useState<ReliabilityAnalytics | null>(null);
+  const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [toast, setToast] = useState("");
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  }, [dark]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [tab]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen(true);
+      } else if (e.key === "Escape") {
+        setSearchOpen(false);
+        setNotifOpen(false);
+        setModalOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 3200);
+  };
+
+  const loadAll = async (query = "") => {
+    try {
+      const [sum, a, wo, p, po, v, d, s, b, act, perm, ho, rel] = await Promise.all([
+        api.getSummary(),
+        api.getAssets(query),
+        api.getWorkOrders(query),
+        api.getParts(query),
+        api.getPurchaseOrders(query),
+        api.getVendors(query),
+        api.getDocuments(query),
+        api.getSchedules(),
+        api.getBreakdowns(query),
+        api.getActivity(20),
+        api.getPermits(query),
+        api.getHandovers(),
+        api.getReliabilityAnalytics(),
+      ]);
+      setSummary(sum);
+      setAssets(a);
+      setWorkOrders(wo);
+      setParts(p);
+      setPurchaseOrders(po);
+      setVendors(v);
+      setDocuments(d);
+      setSchedules(s);
+      setBreakdowns(b);
+      setActivity(act);
+      setPermits(perm);
+      setHandovers(ho);
+      setAnalytics(rel);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to sync data");
+    }
+  };
+
+  useEffect(() => {
+    if (user) {
+      loadAll();
+    }
+  }, [user]);
+
+  const handleSignOut = () => {
+    localStorage.removeItem("adb_token");
+    localStorage.removeItem("adb_user");
+    setProfileOpen(false);
+    setUser(null);
+  };
+
+  const userInitials = user
+    ? user.full_name
+        .split(" ")
+        .map((w) => w[0])
+        .slice(0, 2)
+        .join("")
+        .toUpperCase()
+    : "AE";
+
+  const fabLabel =
+    tab === "work_orders"
+      ? "New Work Order"
+      : tab === "assets"
+        ? "New Asset"
+        : tab === "parts"
+          ? "Add Spare Part"
+          : tab === "purchase_orders"
+            ? "New PO"
+            : tab === "vendors"
+              ? "Add Vendor"
+              : tab === "permits"
+                ? "Issue Permit"
+                : tab === "handovers"
+                  ? "New Handover"
+                  : tab === "documents"
+                  ? "Upload File"
+                  : tab === "schedules"
+                    ? "Add Schedule"
+                    : tab === "breakdowns"
+                      ? "Log Incident"
+                      : null;
+
+  const todayStr = new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+  const activeNavLabel = NAV_ITEMS.find((n) => n.id === tab)?.label ?? "Command Center";
+
+  return (
+    <AnimatePresence mode="wait">
+      {!user ? (
+        <LoginPage
+          key="login"
+          dark={dark}
+          onToggleDark={() => setDark(!dark)}
+          onSuccess={(res) => {
+            localStorage.setItem("adb_token", res.access_token);
+            localStorage.setItem("adb_user", JSON.stringify(res.user));
+            setUser(res.user);
+            setPlatform("portal");
+          }}
+        />
+      ) : platform === "portal" ? (
+        <PortalSelector
+          key="portal"
+          user={user}
+          summary={summary}
+          dark={dark}
+          onToggleDark={() => setDark(!dark)}
+          onSelect={(next) => setPlatform(next)}
+          onLogout={() => {
+            localStorage.removeItem("adb_token");
+            localStorage.removeItem("adb_user");
+            setUser(null);
+            setPlatform("portal");
+          }}
+        />
+      ) : platform === "smts" ? (
+        <motion.div
+          key="smts"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.22 }}
+          style={{ width: "100vw", height: "100vh", position: "relative", overflow: "hidden", background: "var(--bg-canvas)" }}
+        >
+          <div
+            style={{
+              position: "fixed",
+              bottom: 18,
+              right: 20,
+              zIndex: 90,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "6px 10px",
+              borderRadius: 999,
+              background: "var(--bg-surface)",
+              boxShadow: "var(--shadow-float)",
+              border: "1px solid var(--border-card)",
+            }}
+          >
+            <button type="button" className="gm-btn gm-btn-tonal gm-btn-sm" onClick={() => setPlatform("portal")}>
+              <LayoutGrid size={14} /> Portal
+            </button>
+            <button type="button" className="gm-btn gm-btn-aurora gm-btn-sm" onClick={() => setPlatform("databank")}>
+              Switch to Data Bank
+            </button>
+          </div>
+          <iframe src="/smts/" title="Asahi SMTS" style={{ width: "100%", height: "100%", border: "none", display: "block" }} />
+        </motion.div>
+      ) : (
+        <motion.div
+          key="workspace"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.22 }}
+        >
+          <div className="th-shell">
+        {/* Restored Floating Left Icon Rail */}
+        <aside className="th-rail" aria-label="Primary Navigation">
+          <div className="th-rail-top">
+            <div className="th-brand-mark" onClick={() => setTab("dashboard")} title="Asahimas Data Bank">
+              ADB
+            </div>
+
+            <div className="th-rail-pill">
+              {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  className={`th-rail-btn ${tab === id ? "active" : ""}`}
+                  onClick={() => setTab(id)}
+                  aria-label={label}
+                >
+                  <Icon size={17} />
+                  <span className="th-rail-tooltip">{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="th-rail-pill">
+            <button
+              className="th-rail-btn"
+              onClick={() => setNotifOpen(true)}
+              aria-label="Notifications"
+            >
+              <Bell size={17} />
+              {activity.length > 0 && <span className="th-unread-dot" />}
+              <span className="th-rail-tooltip">Notifications</span>
+            </button>
+            <button
+              className="th-rail-btn"
+              onClick={() => setSearchOpen(true)}
+              aria-label="AI Search (Ctrl+K)"
+            >
+              <Search size={17} />
+              <span className="th-rail-tooltip">AI Search (Ctrl+K)</span>
+            </button>
+            <button
+              className="th-rail-btn"
+              onClick={() => setDark(!dark)}
+              aria-label="Toggle Theme"
+            >
+              {dark ? <Sun size={17} /> : <Moon size={17} />}
+              <span className="th-rail-tooltip">{dark ? "Light Mode" : "Dark Mode"}</span>
+            </button>
+            <div style={{ position: "relative" }}>
+              <button
+                className="th-avatar-btn"
+                onClick={() => setProfileOpen(!profileOpen)}
+                title={user.full_name}
+              >
+                {userInitials}
+              </button>
+              <AnimatePresence>
+                {profileOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.95, y: 6 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.95, y: 6 }}
+                    transition={{ duration: 0.16 }}
+                    style={{
+                      position: "fixed",
+                      left: 96,
+                      bottom: 20,
+                      width: 240,
+                      padding: 16,
+                      borderRadius: 16,
+                      background: "var(--bg-surface)",
+                      boxShadow: "var(--shadow-float)",
+                      border: "1px solid var(--border-card)",
+                      zIndex: 85,
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 10,
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{user.full_name}</div>
+                      <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>{user.role}</div>
+                      <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{user.department}</div>
+                    </div>
+                    <button
+                      className="gm-btn gm-btn-err gm-btn-sm"
+                      style={{ width: "100%" }}
+                      onClick={handleSignOut}
+                    >
+                      <LogOut size={13} /> Sign Out
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </aside>
+
+        {/* Main Content */}
+        <main className="th-main">
+          <header className="th-header">
+            <div>
+              <div className="th-date">{todayStr} · Shift A</div>
+              <h1 className="th-greeting">
+                {tab === "dashboard" ? `Good morning, ${user.full_name}` : activeNavLabel}
+              </h1>
+            </div>
+
+            <div className="th-header-right">
+              <div className="th-plant-pill">
+                <span className="th-plant-circle">AS</span>
+                <div style={{ lineHeight: 1.2 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>Asahimas Plant</div>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Line 1 &amp; Utilities</div>
+                </div>
+              </div>
+
+              <button
+                className="gm-btn gm-btn-tonal gm-btn-sm"
+                onClick={() => setPlatform("portal")}
+                title="Switch between Data Bank & Asahi SMTS"
+              >
+                <LayoutGrid size={14} />
+                <span>Switch App</span>
+              </button>
+
+              <button
+                className="gm-btn gm-btn-tonal gm-btn-sm"
+                onClick={() => setNotifOpen(true)}
+                aria-label="Open Notifications"
+              >
+                <Bell size={15} />
+                <span>Alerts</span>
+              </button>
+
+              {fabLabel && (
+                <button className="gm-btn gm-btn-aurora gm-btn-sm" onClick={() => setModalOpen(true)}>
+                  <Plus size={14} />
+                  <span>{fabLabel}</span>
+                </button>
+              )}
+            </div>
+          </header>
+
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={tab}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              style={{ display: "flex", flexDirection: "column", gap: 18 }}
+            >
+              {tab === "dashboard" && summary && (
+                <CommandCenter
+                  summary={summary}
+                  assets={assets}
+                  schedules={schedules}
+                  breakdowns={breakdowns}
+                  workOrders={workOrders}
+                  parts={parts}
+                  purchaseOrders={purchaseOrders}
+                  permits={permits}
+                  activity={activity}
+                  analytics={analytics}
+                  onNavigate={setTab}
+                  onRefresh={() => loadAll(search)}
+                  onToast={showToast}
+                />
+              )}
+
+              {tab === "work_orders" && (
+                <WorkOrdersView
+                  workOrders={workOrders}
+                  assets={assets}
+                  vendors={vendors}
+                  onRefresh={() => loadAll(search)}
+                  onToast={showToast}
+                />
+              )}
+
+              {tab === "assets" && (
+                <AssetsView
+                  assets={assets}
+                  documents={documents}
+                  schedules={schedules}
+                  breakdowns={breakdowns}
+                  workOrders={workOrders}
+                  onRefresh={() => loadAll(search)}
+                  onToast={showToast}
+                />
+              )}
+
+              {tab === "parts" && (
+                <PartsView
+                  parts={parts}
+                  assets={assets}
+                  vendors={vendors}
+                  onRefresh={() => loadAll(search)}
+                  onToast={showToast}
+                />
+              )}
+
+              {tab === "purchase_orders" && (
+                <PurchaseOrdersView
+                  purchaseOrders={purchaseOrders}
+                  vendors={vendors}
+                  parts={parts}
+                  onRefresh={() => loadAll(search)}
+                  onToast={showToast}
+                />
+              )}
+
+              {tab === "vendors" && (
+                <VendorsView
+                  vendors={vendors}
+                  onRefresh={() => loadAll(search)}
+                  onToast={showToast}
+                />
+              )}
+
+              {tab === "permits" && (
+                <PermitsView
+                  permits={permits}
+                  assets={assets}
+                  workOrders={workOrders}
+                  onRefresh={() => loadAll(search)}
+                  onToast={showToast}
+                />
+              )}
+
+              {tab === "handovers" && (
+                <HandoversView
+                  handovers={handovers}
+                  user={user}
+                  onRefresh={() => loadAll(search)}
+                  onToast={showToast}
+                />
+              )}
+
+              {tab === "documents" && (
+                <DocumentsView
+                  documents={documents}
+                  assets={assets}
+                  onRefresh={() => loadAll(search)}
+                  onToast={showToast}
+                />
+              )}
+
+              {tab === "schedules" && (
+                <SchedulesView
+                  schedules={schedules}
+                  assets={assets}
+                  onRefresh={() => loadAll(search)}
+                  onToast={showToast}
+                />
+              )}
+
+              {tab === "breakdowns" && (
+                <BreakdownsView
+                  breakdowns={breakdowns}
+                  assets={assets}
+                  onRefresh={() => loadAll(search)}
+                  onToast={showToast}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
+
+      <NotificationPanel
+        open={notifOpen}
+        activity={activity}
+        onClose={() => setNotifOpen(false)}
+        onNavigate={setTab}
+      />
+
+      <GeminiCommandBar
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onNavigate={setTab}
+        onError={showToast}
+      />
+
+      {fabLabel && (
+        <CreateModal
+          open={modalOpen}
+          tab={tab}
+          label={fabLabel}
+          assets={assets}
+          vendors={vendors}
+          parts={parts}
+          workOrders={workOrders}
+          onClose={() => setModalOpen(false)}
+          onCreated={(msg) => {
+            setModalOpen(false);
+            showToast(msg);
+            loadAll(search);
+          }}
+        />
+      )}
+
+      {toast && <div className="gm-toast">{toast}</div>}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
