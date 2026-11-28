@@ -18,6 +18,7 @@ import type {
   WorkOrder,
   WorkOrderComplete,
 } from "./types";
+import { handleDemoFallback } from "./demoFallback";
 
 const BASE = "";
 
@@ -27,22 +28,32 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   if (token && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  const res = await fetch(`${BASE}${url}`, { ...init, headers });
-  if (!res.ok) {
-    const text = await res.text();
-    let msg = text || `Request failed (${res.status})`;
-    try {
-      const parsed = JSON.parse(text);
-      if (parsed?.detail) msg = String(parsed.detail);
-    } catch {
-      // keep raw text
+  try {
+    const res = await fetch(`${BASE}${url}`, { ...init, headers });
+    if ([404, 405, 502, 503].includes(res.status) && url.startsWith("/api/")) {
+      return await handleDemoFallback<T>(url, init);
     }
-    throw new Error(msg);
+    if (!res.ok) {
+      const text = await res.text();
+      let msg = text || `Request failed (${res.status})`;
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed?.detail) msg = String(parsed.detail);
+      } catch {
+        // keep raw text
+      }
+      throw new Error(msg);
+    }
+    if (res.status === 204) {
+      return undefined as T;
+    }
+    return res.json() as Promise<T>;
+  } catch (err) {
+    if (err instanceof TypeError && url.startsWith("/api/")) {
+      return await handleDemoFallback<T>(url, init);
+    }
+    throw err;
   }
-  if (res.status === 204) {
-    return undefined as T;
-  }
-  return res.json() as Promise<T>;
 }
 
 export const api = {

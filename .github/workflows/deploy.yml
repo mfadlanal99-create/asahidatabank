@@ -1,0 +1,68 @@
+name: Deploy Asahimas Data Bank + Asahi SMTS to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install & Build Asahimas Data Bank Frontend
+        working-directory: frontend
+        env:
+          VITE_BASE_PATH: /asahidatabank/
+        run: |
+          npm ci || npm install
+          npm run build
+
+      - name: Install & Build Asahi SMTS
+        working-directory: asahi-smts
+        env:
+          VITE_BASE_PATH: /asahidatabank/smts/
+        run: |
+          npm ci || npm install
+          npm run build
+
+      - name: Combine Artifacts for GitHub Pages
+        run: |
+          mkdir -p frontend/dist/smts
+          cp -r asahi-smts/dist/* frontend/dist/smts/
+          cp frontend/dist/index.html frontend/dist/404.html
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

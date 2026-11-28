@@ -283,7 +283,7 @@ export default function App() {
               Switch to Data Bank
             </button>
           </div>
-          <iframe src="/smts/" title="Asahi SMTS" style={{ width: "100%", height: "100%", border: "none", display: "block" }} />
+          <iframe src={window.location.pathname.startsWith("/asahidatabank") ? "/asahidatabank/smts/" : "/smts/"} title="Asahi SMTS" style={{ width: "100%", height: "100%", border: "none", display: "block" }} />
         </motion.div>
       ) : (
         <motion.div
