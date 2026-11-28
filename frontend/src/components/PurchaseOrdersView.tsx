@@ -111,8 +111,8 @@ export function PurchaseOrdersView({
                 })}
               </div>
 
-              {/* Cost Breakdown Tile */}
-              <div className="ks-subtile" style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              {/* Order Breakdown */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 10, borderTop: "1px solid var(--border-subtle)" }}>
                 <div>
                   <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Order Breakdown</div>
                   <div className="mono-nowrap" style={{ fontSize: 12.5, fontWeight: 500 }}>

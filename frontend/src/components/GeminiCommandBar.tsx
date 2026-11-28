@@ -127,8 +127,8 @@ export function GeminiCommandBar({
 
             {aiResult && (
               <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--border-hairline)" }}>
-                <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, color: "#E84D28", marginBottom: 6 }}>
-                  {aiResult.intent.replace(/_/g, " ").toUpperCase()}
+                <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, fontWeight: 600, color: "#E84D28", marginBottom: 6 }}>
+                  {aiResult.intent.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
                 </div>
                 <div style={{ fontSize: 14, lineHeight: 1.55 }}>{aiResult.answer}</div>
 

@@ -117,7 +117,7 @@ export function DocumentsView({
                 </div>
               </div>
 
-              <div className="ks-subtile" style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, paddingTop: 8, borderTop: "1px solid var(--border-subtle)" }}>
                 <span style={{ fontSize: 12, color: "var(--text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {d.file_name}
                 </span>
@@ -267,7 +267,7 @@ export function SchedulesView({
             </div>
 
             {s.checklist && (
-              <div className="ks-subtile" style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>
+              <div style={{ fontSize: 12.5, lineHeight: 1.45, color: "var(--text-muted)", paddingTop: 6, borderTop: "1px solid var(--border-subtle)" }}>
                 {s.checklist}
               </div>
             )}
@@ -402,17 +402,17 @@ export function BreakdownsView({
                 {assetLabel(activeBD.asset_id)} · {activeBD.downtime_hours}h downtime
               </div>
 
-              <div className="ks-subtile" style={{ marginBottom: 12 }}>
+              <div className="ag-inspector-section">
                 <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>Symptoms</div>
                 <div style={{ fontSize: 13, lineHeight: 1.5 }}>{activeBD.symptoms || "—"}</div>
               </div>
 
-              <div className="ks-subtile" style={{ marginBottom: 12 }}>
+              <div className="ag-inspector-section">
                 <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>Root Cause (RCA)</div>
                 <div style={{ fontSize: 13, lineHeight: 1.5 }}>{activeBD.root_cause || "Pending investigation"}</div>
               </div>
 
-              <div className="ks-subtile" style={{ marginBottom: 12 }}>
+              <div className="ag-inspector-section">
                 <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>Corrective Action</div>
                 <div style={{ fontSize: 13, lineHeight: 1.5 }}>{activeBD.corrective_action || "—"}</div>
               </div>

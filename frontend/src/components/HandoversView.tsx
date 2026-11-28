@@ -71,17 +71,17 @@ export function HandoversView({
 
       <div className="ag-split-view">
         <div className="ks-cards-2col">
+          {filtered.length === 0 && (
+            <div className="ks-item-card" style={{ gridColumn: "1 / -1", alignItems: "center", textAlign: "center", padding: "36px 20px", color: "var(--text-muted)" }}>
+              No shift handover logs match the current filter.
+            </div>
+          )}
           {filtered.map((h) => (
             <div
               key={h.id}
               className={`ks-item-card clickable ${active?.id === h.id ? "selected" : ""}`}
-              style={{ paddingLeft: 22 }}
               onClick={() => setSelectedId(h.id)}
             >
-              <div
-                className="ks-accent-bar"
-                style={{ background: h.status === "pending_ack" ? "#F59E0B" : "#10B981" }}
-              />
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <span className="gm-tag">{h.shift_code}</span>
@@ -90,7 +90,7 @@ export function HandoversView({
                 <span className={chipClass(h.status)}>{formatLabel(h.status)}</span>
               </div>
 
-              <div style={{ fontSize: 13.5, fontWeight: 500, lineHeight: 1.45 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 500, lineHeight: 1.45, color: "var(--text-primary)" }}>
                 {h.summary}
               </div>
 
@@ -103,7 +103,7 @@ export function HandoversView({
                 </div>
               )}
 
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "auto", fontSize: 12, color: "var(--text-secondary)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "auto", paddingTop: 4, fontSize: 12, color: "var(--text-secondary)" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
                   <span>{h.outgoing_lead}</span>
                   <ArrowRight size={12} color="var(--text-muted)" />
@@ -141,18 +141,25 @@ export function HandoversView({
               </div>
 
               <div className="ag-inspector-section">
-                <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>SHIFT SUMMARY</div>
+                <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>Shift Summary</div>
                 <div style={{ fontSize: 13, lineHeight: 1.5 }}>{active.summary}</div>
               </div>
 
-              <div className="ks-subtile">
-                <div style={{ fontSize: 10.5, fontWeight: 600, color: "var(--text-muted)" }}>CRITICAL ALERTS</div>
-                <div style={{ fontSize: 12.5, lineHeight: 1.45 }}>{active.critical_alerts || "None reported"}</div>
+              <div className="ag-inspector-section">
+                <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>Critical Alerts</div>
+                <div style={{ fontSize: 13, lineHeight: 1.5, color: active.critical_alerts ? "var(--pill-err-fg)" : "var(--text-secondary)" }}>
+                  {active.critical_alerts || "None reported"}
+                </div>
               </div>
 
-              <div className="ks-subtile">
-                <div style={{ fontSize: 10.5, fontWeight: 600, color: "var(--text-muted)" }}>STANDBY EQUIPMENT</div>
-                <div style={{ fontSize: 12.5, lineHeight: 1.45 }}>{active.standby_equipment || "Normal standby"}</div>
+              <div className="ag-inspector-section">
+                <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)" }}>Standby Equipment</div>
+                <div style={{ fontSize: 13, lineHeight: 1.5 }}>{active.standby_equipment || "Normal standby"}</div>
+              </div>
+
+              <div className="ag-inspector-row">
+                <span>Logged</span>
+                <strong className="mono-nowrap">{new Date(active.created_at).toLocaleString()}</strong>
               </div>
 
               <div className="ag-inspector-section" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
