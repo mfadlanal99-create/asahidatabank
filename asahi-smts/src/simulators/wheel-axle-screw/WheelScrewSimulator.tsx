@@ -145,9 +145,9 @@ export function WheelScrewSimulator() {
 
       {/* Main Split: Animated SVG + Parameter Sliders */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left: SVG Schematic */}
+        {/* Left: CAD SVG Schematic */}
         <div className="lg:col-span-7">
-          <div className="h-[340px] w-full overflow-hidden rounded-[24px] border border-[var(--md-outline-variant)]/60 bg-[var(--md-surface-container-low)] p-2">
+          <div className="overflow-hidden rounded-[24px] border border-[var(--md-outline-variant)]/60 bg-[var(--md-surface-container-lowest)] p-2 shadow-sm">
             <WheelScrewSvg
               mode={mode}
               handleRadiusMm={handleRadiusMm}
