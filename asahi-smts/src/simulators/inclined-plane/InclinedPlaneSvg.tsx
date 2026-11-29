@@ -21,6 +21,8 @@ interface ForceArrowProps {
   color: string;
   label: string;
   dashed?: boolean;
+  labelX?: number;
+  labelY?: number;
   labelOffsetX?: number;
   labelOffsetY?: number;
   labelWidth?: number;
@@ -34,19 +36,21 @@ function ForceArrow({
   color,
   label,
   dashed = false,
+  labelX,
+  labelY,
   labelOffsetX = 0,
   labelOffsetY = 0,
-  labelWidth = 62,
+  labelWidth = 66,
 }: ForceArrowProps) {
   const dx = x2 - x1;
   const dy = y2 - y1;
   const len = Math.hypot(dx, dy);
-  if (len < 5) return null;
+  if (len < 6) return null;
 
   const ux = dx / len;
   const uy = dy / len;
-  const headLen = Math.min(11, len * 0.34);
-  const headWidth = 5.2;
+  const headLen = Math.min(12, Math.max(8, len * 0.28));
+  const headWidth = 5.5;
 
   const tipX = x2;
   const tipY = y2;
@@ -55,47 +59,67 @@ function ForceArrow({
   const perpX = -uy * headWidth;
   const perpY = ux * headWidth;
 
-  const lx = tipX + ux * 16 + labelOffsetX;
-  const ly = tipY + uy * 16 + labelOffsetY;
+  // Sculpted notched arrowhead polygon for CAD precision
+  const notchX = tipX - ux * (headLen * 0.78);
+  const notchY = tipY - uy * (headLen * 0.78);
+
+  const lx = (labelX ?? tipX + ux * 18) + labelOffsetX;
+  const ly = (labelY ?? tipY + uy * 18) + labelOffsetY;
 
   return (
     <g>
-      {/* Subtle halo for contrast over CAD lines */}
+      {/* Contrast halo */}
       <line
         x1={x1}
         y1={y1}
-        x2={baseX}
-        y2={baseY}
+        x2={notchX}
+        y2={notchY}
         stroke="var(--md-surface-container-lowest)"
-        strokeOpacity={0.65}
-        strokeWidth={5}
+        strokeOpacity={0.72}
+        strokeWidth={5.5}
         strokeLinecap="round"
       />
+      {/* Main vector shaft */}
       <line
         x1={x1}
         y1={y1}
-        x2={baseX}
-        y2={baseY}
+        x2={notchX}
+        y2={notchY}
         stroke={color}
-        strokeWidth={2.6}
+        strokeWidth={2.8}
         strokeLinecap="round"
         strokeDasharray={dashed ? '5 4' : undefined}
       />
+      {/* Sculpted polygon arrowhead */}
       <polygon
-        points={`${tipX},${tipY} ${baseX + perpX},${baseY + perpY} ${baseX - perpX},${baseY - perpY}`}
+        points={`${tipX},${tipY} ${baseX + perpX},${baseY + perpY} ${notchX},${notchY} ${baseX - perpX},${baseY - perpY}`}
         fill={color}
       />
+      {/* Leader line if label is offset from tip */}
+      {(labelX !== undefined || labelY !== undefined) && (
+        <line
+          x1={(x1 + tipX) / 2}
+          y1={(y1 + tipY) / 2}
+          x2={lx}
+          y2={ly}
+          stroke={color}
+          strokeOpacity={0.45}
+          strokeWidth={1}
+          strokeDasharray="2 2"
+        />
+      )}
+      {/* Rounded callout pill */}
       <rect
         x={lx - labelWidth / 2}
-        y={ly - 9.5}
+        y={ly - 10}
         width={labelWidth}
-        height={19}
+        height={20}
         rx={6}
         fill="var(--md-surface-container)"
-        fillOpacity={0.94}
+        fillOpacity={0.96}
         stroke={color}
-        strokeOpacity={0.65}
-        strokeWidth={1.1}
+        strokeOpacity={0.7}
+        strokeWidth={1.2}
       />
       <text
         x={lx}
@@ -146,7 +170,7 @@ export function InclinedPlaneSvg({
   const scaleForce = (f: number) => {
     const absF = Math.abs(f);
     if (absF < 0.5) return 0;
-    return 28 + (absF / maxRefForce) * 66;
+    return 30 + (absF / maxRefForce) * 58;
   };
 
   const statusBadge =
@@ -178,52 +202,51 @@ export function InclinedPlaneSvg({
           };
 
   // === INCLINED PLANE COORDINATES (viewBox 820 x 430) ===
-  const hingeX = 115;
-  const groundY = 368;
-  const rampLenPx = 310;
+  // Leave 105px below groundY for mg vector & label even at s=0%
+  const hingeX = 128;
+  const groundY = 322;
+  const rampLenPx = 278;
   const topX = hingeX + rampLenPx * cosT;
   const topY = groundY - rampLenPx * sinT;
 
-  // Hydraulic / Screw Strut attachment at 68% along ramp underside
-  const strutFrac = 0.68;
+  // Hydraulic / Screw Strut attachment at 78% along ramp underside (clear of L label at 45%)
+  const strutFrac = 0.78;
   const strutTopY = groundY - rampLenPx * strutFrac * sinT + 10;
   const strutBaseX = hingeX + rampLenPx * strutFrac * cosT;
 
-  // Sliding Crate placement (0.14..0.86 of rampLenPx)
-  const blockDistPx = (0.14 + positionNorm * 0.72) * rampLenPx;
-  const blockW = 60;
-  const blockH = 40;
+  // Sliding Crate placement (0.16..0.82 of rampLenPx)
+  const blockDistPx = (0.16 + positionNorm * 0.66) * rampLenPx;
+  const blockW = 58;
+  const blockH = 38;
   const contactX = hingeX + blockDistPx * cosT;
   const contactY = groundY - blockDistPx * sinT;
   const blockCx = contactX - (blockH / 2) * sinT;
   const blockCy = contactY - (blockH / 2) * cosT;
 
   // Protractor angle arc
-  const arcR = 58;
+  const arcR = 54;
   const arcEndX = hingeX + arcR * cosT;
   const arcEndY = groundY - arcR * sinT;
 
-  // Orthogonal gravity projection point (foot of perpendicular from mg tip onto ramp-normal line)
+  // Orthogonal gravity projection point
   const mgLen = scaleForce(metrics.gravityN);
   const mgTipX = blockCx;
   const mgTipY = blockCy + mgLen;
-  // Projection of (0, mgLen) onto normal direction (sinT, cosT) and parallel direction (-cosT, sinT)
   const perpCompLen = mgLen * cosT;
   const perpTipX = blockCx + perpCompLen * sinT;
   const perpTipY = blockCy + perpCompLen * cosT;
 
   // === WEDGE MODE COORDINATES ===
-  const wedgeCenterX = 315;
+  const wedgeCenterX = 305;
   const halfAlphaRad = thetaRad / 2;
-  const wedgeHeightPx = Math.min(185, Math.max(92, 58 / Math.tan(halfAlphaRad)));
+  const wedgeHeightPx = Math.min(175, Math.max(92, 56 / Math.tan(halfAlphaRad)));
   const actualHalfTopW = wedgeHeightPx * Math.tan(halfAlphaRad);
-  const wedgeDropPx = positionNorm * 54;
-  const wedgeTipY = 258 + wedgeDropPx;
+  const wedgeDropPx = positionNorm * 48;
+  const wedgeTipY = 262 + wedgeDropPx;
   const wedgeTopY = wedgeTipY - wedgeHeightPx;
-  const splitGapPx = 10 + positionNorm * 48;
+  const splitGapPx = 10 + positionNorm * 46;
 
-  // Friction grit density based on mu
-  const gritCount = Math.round(inputs.frictionCoeff * 22);
+  const gritCount = Math.round(inputs.frictionCoeff * 20);
 
   return (
     <div className="overflow-hidden rounded-[22px] border border-[var(--md-outline-variant)]/60 bg-[var(--md-surface-container-lowest)]">
@@ -280,7 +303,6 @@ export function InclinedPlaneSvg({
         )}
       >
         <defs>
-          {/* Blueprint CAD Grid */}
           <pattern id="ipCadGrid" width="24" height="24" patternUnits="userSpaceOnUse">
             <path
               d="M 24 0 L 0 0 0 24"
@@ -290,7 +312,6 @@ export function InclinedPlaneSvg({
             />
           </pattern>
 
-          {/* Drop Shadow */}
           <filter id="ipDropShadow" x="-15%" y="-15%" width="130%" height="130%">
             <feDropShadow
               dx="0"
@@ -301,35 +322,30 @@ export function InclinedPlaneSvg({
             />
           </filter>
 
-          {/* Brushed Steel Beam Gradient */}
           <linearGradient id="ipSteelBeamGrad" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={isDark ? '#64748b' : '#e2e8f0'} />
             <stop offset="50%" stopColor={isDark ? '#475569' : '#cbd5e1'} />
             <stop offset="100%" stopColor={isDark ? '#334155' : '#94a3b8'} />
           </linearGradient>
 
-          {/* Machined Wedge Steel Gradient */}
           <linearGradient id="ipWedgeGrad" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor={isDark ? '#475569' : '#94a3b8'} />
             <stop offset="50%" stopColor={isDark ? '#94a3b8' : '#e2e8f0'} />
             <stop offset="100%" stopColor={isDark ? '#334155' : '#64748b'} />
           </linearGradient>
 
-          {/* Industrial Crate / Billet Gradient */}
           <linearGradient id="ipCrateGrad" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#fbbf24" />
             <stop offset="55%" stopColor="#f59e0b" />
             <stop offset="100%" stopColor="#d97706" />
           </linearGradient>
 
-          {/* Hydraulic Strut Cylinder Gradient */}
           <linearGradient id="ipStrutGrad" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor={isDark ? '#1e293b' : '#475569'} />
             <stop offset="50%" stopColor={isDark ? '#475569' : '#94a3b8'} />
             <stop offset="100%" stopColor={isDark ? '#0f172a' : '#334155'} />
           </linearGradient>
 
-          {/* Hazard Stripes for Anvil & End Stops */}
           <pattern
             id="ipHazardStripes"
             width="12"
@@ -351,7 +367,7 @@ export function InclinedPlaneSvg({
           <rect
             x={36}
             y={groundY}
-            width={520}
+            width={510}
             height={16}
             rx={3}
             fill="url(#ipSteelBeamGrad)"
@@ -361,13 +377,12 @@ export function InclinedPlaneSvg({
           <rect
             x={36}
             y={groundY + 12}
-            width={520}
+            width={510}
             height={4}
             fill="url(#ipHazardStripes)"
             opacity={0.75}
           />
-          {/* Anchor Bolts */}
-          {[56, 200, 360, 536].map((bx) => (
+          {[56, 196, 356, 526].map((bx) => (
             <g key={bx}>
               <rect
                 x={bx - 4}
@@ -384,9 +399,8 @@ export function InclinedPlaneSvg({
 
         {inputs.mode === 'inclined-plane' ? (
           <g>
-            {/* Telescopic Support Strut under Ramp */}
+            {/* Telescopic Support Strut at 78% */}
             <g>
-              {/* Base clevis */}
               <rect
                 x={strutBaseX - 12}
                 y={groundY - 10}
@@ -397,7 +411,6 @@ export function InclinedPlaneSvg({
                 stroke={palette.steelStroke}
                 strokeWidth={1.2}
               />
-              {/* Outer cylinder */}
               <rect
                 x={strutBaseX - 7}
                 y={(groundY + strutTopY) / 2 - 4}
@@ -408,7 +421,6 @@ export function InclinedPlaneSvg({
                 stroke={palette.steelStroke}
                 strokeWidth={1.2}
               />
-              {/* Chrome inner piston rod */}
               <rect
                 x={strutBaseX - 3.5}
                 y={strutTopY}
@@ -428,8 +440,8 @@ export function InclinedPlaneSvg({
               />
             </g>
 
-            {/* Dimension Lines: Vertical Rise (h) & Slope Length (L) */}
-            <g opacity={0.85}>
+            {/* Vertical Rise (h) Dimension Line */}
+            <g opacity={0.88}>
               <line
                 x1={topX + 20}
                 y1={topY}
@@ -456,7 +468,7 @@ export function InclinedPlaneSvg({
                 strokeWidth={1.2}
               />
               <rect
-                x={topX + 25}
+                x={topX + 26}
                 y={(topY + groundY) / 2 - 9}
                 width={22}
                 height={18}
@@ -465,7 +477,7 @@ export function InclinedPlaneSvg({
                 stroke={palette.panelStroke}
               />
               <text
-                x={topX + 36}
+                x={topX + 37}
                 y={(topY + groundY) / 2 + 3.5}
                 textAnchor="middle"
                 fontSize={10.5}
@@ -498,7 +510,7 @@ export function InclinedPlaneSvg({
                 rx={5}
                 fill={palette.panelFill}
                 stroke="#f59e0b"
-                strokeOpacity={0.7}
+                strokeOpacity={0.75}
               />
               <text
                 x={hingeX + arcR + 30}
@@ -518,7 +530,6 @@ export function InclinedPlaneSvg({
               transform={`translate(${hingeX}, ${groundY}) rotate(${-inputs.angleDeg})`}
               filter="url(#ipDropShadow)"
             >
-              {/* Main structural I-beam deck */}
               <rect
                 x={-8}
                 y={0}
@@ -529,7 +540,6 @@ export function InclinedPlaneSvg({
                 stroke={palette.steelStroke}
                 strokeWidth={1.6}
               />
-              {/* High-friction grip pad along top surface */}
               <rect
                 x={6}
                 y={-2}
@@ -539,7 +549,6 @@ export function InclinedPlaneSvg({
                 fill={inputs.frictionCoeff > 0.05 ? '#8b5cf6' : '#38bdf8'}
                 fillOpacity={0.25 + inputs.frictionCoeff * 0.75}
               />
-              {/* Friction grit ticks */}
               {Array.from({ length: gritCount }).map((_, idx) => {
                 const gx = 14 + (idx / Math.max(1, gritCount - 1)) * (rampLenPx - 24);
                 return (
@@ -554,7 +563,6 @@ export function InclinedPlaneSvg({
                   />
                 );
               })}
-              {/* End-stop bumper at top of ramp */}
               <rect
                 x={rampLenPx + 2}
                 y={-12}
@@ -565,12 +573,21 @@ export function InclinedPlaneSvg({
                 stroke={palette.steelStroke}
                 strokeWidth={1}
               />
-              {/* L dimension label under beam */}
+              {/* L dimension pill placed cleanly under beam at 48% (away from strut at 78% and FBD above) */}
+              <rect
+                x={rampLenPx * 0.48 - 28}
+                y={18}
+                width={56}
+                height={16}
+                rx={4}
+                fill={palette.panelFill}
+                stroke={palette.panelStroke}
+              />
               <text
-                x={rampLenPx / 2}
-                y={26}
+                x={rampLenPx * 0.48}
+                y={29}
                 textAnchor="middle"
-                fontSize={10.5}
+                fontSize={9.5}
                 fontWeight={800}
                 fontFamily="monospace"
                 fill={palette.textMuted}
@@ -603,7 +620,6 @@ export function InclinedPlaneSvg({
               transform={`translate(${blockCx}, ${blockCy}) rotate(${-inputs.angleDeg})`}
               filter="url(#ipDropShadow)"
             >
-              {/* Main crate body */}
               <rect
                 x={-blockW / 2}
                 y={-blockH / 2}
@@ -614,7 +630,6 @@ export function InclinedPlaneSvg({
                 stroke="#92400e"
                 strokeWidth={1.8}
               />
-              {/* Recessed inner panel */}
               <rect
                 x={-blockW / 2 + 5}
                 y={-blockH / 2 + 5}
@@ -626,7 +641,6 @@ export function InclinedPlaneSvg({
                 strokeOpacity={0.45}
                 strokeWidth={1.2}
               />
-              {/* Diagonal brace */}
               <line
                 x1={-blockW / 2 + 5}
                 y1={-blockH / 2 + 5}
@@ -636,7 +650,6 @@ export function InclinedPlaneSvg({
                 strokeOpacity={0.35}
                 strokeWidth={1.6}
               />
-              {/* Mass nameplate */}
               <rect
                 x={-18}
                 y={-9}
@@ -644,7 +657,7 @@ export function InclinedPlaneSvg({
                 height={18}
                 rx={4}
                 fill="#1e293b"
-                fillOpacity={0.85}
+                fillOpacity={0.88}
               />
               <text
                 x={0}
@@ -684,7 +697,7 @@ export function InclinedPlaneSvg({
             {/* Center of Mass Crosshair */}
             <circle cx={blockCx} cy={blockCy} r={4.5} fill="#0f172a" stroke="#ffffff" strokeWidth={1.4} />
 
-            {/* Free-Body Diagram Force Vectors */}
+            {/* Free-Body Diagram Force Vectors (strictly non-overlapping label placement) */}
             {/* 1. Gravity mg (straight down) */}
             <ForceArrow
               x1={blockCx}
@@ -693,8 +706,8 @@ export function InclinedPlaneSvg({
               y2={mgTipY}
               color="#f43f5e"
               label={`mg ${metrics.gravityN.toFixed(0)}N`}
-              labelOffsetX={10}
-              labelOffsetY={4}
+              labelOffsetX={0}
+              labelOffsetY={2}
               labelWidth={68}
             />
 
@@ -711,21 +724,21 @@ export function InclinedPlaneSvg({
               labelWidth={64}
             />
 
-            {/* 3. Parallel Gravity F_parallel (down-ramp, dashed) */}
+            {/* 3. Parallel Gravity F_p (down-ramp, dashed; label offset slightly down-left) */}
             <ForceArrow
               x1={blockCx}
               y1={blockCy}
               x2={blockCx - scaleForce(metrics.parallelForceN) * cosT}
               y2={blockCy + scaleForce(metrics.parallelForceN) * sinT}
               color="#f59e0b"
-              label={`F∥ ${metrics.parallelForceN.toFixed(0)}N`}
+              label={`Fp ${metrics.parallelForceN.toFixed(0)}N`}
               dashed
-              labelOffsetX={-16}
-              labelOffsetY={10}
-              labelWidth={66}
+              labelOffsetX={-24}
+              labelOffsetY={14}
+              labelWidth={64}
             />
 
-            {/* 4. Friction Force f */}
+            {/* 4. Friction Force f (offset above-left when opposing up, or above-right when opposing down) */}
             {Math.abs(metrics.frictionForceN) >= 0.5 && (
               <ForceArrow
                 x1={blockCx}
@@ -744,13 +757,13 @@ export function InclinedPlaneSvg({
                 }
                 color="#8b5cf6"
                 label={`f ${Math.abs(metrics.frictionForceN).toFixed(0)}N`}
-                labelOffsetX={Math.sign(metrics.frictionForceN) > 0 ? 12 : -12}
-                labelOffsetY={-12}
-                labelWidth={62}
+                labelOffsetX={Math.sign(metrics.frictionForceN) > 0 ? 18 : -24}
+                labelOffsetY={-16}
+                labelWidth={60}
               />
             )}
 
-            {/* 5. Applied Force F_app */}
+            {/* 5. Applied Force F_app (offset clearly ABOVE ramp so it never touches L below ramp) */}
             {Math.abs(inputs.appliedForceN) >= 0.5 && (
               <ForceArrow
                 x1={blockCx}
@@ -770,8 +783,8 @@ export function InclinedPlaneSvg({
                 color="#0ea5e9"
                 label={`Fapp ${inputs.appliedForceN.toFixed(0)}N`}
                 labelOffsetX={Math.sign(inputs.appliedForceN) > 0 ? 18 : -18}
-                labelOffsetY={14}
-                labelWidth={72}
+                labelOffsetY={-22}
+                labelWidth={74}
               />
             )}
           </g>
@@ -780,19 +793,17 @@ export function InclinedPlaneSvg({
             {/* WEDGE SPLITTING MODE */}
             {/* Left & Right Billet Halves on Slide Pads */}
             <g filter="url(#ipDropShadow)">
-              {/* Left Billet Half */}
               <rect
                 x={wedgeCenterX - splitGapPx - 134}
-                y={254}
+                y={groundY - 110}
                 width={134}
-                height={114}
+                height={110}
                 rx={6}
                 fill="url(#ipCrateGrad)"
                 stroke="#92400e"
                 strokeWidth={1.8}
               />
-              {/* Grain/machining lines */}
-              {[278, 304, 330, 352].map((gy) => (
+              {[groundY - 86, groundY - 62, groundY - 38, groundY - 16].map((gy) => (
                 <line
                   key={gy}
                   x1={wedgeCenterX - splitGapPx - 124}
@@ -806,7 +817,7 @@ export function InclinedPlaneSvg({
               ))}
               <text
                 x={wedgeCenterX - splitGapPx - 67}
-                y={316}
+                y={groundY - 48}
                 textAnchor="middle"
                 fontSize={11}
                 fontWeight={800}
@@ -816,18 +827,17 @@ export function InclinedPlaneSvg({
                 {pick('LEFT BILLET', 'BELAHAN KIRI', '左ワーク')}
               </text>
 
-              {/* Right Billet Half */}
               <rect
                 x={wedgeCenterX + splitGapPx}
-                y={254}
+                y={groundY - 110}
                 width={134}
-                height={114}
+                height={110}
                 rx={6}
                 fill="url(#ipCrateGrad)"
                 stroke="#92400e"
                 strokeWidth={1.8}
               />
-              {[278, 304, 330, 352].map((gy) => (
+              {[groundY - 86, groundY - 62, groundY - 38, groundY - 16].map((gy) => (
                 <line
                   key={gy}
                   x1={wedgeCenterX + splitGapPx + 12}
@@ -841,7 +851,7 @@ export function InclinedPlaneSvg({
               ))}
               <text
                 x={wedgeCenterX + splitGapPx + 67}
-                y={316}
+                y={groundY - 48}
                 textAnchor="middle"
                 fontSize={11}
                 fontWeight={800}
@@ -854,7 +864,6 @@ export function InclinedPlaneSvg({
 
             {/* Machined Tool-Steel Splitting Wedge */}
             <g filter="url(#ipDropShadow)">
-              {/* Strike Cap */}
               <rect
                 x={wedgeCenterX - actualHalfTopW - 4}
                 y={wedgeTopY - 8}
@@ -865,7 +874,6 @@ export function InclinedPlaneSvg({
                 stroke={palette.steelStroke}
                 strokeWidth={1.4}
               />
-              {/* Wedge Body */}
               <polygon
                 points={`${wedgeCenterX - actualHalfTopW},${wedgeTopY} ${wedgeCenterX + actualHalfTopW},${wedgeTopY} ${wedgeCenterX},${wedgeTipY}`}
                 fill="url(#ipWedgeGrad)"
@@ -873,7 +881,6 @@ export function InclinedPlaneSvg({
                 strokeWidth={2}
                 strokeLinejoin="round"
               />
-              {/* Centerline axis */}
               <line
                 x1={wedgeCenterX}
                 y1={wedgeTopY + 4}
@@ -883,7 +890,6 @@ export function InclinedPlaneSvg({
                 strokeDasharray="4 3"
                 strokeWidth={1.2}
               />
-              {/* Angle label badge */}
               <rect
                 x={wedgeCenterX - 24}
                 y={wedgeTopY + 14}
@@ -906,17 +912,18 @@ export function InclinedPlaneSvg({
               </text>
             </g>
 
-            {/* Input Force F_in */}
+            {/* Input Force F_in (label placed to the right of the shaft, never over the strike cap) */}
             {inputs.appliedForceN >= 1 && (
               <ForceArrow
                 x1={wedgeCenterX}
-                y1={Math.max(36, wedgeTopY - 76)}
+                y1={Math.max(30, wedgeTopY - 76)}
                 x2={wedgeCenterX}
-                y2={wedgeTopY - 11}
+                y2={wedgeTopY - 12}
                 color="#0ea5e9"
                 label={`Fin ${inputs.appliedForceN.toFixed(0)}N`}
-                labelOffsetY={-4}
-                labelWidth={68}
+                labelX={wedgeCenterX + 62}
+                labelY={Math.max(46, wedgeTopY - 46)}
+                labelWidth={72}
               />
             )}
 
@@ -938,7 +945,8 @@ export function InclinedPlaneSvg({
                   }
                   color="#10b981"
                   label={`N ${metrics.normalForceN.toFixed(0)}N`}
-                  labelOffsetX={-14}
+                  labelOffsetX={-18}
+                  labelOffsetY={-22}
                   labelWidth={64}
                 />
                 <ForceArrow
@@ -956,7 +964,8 @@ export function InclinedPlaneSvg({
                   }
                   color="#10b981"
                   label={`N ${metrics.normalForceN.toFixed(0)}N`}
-                  labelOffsetX={14}
+                  labelOffsetX={18}
+                  labelOffsetY={-22}
                   labelWidth={64}
                 />
               </>
@@ -967,34 +976,34 @@ export function InclinedPlaneSvg({
               <>
                 <ForceArrow
                   x1={wedgeCenterX - splitGapPx - 24}
-                  y1={280}
+                  y1={groundY - 84}
                   x2={
                     wedgeCenterX -
                     splitGapPx -
                     24 -
                     scaleForce(metrics.splittingForceN * 0.5)
                   }
-                  y2={280}
+                  y2={groundY - 84}
                   color="#f59e0b"
                   label={`Fsplit ${(metrics.splittingForceN / 2).toFixed(0)}N`}
-                  labelOffsetX={-10}
-                  labelOffsetY={-18}
+                  labelOffsetX={-44}
+                  labelOffsetY={0}
                   labelWidth={76}
                 />
                 <ForceArrow
                   x1={wedgeCenterX + splitGapPx + 24}
-                  y1={280}
+                  y1={groundY - 84}
                   x2={
                     wedgeCenterX +
                     splitGapPx +
                     24 +
                     scaleForce(metrics.splittingForceN * 0.5)
                   }
-                  y2={280}
+                  y2={groundY - 84}
                   color="#f59e0b"
                   label={`Fsplit ${(metrics.splittingForceN / 2).toFixed(0)}N`}
-                  labelOffsetX={10}
-                  labelOffsetY={-18}
+                  labelOffsetX={44}
+                  labelOffsetY={0}
                   labelWidth={76}
                 />
               </>
@@ -1026,7 +1035,6 @@ export function InclinedPlaneSvg({
             {pick('VECTOR LEGEND & KINEMATICS', 'LEGENDA VEKTOR & KINEMATIKA', 'ベクトル凡例・運動学')}
           </text>
 
-          {/* Live Velocity & Position Pill */}
           <rect
             x={12}
             y={32}
@@ -1052,7 +1060,6 @@ export function InclinedPlaneSvg({
               : `Split = ${(positionNorm * 100).toFixed(0)}%  |  AMA = ${metrics.ama.toFixed(2)}×`}
           </text>
 
-          {/* Legend Items */}
           <g transform="translate(14, 72)" fontSize={10.5} fontWeight={600}>
             <circle cx={6} cy={4} r={4.2} fill="#f43f5e" />
             <text x={18} y={8} fill={palette.textPrimary}>
@@ -1067,7 +1074,7 @@ export function InclinedPlaneSvg({
             <circle cx={6} cy={46} r={4.2} fill="#f59e0b" />
             <text x={18} y={50} fill={palette.textPrimary}>
               {inputs.mode === 'inclined-plane'
-                ? pick('Parallel Gravity (F∥)', 'Gravitasi Sejajar (F∥)', '斜面平行成分 (F∥)')
+                ? pick('Parallel Gravity (Fp)', 'Gravitasi Sejajar (Fp)', '斜面平行成分 (Fp)')
                 : pick('Splitting Force (Fsplit)', 'Gaya Belah (Fsplit)', '分割力 (Fsplit)')}
             </text>
 

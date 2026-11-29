@@ -193,10 +193,10 @@ export function PulleySimulator() {
         </div>
       </div>
 
-      {/* Main Grid: Controls (Left 5 cols) + SVG & Telemetry (Right 7 cols) */}
+      {/* Main Grid: SVG & Telemetry (Left 7 cols) + Controls (Right 5 cols) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 sim-equal-grid">
-        {/* Left Controls */}
-        <div className="space-y-4 lg:col-span-5">
+        {/* Right Controls (order-2 on lg) */}
+        <div className="space-y-4 lg:col-span-5 lg:order-2">
           {/* Rope Falls Selector (Block & Tackle) */}
           {mode === 'block-tackle' && (
             <div className="glass-panel rounded-[28px] p-4 sm:p-5">
@@ -370,8 +370,8 @@ export function PulleySimulator() {
           </div>
         </div>
 
-        {/* Right Column: Animated SVG & Live Telemetry Cards */}
-        <div className="space-y-4 lg:col-span-7">
+        {/* Left Column: Animated SVG & Live Telemetry Cards (order-1 on lg) */}
+        <div className="space-y-4 lg:col-span-7 lg:order-1">
           <PulleySvg calc={calc} progress={progress} />
 
           {/* Live Telemetry Cards Grid */}

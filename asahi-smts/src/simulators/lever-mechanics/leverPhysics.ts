@@ -36,7 +36,7 @@ export interface LeverAnalysis {
 
 export const GRAVITY_MS2 = 9.81;
 export const VIRTUAL_ANGLE_RAD = 0.1; // 0.1 rad reference swing for work visualization
-export const MAX_TILT_DEG = 16;
+export const MAX_TILT_DEG = 12;
 
 export const DEFAULT_LEVER_INPUTS: LeverInputs = {
   leverClass: 'class-1',

@@ -26,8 +26,8 @@ export function WheelScrewSimulator() {
   const [efficiencyPct, setEfficiencyPct] = useState<number>(85);
 
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
-  const [angleDeg, setAngleDeg] = useState<number>(0);
-  const [liftProgress, setLiftProgress] = useState<number>(0.25);
+  const [angleDeg, setAngleDeg] = useState<number>(32);
+  const [liftProgress, setLiftProgress] = useState<number>(0.35);
 
   const lastTimeRef = useRef<number | null>(null);
 
@@ -132,8 +132,8 @@ export function WheelScrewSimulator() {
           <button
             type="button"
             onClick={() => {
-              setAngleDeg(0);
-              setLiftProgress(0.15);
+              setAngleDeg(32);
+              setLiftProgress(0.35);
             }}
             className="inline-flex items-center gap-1.5 rounded-full border border-[var(--md-outline-variant)]/70 bg-[var(--md-surface-container-low)] px-3 py-1.5 text-xs font-semibold text-[var(--md-on-surface)] transition hover:bg-[var(--md-surface-container-high)]"
           >

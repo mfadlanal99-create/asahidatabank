@@ -10,9 +10,48 @@ interface LeverSvgProps {
 }
 
 const SVG_W = 860;
-const SVG_H = 440;
+const SVG_H = 480;
 const MAX_ARM_M = 2.5;
 const MIN_ARM_M = 0.2;
+
+interface ForceVectorProps {
+  x: number;
+  y1: number;
+  y2: number;
+  color: string;
+  glowColor: string;
+}
+
+/** Custom sculpted SVG force vector arrow with subtle glow backing (no <marker>). */
+function ForceVector({ x, y1, y2, color, glowColor }: ForceVectorProps) {
+  const dy = y2 - y1;
+  const dir = dy >= 0 ? 1 : -1;
+  const len = Math.abs(dy);
+  if (len < 12) return null;
+
+  const headLen = 13;
+  const headHalfW = 7;
+  const shaftHalfW = 2.3;
+  const neckY = y2 - dir * headLen;
+
+  const d = [
+    `M ${x - shaftHalfW} ${y1}`,
+    `L ${x + shaftHalfW} ${y1}`,
+    `L ${x + shaftHalfW} ${neckY}`,
+    `L ${x + headHalfW} ${neckY}`,
+    `L ${x} ${y2}`,
+    `L ${x - headHalfW} ${neckY}`,
+    `L ${x - shaftHalfW} ${neckY}`,
+    'Z',
+  ].join(' ');
+
+  return (
+    <g>
+      <path d={d} fill={glowColor} transform="scale(1)" opacity="0.45" stroke={glowColor} strokeWidth="3" strokeLinejoin="round" />
+      <path d={d} fill={color} strokeLinejoin="round" />
+    </g>
+  );
+}
 
 export function LeverSvg({
   analysis,
@@ -42,7 +81,8 @@ export function LeverSvg({
 
   // Fulcrum screen coordinates & scale
   const fulcrumX = isClass1 ? 430 : 128;
-  const fulcrumY = 236;
+  const fulcrumY = 192;
+  const floorY = 326;
   const pxPerM = isClass1 ? 128 : 250;
 
   // Bar local extents relative to fulcrumX
@@ -53,16 +93,35 @@ export function LeverSvg({
   const loadLocalX = isClass1 ? -loadArmM * pxPerM : loadArmM * pxPerM;
   const effortLocalX = effortArmM * pxPerM;
 
-  // Force arrow lengths (clamped for clean visual scaling)
-  const loadArrowLen = Math.min(106, Math.max(36, 26 + loadForceN * 0.08));
-  const effortArrowLen = Math.min(
-    106,
-    appliedEffortN <= 0.5 ? 0 : Math.max(34, 26 + appliedEffortN * 0.08)
-  );
+  // Force arrow lengths (bounded cleanly above dimension tiers)
+  const loadArrowLen = Math.min(62, Math.max(34, 26 + loadForceN * 0.04));
+  const rawEffortArrowLen =
+    appliedEffortN <= 0.5 ? 0 : Math.min(64, Math.max(34, 26 + appliedEffortN * 0.04));
 
-  // Calibration weight block size scales gently with mass
-  const blockW = Math.min(58, Math.max(36, 30 + loadMassKg * 0.28));
-  const blockH = Math.min(54, Math.max(34, 28 + loadMassKg * 0.24));
+  // Calibration weight block size
+  const blockW = Math.min(54, Math.max(36, 30 + loadMassKg * 0.24));
+  const blockH = Math.min(48, Math.max(32, 26 + loadMassKg * 0.2));
+
+  // Ensure upward Effort arrow pill clears the Load block when Effort & Load are close in Class 2/3
+  const armsCloseSameSide = !isClass1 && Math.abs(effortLocalX - loadLocalX) < 92;
+  const effortArrowLen =
+    rawEffortArrowLen === 0
+      ? 0
+      : armsCloseSameSide
+      ? Math.max(rawEffortArrowLen, blockH + 28)
+      : rawEffortArrowLen;
+
+  // In Class 1, if both arms are very short, stagger bottom force pills outward
+  const armsCloseClass1 = isClass1 && loadArmM + effortArmM < 0.75;
+  const loadPillDx = armsCloseClass1 ? -24 : 0;
+  const effortPillDx = armsCloseClass1 ? 24 : 0;
+
+  // World-space X coordinates of Load and Effort collars (for CAD extension lines)
+  const tiltRad = (tiltAngleDeg * Math.PI) / 180;
+  const loadWorldX = fulcrumX + loadLocalX * Math.cos(tiltRad);
+  const loadWorldY = fulcrumY + loadLocalX * Math.sin(tiltRad);
+  const effortWorldX = fulcrumX + effortLocalX * Math.cos(tiltRad);
+  const effortWorldY = fulcrumY + effortLocalX * Math.sin(tiltRad);
 
   // Theme-aware Material You CAD engineering palette
   const palette = useMemo(
@@ -81,9 +140,11 @@ export function LeverSvg({
       tickText: isDark ? '#94a3b8' : '#475569',
       loadColor: isDark ? '#fbbf24' : '#d97706',
       loadDark: isDark ? '#b45309' : '#92400e',
+      loadGlow: isDark ? 'rgba(251, 191, 36, 0.28)' : 'rgba(217, 119, 6, 0.18)',
       loadBg: isDark ? 'rgba(245, 158, 11, 0.16)' : 'rgba(217, 119, 6, 0.12)',
       effortColor: isDark ? '#38bdf8' : '#0284c7',
       effortDark: isDark ? '#0369a1' : '#075985',
+      effortGlow: isDark ? 'rgba(56, 189, 248, 0.28)' : 'rgba(2, 132, 199, 0.18)',
       effortBg: isDark ? 'rgba(56, 189, 248, 0.16)' : 'rgba(2, 132, 199, 0.12)',
       balancedColor: isDark ? '#34d399' : '#059669',
       balancedBg: isDark ? 'rgba(16, 185, 129, 0.16)' : 'rgba(5, 150, 105, 0.12)',
@@ -142,33 +203,31 @@ export function LeverSvg({
     setDragging(null);
   }, []);
 
-  // Ruler graduation ticks
+  // Ruler graduation ticks (hide label if within 26px of Load or Effort collar)
   const ticks = useMemo(() => {
-    const items: { x: number; label: string; major: boolean }[] = [];
+    const items: { x: number; label: string; major: boolean; showLabel: boolean }[] = [];
+    const addTick = (m: number) => {
+      const rounded = Math.round(m * 100) / 100;
+      if (Math.abs(rounded) < 0.01) return;
+      const major = Math.abs(rounded % 0.5) < 0.01;
+      const x = rounded * pxPerM;
+      const nearLoad = Math.abs(x - loadLocalX) < 26;
+      const nearEffort = Math.abs(x - effortLocalX) < 26;
+      items.push({
+        x,
+        label: `${Math.abs(rounded).toFixed(1)}`,
+        major,
+        showLabel: major && !nearLoad && !nearEffort,
+      });
+    };
+
     if (isClass1) {
-      for (let m = -2.5; m <= 2.501; m += 0.25) {
-        const rounded = Math.round(m * 100) / 100;
-        if (Math.abs(rounded) < 0.01) continue;
-        const major = Math.abs(rounded % 0.5) < 0.01;
-        items.push({
-          x: rounded * pxPerM,
-          label: `${Math.abs(rounded).toFixed(1)}`,
-          major,
-        });
-      }
+      for (let m = -2.5; m <= 2.501; m += 0.25) addTick(m);
     } else {
-      for (let m = 0.25; m <= 2.501; m += 0.25) {
-        const rounded = Math.round(m * 100) / 100;
-        const major = Math.abs(rounded % 0.5) < 0.01;
-        items.push({
-          x: rounded * pxPerM,
-          label: `${rounded.toFixed(1)}`,
-          major,
-        });
-      }
+      for (let m = 0.25; m <= 2.501; m += 0.25) addTick(m);
     }
     return items;
-  }, [isClass1, pxPerM]);
+  }, [isClass1, pxPerM, loadLocalX, effortLocalX]);
 
   const statusColor = isBalanced
     ? palette.balancedColor
@@ -251,34 +310,34 @@ export function LeverSvg({
             <feDropShadow
               dx="0"
               dy="3"
-              stdDeviation="3.5"
+              stdDeviation="3"
               floodColor="#000000"
-              floodOpacity={isDark ? '0.45' : '0.16'}
+              floodOpacity={isDark ? '0.45' : '0.15'}
             />
           </filter>
 
-          {/* Vector Arrowheads */}
+          {/* Small arrowheads ONLY for subtle torque arc indicators */}
           <marker
-            id="leverArrowLoad"
+            id="torqueArcLoad"
             viewBox="0 0 10 10"
-            refX="7.5"
+            refX="7"
             refY="5"
-            markerWidth="6.5"
-            markerHeight="6.5"
+            markerWidth="5"
+            markerHeight="5"
             orient="auto-start-reverse"
           >
-            <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill={palette.loadColor} />
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill={palette.loadColor} />
           </marker>
           <marker
-            id="leverArrowEffort"
+            id="torqueArcEffort"
             viewBox="0 0 10 10"
-            refX="7.5"
+            refX="7"
             refY="5"
-            markerWidth="6.5"
-            markerHeight="6.5"
+            markerWidth="5"
+            markerHeight="5"
             orient="auto-start-reverse"
           >
-            <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill={palette.effortColor} />
+            <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill={palette.effortColor} />
           </marker>
         </defs>
 
@@ -286,26 +345,31 @@ export function LeverSvg({
         <rect width={SVG_W} height={SVG_H} fill={palette.bg} />
         <rect width={SVG_W} height={SVG_H} fill="url(#leverCadGrid)" opacity="0.4" />
 
-        {/* Floor Datum Slab */}
-        <rect
-          x="16"
-          y="338"
-          width={SVG_W - 32}
-          height="24"
-          rx="6"
-          fill={palette.floorFill}
-          stroke={palette.floorStroke}
-          strokeWidth="1.2"
-        />
-        <line
-          x1="28"
-          y1="338"
-          x2={SVG_W - 28}
-          y2="338"
-          stroke={palette.pedestalStroke}
-          strokeWidth="1.5"
-          opacity="0.5"
-        />
+        {/* Compact Cast-Iron Pedestal Plinth (directly beneath fulcrum so beam never clips) */}
+        <g transform={`translate(${fulcrumX}, ${floorY})`} filter="url(#cadShadow)">
+          <rect
+            x="-72"
+            y="0"
+            width="144"
+            height="14"
+            rx="4"
+            fill="url(#leverBeamGrad)"
+            stroke={palette.pedestalStroke}
+            strokeWidth="1.4"
+          />
+          <rect
+            x="-82"
+            y="14"
+            width="164"
+            height="8"
+            rx="3"
+            fill={palette.floorFill}
+            stroke={palette.pedestalStroke}
+            strokeWidth="1.2"
+          />
+          <circle cx="-60" cy="7" r="2.2" fill={palette.pedestalStroke} />
+          <circle cx="60" cy="7" r="2.2" fill={palette.pedestalStroke} />
+        </g>
 
         {/* Top-Left CAD Title Block */}
         <g transform="translate(22, 18)">
@@ -344,46 +408,81 @@ export function LeverSvg({
           >
             {pick(
               'Drag Load or Effort collars along the graduated beam to adjust moment arms',
-              'Geser kerah Beban atau Kuasa di sepanjang batang berskala untuk mengatur lengan momen',
+              'Geser kerah Beban atau Kuasa di sepanjang batang berskala',
               '目盛り付きバー上の荷重・力点カラーをドラッグして腕の長さを調整'
             )}
           </text>
         </g>
 
-        {/* Top-Right Equilibrium Status Pill */}
-        <g transform={`translate(${SVG_W - 246}, 16)`} filter="url(#cadShadow)">
+        {/* Top-Right HUD: Torque Cards + Equilibrium Pill (keeps pivot completely clutter-free!) */}
+        <g transform={`translate(${SVG_W - 418}, 16)`} filter="url(#cadShadow)">
+          {/* Torque HUD Pill */}
           <rect
             x="0"
             y="0"
-            width="226"
+            width="168"
             height="46"
-            rx="14"
+            rx="12"
             fill={palette.cardFill}
-            stroke={statusColor}
-            strokeWidth="1.5"
+            stroke={palette.cardStroke}
+            strokeWidth="1.2"
           />
-          <rect x="0" y="0" width="226" height="46" rx="14" fill={statusBg} />
-          <circle cx="18" cy="17" r="4.5" fill={statusColor} />
           <text
-            x="30"
-            y="20.5"
-            fill={statusColor}
-            fontSize="11"
-            fontWeight="800"
-            fontFamily="ui-sans-serif, system-ui, sans-serif"
-          >
-            {statusLabel}
-          </text>
-          <text
-            x="14"
-            y="37"
-            fill={palette.textSecondary}
+            x="12"
+            y="18"
+            fill={palette.loadColor}
             fontSize="10.5"
-            fontWeight="700"
+            fontWeight="800"
             fontFamily="var(--font-mono), ui-monospace, monospace"
           >
-            {`Στ = ${netTorqueNm >= 0 ? '+' : ''}${netTorqueNm.toFixed(1)} N·m  |  θ = ${tiltAngleDeg >= 0 ? '+' : ''}${tiltAngleDeg.toFixed(1)}°`}
+            {`τₗ = ${loadTorqueNm.toFixed(1)} N·m`}
           </text>
+          <text
+            x="12"
+            y="36"
+            fill={palette.effortColor}
+            fontSize="10.5"
+            fontWeight="800"
+            fontFamily="var(--font-mono), ui-monospace, monospace"
+          >
+            {`τₑ = ${appliedTorqueNm.toFixed(1)} N·m`}
+          </text>
+
+          {/* Equilibrium Pill */}
+          <g transform="translate(178, 0)">
+            <rect
+              x="0"
+              y="0"
+              width="222"
+              height="46"
+              rx="12"
+              fill={palette.cardFill}
+              stroke={statusColor}
+              strokeWidth="1.5"
+            />
+            <rect x="0" y="0" width="222" height="46" rx="12" fill={statusBg} />
+            <circle cx="16" cy="17" r="4.5" fill={statusColor} />
+            <text
+              x="28"
+              y="20.5"
+              fill={statusColor}
+              fontSize="10.8"
+              fontWeight="800"
+              fontFamily="ui-sans-serif, system-ui, sans-serif"
+            >
+              {statusLabel}
+            </text>
+            <text
+              x="14"
+              y="36.5"
+              fill={palette.textSecondary}
+              fontSize="10"
+              fontWeight="700"
+              fontFamily="var(--font-mono), ui-monospace, monospace"
+            >
+              {`Στ = ${netTorqueNm >= 0 ? '+' : ''}${netTorqueNm.toFixed(1)} N·m | θ = ${tiltAngleDeg >= 0 ? '+' : ''}${tiltAngleDeg.toFixed(1)}°`}
+            </text>
+          </g>
         </g>
 
         {/* Horizontal 0° Reference Datum Line */}
@@ -398,121 +497,71 @@ export function LeverSvg({
           opacity={0.45}
         />
 
-        {/* Engraved Protractor Scale & Torque Arcs around Fulcrum */}
+        {/* Subtle Engraved Protractor & Torque Arcs around Fulcrum (no text labels!) */}
         <g transform={`translate(${fulcrumX}, ${fulcrumY})`}>
-          {/* Protractor outer arc */}
           <path
             d={
               isClass1
-                ? 'M -86 -26 A 90 90 0 0 1 86 -26'
-                : 'M 76 -48 A 90 90 0 0 1 76 48'
+                ? 'M -76 -22 A 80 80 0 0 1 76 -22'
+                : 'M 64 -44 A 78 78 0 0 1 64 44'
             }
             fill="none"
             stroke={palette.dimLine}
             strokeWidth="1"
             strokeDasharray="2 3"
-            opacity="0.65"
+            opacity="0.55"
           />
 
-          {/* Load Torque Arc */}
           {loadTorqueNm > 1 && (
-            <g opacity={0.92}>
-              <path
-                d={
-                  isClass1
-                    ? 'M -52 -20 A 56 56 0 0 0 -52 20'
-                    : 'M 52 -20 A 56 56 0 0 1 52 20'
-                }
-                fill="none"
-                stroke={palette.loadColor}
-                strokeWidth="2.6"
-                markerEnd="url(#leverArrowLoad)"
-              />
-              <g transform={`translate(${isClass1 ? -114 : 62}, -10)`}>
-                <rect
-                  width="64"
-                  height="20"
-                  rx="8"
-                  fill={palette.cardFill}
-                  stroke={palette.loadColor}
-                  strokeWidth="1.2"
-                />
-                <text
-                  x="32"
-                  y="13.5"
-                  textAnchor="middle"
-                  fill={palette.loadColor}
-                  fontSize="9.8"
-                  fontWeight="800"
-                  fontFamily="var(--font-mono), ui-monospace, monospace"
-                >
-                  {`τ_l ${loadTorqueNm.toFixed(0)}`}
-                </text>
-              </g>
-            </g>
+            <path
+              d={
+                isClass1
+                  ? 'M -46 -18 A 50 50 0 0 0 -46 18'
+                  : 'M 46 -18 A 50 50 0 0 1 46 18'
+              }
+              fill="none"
+              stroke={palette.loadColor}
+              strokeWidth="2.4"
+              opacity="0.85"
+              markerEnd="url(#torqueArcLoad)"
+            />
           )}
 
-          {/* Effort Torque Arc */}
           {appliedTorqueNm > 1 && (
-            <g opacity={0.92}>
-              <path
-                d={
-                  isClass1
-                    ? 'M 52 -20 A 56 56 0 0 1 52 20'
-                    : 'M 74 22 A 78 78 0 0 0 74 -22'
-                }
-                fill="none"
-                stroke={palette.effortColor}
-                strokeWidth="2.6"
-                markerEnd="url(#leverArrowEffort)"
-              />
-              <g transform={`translate(${isClass1 ? 58 : 78}, ${isClass1 ? -10 : -38})`}>
-                <rect
-                  width="64"
-                  height="20"
-                  rx="8"
-                  fill={palette.cardFill}
-                  stroke={palette.effortColor}
-                  strokeWidth="1.2"
-                />
-                <text
-                  x="32"
-                  y="13.5"
-                  textAnchor="middle"
-                  fill={palette.effortColor}
-                  fontSize="9.8"
-                  fontWeight="800"
-                  fontFamily="var(--font-mono), ui-monospace, monospace"
-                >
-                  {`τ_e ${appliedTorqueNm.toFixed(0)}`}
-                </text>
-              </g>
-            </g>
+            <path
+              d={
+                isClass1
+                  ? 'M 46 -18 A 50 50 0 0 1 46 18'
+                  : 'M 62 20 A 65 65 0 0 0 62 -20'
+              }
+              fill="none"
+              stroke={palette.effortColor}
+              strokeWidth="2.4"
+              opacity="0.85"
+              markerEnd="url(#torqueArcEffort)"
+            />
           )}
         </g>
 
         {/* Heavy Bolted A-Frame Cast-Iron Fulcrum Pedestal */}
         <g transform={`translate(${fulcrumX}, ${fulcrumY})`} filter="url(#cadShadow)">
-          {/* Main A-frame legs */}
           <path
-            d="M -14 0 L -34 90 L -16 90 L -5 24 L 5 24 L 16 90 L 34 90 L 14 0 Z"
+            d={`M -14 0 L -36 ${floorY - fulcrumY - 12} L -18 ${floorY - fulcrumY - 12} L -6 26 L 6 26 L 18 ${floorY - fulcrumY - 12} L 36 ${floorY - fulcrumY - 12} L 14 0 Z`}
             fill="url(#fulcrumIronGrad)"
             stroke={palette.pedestalStroke}
             strokeWidth="1.6"
             strokeLinejoin="round"
           />
-          {/* Cross web gusset */}
           <rect
-            x="-18"
-            y="54"
-            width="36"
+            x="-20"
+            y="62"
+            width="40"
             height="10"
             rx="2"
             fill={isDark ? '#1e293b' : '#475569'}
             stroke={palette.pedestalStroke}
             strokeWidth="1.2"
           />
-          {/* Top bearing housing */}
           <circle
             cx="0"
             cy="0"
@@ -521,42 +570,142 @@ export function LeverSvg({
             stroke={palette.pedestalStroke}
             strokeWidth="1.8"
           />
-          {/* Machined steel baseplate + anchor bolts */}
           <rect
-            x="-48"
-            y="90"
-            width="96"
+            x="-50"
+            y={floorY - fulcrumY - 12}
+            width="100"
             height="12"
             rx="3"
             fill="url(#leverBeamGrad)"
             stroke={palette.pedestalStroke}
             strokeWidth="1.5"
           />
-          <circle cx="-38" cy="96" r="2.5" fill={palette.pedestalStroke} />
-          <circle cx="38" cy="96" r="2.5" fill={palette.pedestalStroke} />
+          <circle cx="-40" cy={floorY - fulcrumY - 6} r="2.5" fill={palette.pedestalStroke} />
+          <circle cx="40" cy={floorY - fulcrumY - 6} r="2.5" fill={palette.pedestalStroke} />
 
           {/* Pedestal Label */}
           <rect
             x="-38"
-            y="112"
+            y={floorY - fulcrumY + 2}
             width="76"
-            height="18"
-            rx="6"
+            height="16"
+            rx="5"
             fill={palette.cardFill}
             stroke={palette.cardStroke}
             strokeWidth="1"
           />
           <text
             x="0"
-            y="124.5"
+            y={floorY - fulcrumY + 13}
             textAnchor="middle"
             fill={palette.textSecondary}
-            fontSize="9.5"
+            fontSize="9"
             fontWeight="800"
             fontFamily="var(--font-mono), ui-monospace, monospace"
           >
             {pick('FULCRUM', 'TUMPUAN', '支点')}
           </text>
+        </g>
+
+        {/* CAD Extension Lines dropping from Fulcrum, Load & Effort to Two-Tier Dimension Rails */}
+        <g opacity="0.55">
+          <line
+            x1={fulcrumX}
+            y1={floorY + 20}
+            x2={fulcrumX}
+            y2={444}
+            stroke={palette.dimLine}
+            strokeWidth="1"
+            strokeDasharray="3 3"
+          />
+          <line
+            x1={loadWorldX}
+            y1={loadWorldY + 14}
+            x2={loadWorldX}
+            y2={416}
+            stroke={palette.loadColor}
+            strokeWidth="1"
+            strokeDasharray="3 3"
+          />
+          <line
+            x1={effortWorldX}
+            y1={effortWorldY + 14}
+            x2={effortWorldX}
+            y2={442}
+            stroke={palette.effortColor}
+            strokeWidth="1"
+            strokeDasharray="3 3"
+          />
+        </g>
+
+        {/* Tier 1 Dimension Rail (y = 408): Load Arm (L_l) */}
+        <g transform="translate(0, 408)">
+          <line
+            x1={fulcrumX}
+            y1="0"
+            x2={loadWorldX}
+            y2="0"
+            stroke={palette.loadColor}
+            strokeWidth="1.8"
+          />
+          <line x1={fulcrumX} y1="-5" x2={fulcrumX} y2="5" stroke={palette.loadColor} strokeWidth="1.8" />
+          <line x1={loadWorldX} y1="-5" x2={loadWorldX} y2="5" stroke={palette.loadColor} strokeWidth="1.8" />
+          <g transform={`translate(${(fulcrumX + loadWorldX) / 2 - 42}, -9)`}>
+            <rect
+              width="84"
+              height="18"
+              rx="6"
+              fill={palette.cardFill}
+              stroke={palette.loadColor}
+              strokeWidth="1.2"
+            />
+            <text
+              x="42"
+              y="12.5"
+              textAnchor="middle"
+              fill={palette.loadColor}
+              fontSize="9.8"
+              fontWeight="800"
+              fontFamily="var(--font-mono), ui-monospace, monospace"
+            >
+              {`Lₗ = ${loadArmM.toFixed(2)} m`}
+            </text>
+          </g>
+        </g>
+
+        {/* Tier 2 Dimension Rail (y = 434): Effort Arm (L_e) */}
+        <g transform="translate(0, 434)">
+          <line
+            x1={fulcrumX}
+            y1="0"
+            x2={effortWorldX}
+            y2="0"
+            stroke={palette.effortColor}
+            strokeWidth="1.8"
+          />
+          <line x1={fulcrumX} y1="-5" x2={fulcrumX} y2="5" stroke={palette.effortColor} strokeWidth="1.8" />
+          <line x1={effortWorldX} y1="-5" x2={effortWorldX} y2="5" stroke={palette.effortColor} strokeWidth="1.8" />
+          <g transform={`translate(${(fulcrumX + effortWorldX) / 2 - 42}, -9)`}>
+            <rect
+              width="84"
+              height="18"
+              rx="6"
+              fill={palette.cardFill}
+              stroke={palette.effortColor}
+              strokeWidth="1.2"
+            />
+            <text
+              x="42"
+              y="12.5"
+              textAnchor="middle"
+              fill={palette.effortColor}
+              fontSize="9.8"
+              fontWeight="800"
+              fontFamily="var(--font-mono), ui-monospace, monospace"
+            >
+              {`Lₑ = ${effortArmM.toFixed(2)} m`}
+            </text>
+          </g>
         </g>
 
         {/* Tilting Graduated Steel Lever Assembly */}
@@ -578,7 +727,6 @@ export function LeverSvg({
               stroke={palette.barStroke}
               strokeWidth="1.8"
             />
-            {/* Recessed neutral-axis channel */}
             <line
               x1={barLeftLocal + 12}
               y1={0}
@@ -602,7 +750,7 @@ export function LeverSvg({
                 strokeWidth={t.major ? 1.6 : 1}
                 opacity={t.major ? 0.85 : 0.45}
               />
-              {t.major && (
+              {t.showLabel && (
                 <text
                   x="0"
                   y="24"
@@ -618,108 +766,21 @@ export function LeverSvg({
             </g>
           ))}
 
-          {/* Dimension Callout: Load Arm (L_l) */}
-          <g transform="translate(0, 38)">
-            <line
-              x1="0"
-              y1="0"
-              x2={loadLocalX}
-              y2="0"
-              stroke={palette.loadColor}
-              strokeWidth="1.6"
-              strokeDasharray="4 2"
-            />
-            <line x1="0" y1="-5" x2="0" y2="5" stroke={palette.loadColor} strokeWidth="1.6" />
-            <line
-              x1={loadLocalX}
-              y1="-5"
-              x2={loadLocalX}
-              y2="5"
-              stroke={palette.loadColor}
-              strokeWidth="1.6"
-            />
-            <g transform={`translate(${loadLocalX / 2 - 34}, -9)`}>
-              <rect
-                width="68"
-                height="18"
-                rx="6"
-                fill={palette.cardFill}
-                stroke={palette.loadColor}
-                strokeWidth="1.2"
-              />
-              <text
-                x="34"
-                y="12.5"
-                textAnchor="middle"
-                fill={palette.loadColor}
-                fontSize="9.8"
-                fontWeight="800"
-                fontFamily="var(--font-mono), ui-monospace, monospace"
-              >
-                {`L_l=${loadArmM.toFixed(2)}m`}
-              </text>
-            </g>
-          </g>
-
-          {/* Dimension Callout: Effort Arm (L_e) */}
-          <g transform="translate(0, -34)">
-            <line
-              x1="0"
-              y1="0"
-              x2={effortLocalX}
-              y2="0"
-              stroke={palette.effortColor}
-              strokeWidth="1.6"
-              strokeDasharray="4 2"
-            />
-            <line x1="0" y1="-5" x2="0" y2="5" stroke={palette.effortColor} strokeWidth="1.6" />
-            <line
-              x1={effortLocalX}
-              y1="-5"
-              x2={effortLocalX}
-              y2="5"
-              stroke={palette.effortColor}
-              strokeWidth="1.6"
-            />
-            <g transform={`translate(${effortLocalX / 2 - 34}, -9)`}>
-              <rect
-                width="68"
-                height="18"
-                rx="6"
-                fill={palette.cardFill}
-                stroke={palette.effortColor}
-                strokeWidth="1.2"
-              />
-              <text
-                x="34"
-                y="12.5"
-                textAnchor="middle"
-                fill={palette.effortColor}
-                fontSize="9.8"
-                fontWeight="800"
-                fontFamily="var(--font-mono), ui-monospace, monospace"
-              >
-                {`L_e=${effortArmM.toFixed(2)}m`}
-              </text>
-            </g>
-          </g>
-
-          {/* Draggable LOAD Assembly: Calibration Mass Block + Machined Collar + Vector */}
+          {/* Draggable LOAD Assembly */}
           <g
             transform={`translate(${loadLocalX}, 0)`}
             onPointerDown={handlePointerDown('load')}
             style={{ cursor: 'ew-resize' }}
           >
-            {/* Generous hit target */}
             <rect x="-32" y="-70" width="64" height="140" fill="transparent" />
 
             {/* Calibration Weight Block with Top Lifting Handle */}
             <g filter="url(#cadShadow)">
               <path
-                d={`M -10 ${-11 - blockH} L -10 ${-18 - blockH} Q 0 ${-23 - blockH} 10 ${-18 - blockH} L 10 ${-11 - blockH}`}
+                d={`M -10 ${-11 - blockH} L -10 ${-17 - blockH} Q 0 ${-22 - blockH} 10 ${-17 - blockH} L 10 ${-11 - blockH}`}
                 fill="none"
                 stroke={palette.loadColor}
-                strokeWidth="2.5"
+                strokeWidth="2.4"
               />
               <rect
                 x={-blockW / 2}
@@ -731,7 +792,6 @@ export function LeverSvg({
                 stroke={palette.loadColor}
                 strokeWidth="2"
               />
-              {/* Chamfer highlight */}
               <line
                 x1={-blockW / 2 + 5}
                 y1={-7 - blockH}
@@ -746,7 +806,7 @@ export function LeverSvg({
                 y={-11 - blockH / 2 + 4}
                 textAnchor="middle"
                 fill={isDark ? '#fef3c7' : '#78350f'}
-                fontSize="11.5"
+                fontSize="11"
                 fontWeight="900"
                 fontFamily="var(--font-mono), ui-monospace, monospace"
               >
@@ -767,19 +827,17 @@ export function LeverSvg({
             />
             <circle cx="0" cy="0" r="3" fill="#ffffff" opacity="0.85" />
 
-            {/* Downward Load Force Vector + Pill */}
-            <line
-              x1="0"
-              y1="15"
-              x2="0"
+            {/* Custom Sculpted Downward Load Force Vector */}
+            <ForceVector
+              x={0}
+              y1={15}
               y2={15 + loadArrowLen}
-              stroke={palette.loadColor}
-              strokeWidth="3.5"
-              markerEnd="url(#leverArrowLoad)"
+              color={palette.loadColor}
+              glowColor={palette.loadGlow}
             />
-            <g transform={`translate(-44, ${24 + loadArrowLen})`}>
+            <g transform={`translate(${-48 + loadPillDx}, ${19 + loadArrowLen})`}>
               <rect
-                width="88"
+                width="96"
                 height="20"
                 rx="8"
                 fill={palette.cardFill}
@@ -787,20 +845,20 @@ export function LeverSvg({
                 strokeWidth="1.3"
               />
               <text
-                x="44"
+                x="48"
                 y="13.5"
                 textAnchor="middle"
                 fill={palette.loadColor}
-                fontSize="10.2"
+                fontSize="10"
                 fontWeight="800"
                 fontFamily="var(--font-mono), ui-monospace, monospace"
               >
-                {`F_l = ${loadForceN.toFixed(0)} N`}
+                {`Fₗ = ${loadForceN.toFixed(0)} N`}
               </text>
             </g>
           </g>
 
-          {/* Draggable EFFORT Assembly: Machined Collar + Actuator Grip + Vector */}
+          {/* Draggable EFFORT Assembly */}
           <g
             transform={`translate(${effortLocalX}, 0)`}
             onPointerDown={handlePointerDown('effort')}
@@ -821,25 +879,22 @@ export function LeverSvg({
             />
             <circle cx="0" cy="0" r="3" fill="#ffffff" opacity="0.85" />
 
-            {/* Effort Force Vector (Downward in Class 1, Upward in Class 2/3) */}
             {effortArrowLen > 0 ? (
               <>
-                <line
-                  x1="0"
+                <ForceVector
+                  x={0}
                   y1={isClass1 ? 15 : -15}
-                  x2="0"
                   y2={isClass1 ? 15 + effortArrowLen : -15 - effortArrowLen}
-                  stroke={palette.effortColor}
-                  strokeWidth="3.5"
-                  markerEnd="url(#leverArrowEffort)"
+                  color={palette.effortColor}
+                  glowColor={palette.effortGlow}
                 />
                 <g
-                  transform={`translate(-46, ${
-                    isClass1 ? 24 + effortArrowLen : -42 - effortArrowLen
+                  transform={`translate(${-51 + effortPillDx}, ${
+                    isClass1 ? 19 + effortArrowLen : -39 - effortArrowLen
                   })`}
                 >
                   <rect
-                    width="92"
+                    width="102"
                     height="20"
                     rx="8"
                     fill={palette.cardFill}
@@ -847,22 +902,22 @@ export function LeverSvg({
                     strokeWidth="1.3"
                   />
                   <text
-                    x="46"
+                    x="51"
                     y="13.5"
                     textAnchor="middle"
                     fill={palette.effortColor}
-                    fontSize="10.2"
+                    fontSize="10"
                     fontWeight="800"
                     fontFamily="var(--font-mono), ui-monospace, monospace"
                   >
-                    {`F_e = ${appliedEffortN.toFixed(1)} N`}
+                    {`Fₑ = ${appliedEffortN.toFixed(1)} N`}
                   </text>
                 </g>
               </>
             ) : (
-              <g transform={`translate(-36, ${isClass1 ? 24 : -42})`}>
+              <g transform={`translate(${-38 + effortPillDx}, ${isClass1 ? 19 : -39})`}>
                 <rect
-                  width="72"
+                  width="76"
                   height="20"
                   rx="8"
                   fill={palette.cardFill}
@@ -870,7 +925,7 @@ export function LeverSvg({
                   strokeWidth="1.2"
                 />
                 <text
-                  x="36"
+                  x="38"
                   y="13.5"
                   textAnchor="middle"
                   fill={palette.effortColor}
@@ -878,7 +933,7 @@ export function LeverSvg({
                   fontWeight="800"
                   fontFamily="var(--font-mono), ui-monospace, monospace"
                 >
-                  F_e = 0 N
+                  Fₑ = 0 N
                 </text>
               </g>
             )}
@@ -897,13 +952,13 @@ export function LeverSvg({
         </g>
 
         {/* Bottom Legend Strip */}
-        <g transform={`translate(24, ${SVG_H - 18})`}>
+        <g transform={`translate(24, ${SVG_H - 14})`}>
           <circle cx="6" cy="-4" r="4.5" fill={palette.loadColor} />
           <text
             x="16"
             y="0"
             fill={palette.textSecondary}
-            fontSize="10.5"
+            fontSize="10"
             fontWeight="600"
             fontFamily="ui-sans-serif, system-ui, sans-serif"
           >
@@ -915,7 +970,7 @@ export function LeverSvg({
             x="230"
             y="0"
             fill={palette.textSecondary}
-            fontSize="10.5"
+            fontSize="10"
             fontWeight="600"
             fontFamily="ui-sans-serif, system-ui, sans-serif"
           >

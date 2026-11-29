@@ -32,8 +32,8 @@ const RAMP_LENGTH_M = 5.0;
 export function InclinedPlaneSimulator() {
   const { pick } = useLanguage();
   const [inputs, setInputs] = useState<InclinedPlaneInputs>(INITIAL_INPUTS);
-  const [isPlaying, setIsPlaying] = useState<boolean>(true);
-  const [positionNorm, setPositionNorm] = useState<number>(0.55);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [positionNorm, setPositionNorm] = useState<number>(0.52);
   const [velocityMs, setVelocityMs] = useState<number>(0);
 
   const metrics = useMemo(() => evaluateInclinedPlanePhysics(inputs), [inputs]);
@@ -89,12 +89,12 @@ export function InclinedPlaneSimulator() {
       angleDeg: mode === 'wedge' ? Math.min(45, prev.angleDeg) : prev.angleDeg,
     }));
     setVelocityMs(0);
-    setPositionNorm(mode === 'inclined-plane' ? 0.55 : 0);
+    setPositionNorm(mode === 'inclined-plane' ? 0.52 : 0);
   }
 
   function handleResetMotion() {
     setVelocityMs(0);
-    setPositionNorm(inputs.mode === 'inclined-plane' ? 0.55 : 0);
+    setPositionNorm(inputs.mode === 'inclined-plane' ? 0.52 : 0);
   }
 
   function applyPreset(
