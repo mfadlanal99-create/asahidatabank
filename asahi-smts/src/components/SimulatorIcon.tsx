@@ -3,6 +3,7 @@ import {
   Anchor,
   CircleDot,
   Cog,
+  Compass,
   Cpu,
   Crosshair,
   Disc,
@@ -38,6 +39,8 @@ export function SimulatorIcon({
       return <Anchor className={className} />;
     case 'CircleDot':
       return <CircleDot className={className} />;
+    case 'Compass':
+      return <Compass className={className} />;
     case 'Cpu':
       return <Cpu className={className} />;
     case 'Crosshair':

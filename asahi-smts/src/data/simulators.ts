@@ -49,6 +49,10 @@ import { inclinedPlaneMeta } from '../simulators/inclined-plane/inclinedPlaneMet
 import { leverMeta } from '../simulators/lever-mechanics/leverMeta';
 import { pulleyMeta } from '../simulators/pulley-system/pulleyMeta';
 import { wheelScrewMeta } from '../simulators/wheel-axle-screw/wheelScrewMeta';
+import { springDamperMeta } from '../simulators/spring-mass-damper/springDamperMeta';
+import { camFollowerMeta } from '../simulators/cam-follower/camFollowerMeta';
+import { crankSliderMeta } from '../simulators/crank-slider/crankSliderMeta';
+import { pendulumGovernorMeta } from '../simulators/pendulum-governor/pendulumGovernorMeta';
 
 export interface SimulatorRegistryEntry {
   meta: SimulatorMeta;
@@ -441,6 +445,38 @@ export const SIMULATOR_REGISTRY: SimulatorRegistryEntry[] = [
     Component: lazy(() =>
       import('../simulators/wheel-axle-screw/WheelScrewSimulator').then(
         (m) => ({ default: m.WheelScrewSimulator })
+      )
+    ),
+  },
+  {
+    meta: springDamperMeta,
+    Component: lazy(() =>
+      import('../simulators/spring-mass-damper/SpringDamperSimulator').then(
+        (m) => ({ default: m.SpringDamperSimulator })
+      )
+    ),
+  },
+  {
+    meta: camFollowerMeta,
+    Component: lazy(() =>
+      import('../simulators/cam-follower/CamFollowerSimulator').then(
+        (m) => ({ default: m.CamFollowerSimulator })
+      )
+    ),
+  },
+  {
+    meta: crankSliderMeta,
+    Component: lazy(() =>
+      import('../simulators/crank-slider/CrankSliderSimulator').then(
+        (m) => ({ default: m.CrankSliderSimulator })
+      )
+    ),
+  },
+  {
+    meta: pendulumGovernorMeta,
+    Component: lazy(() =>
+      import('../simulators/pendulum-governor/PendulumGovernorSimulator').then(
+        (m) => ({ default: m.PendulumGovernorSimulator })
       )
     ),
   },
