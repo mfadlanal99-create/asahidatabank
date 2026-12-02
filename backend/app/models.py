@@ -227,7 +227,7 @@ class SafetyPermit(Base):
 
 
 class User(Base):
-    """Plant user account for authentication and role context."""
+    """Plant user account for authentication, RBAC, and portal permissions."""
 
     __tablename__ = "users"
 
@@ -236,9 +236,40 @@ class User(Base):
     full_name = Column(String(150), nullable=False)
     role = Column(String(100), nullable=False)
     department = Column(String(120), nullable=False)
+    access_level = Column(String(30), nullable=False, default="operator", index=True)  # admin, manager, engineer, operator, viewer
+    email = Column(String(150), nullable=False, default="")
+    phone = Column(String(60), nullable=False, default="")
+    allowed_portals = Column(String(120), nullable=False, default="databank,smts,tools")
+    permissions = Column(Text, nullable=False, default="[]")
     password_hash = Column(String(256), nullable=False)
     is_active = Column(Boolean, nullable=False, default=True)
+    last_login_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utcnow)
+
+
+class SystemSetting(Base):
+    """Global website & platform configuration controlled by Admin."""
+
+    __tablename__ = "system_settings"
+
+    key = Column(String(80), primary_key=True)
+    value = Column(Text, nullable=False, default="")
+    updated_by = Column(String(120), nullable=False, default="System")
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class AuditLog(Base):
+    """Immutable audit log of admin, user, and system control events."""
+
+    __tablename__ = "audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    actor_username = Column(String(64), nullable=False, index=True)
+    actor_name = Column(String(150), nullable=False)
+    action = Column(String(64), nullable=False, index=True)
+    target = Column(String(150), nullable=False, default="")
+    details = Column(Text, nullable=False, default="")
+    created_at = Column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class ShiftHandover(Base):

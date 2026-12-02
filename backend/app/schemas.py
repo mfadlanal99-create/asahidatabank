@@ -384,7 +384,7 @@ class ReliabilityAnalyticsOut(BaseModel):
     telemetry: list[TelemetryChannelOut]
 
 
-# --- Authentication ---
+# --- Authentication & User RBAC ---
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=64)
     password: str = Field(..., min_length=1, max_length=128)
@@ -396,13 +396,109 @@ class UserOut(BaseModel):
     full_name: str
     role: str
     department: str
+    access_level: str = "operator"
+    email: str = ""
+    phone: str = ""
+    allowed_portals: str = "databank,smts,tools"
+    permissions: str = "[]"
+    is_active: bool = True
+    last_login_at: Optional[datetime] = None
+    created_at: Optional[datetime] = None
     model_config = ConfigDict(from_attributes=True)
+
+
+class UserCreate(BaseModel):
+    username: str = Field(..., min_length=2, max_length=64)
+    full_name: str = Field(..., min_length=1, max_length=150)
+    role: str = Field(default="Maintenance Technician", max_length=100)
+    department: str = Field(default="Plant Operations", max_length=120)
+    access_level: str = Field(default="operator", max_length=30)
+    email: str = Field(default="", max_length=150)
+    phone: str = Field(default="", max_length=60)
+    allowed_portals: str = Field(default="databank,smts,tools", max_length=120)
+    permissions: str = Field(default="[]")
+    password: str = Field(..., min_length=4, max_length=128)
+    is_active: bool = True
+
+
+class UserUpdate(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=1, max_length=150)
+    role: Optional[str] = Field(default=None, max_length=100)
+    department: Optional[str] = Field(default=None, max_length=120)
+    access_level: Optional[str] = Field(default=None, max_length=30)
+    email: Optional[str] = Field(default=None, max_length=150)
+    phone: Optional[str] = Field(default=None, max_length=60)
+    allowed_portals: Optional[str] = Field(default=None, max_length=120)
+    permissions: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class AdminResetPasswordRequest(BaseModel):
+    new_password: str = Field(..., min_length=4, max_length=128)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=4, max_length=128)
+
+
+class ProfileUpdateRequest(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=1, max_length=150)
+    email: Optional[str] = Field(default=None, max_length=150)
+    phone: Optional[str] = Field(default=None, max_length=60)
 
 
 class LoginResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+
+
+class SystemConfigOut(BaseModel):
+    site_name: str = "Asahimas Data Bank"
+    plant_name: str = "Asahimas Flat Glass — Cikampek Plant"
+    announcement_banner: str = ""
+    announcement_level: str = "info"
+    maintenance_mode: bool = False
+    enable_smts_portal: bool = True
+    enable_tools_portal: bool = True
+    allow_self_registration: bool = False
+
+
+class SystemSettingsUpdate(BaseModel):
+    site_name: Optional[str] = None
+    plant_name: Optional[str] = None
+    announcement_banner: Optional[str] = None
+    announcement_level: Optional[str] = None
+    maintenance_mode: Optional[bool] = None
+    enable_smts_portal: Optional[bool] = None
+    enable_tools_portal: Optional[bool] = None
+    allow_self_registration: Optional[bool] = None
+
+
+class AuditLogOut(BaseModel):
+    id: int
+    actor_username: str
+    actor_name: str
+    action: str
+    target: str
+    details: str
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AdminOverviewOut(BaseModel):
+    db_engine: str
+    total_users: int
+    active_users: int
+    admin_users: int
+    counts: dict[str, int]
+    backup_count: int
+    latest_backup: Optional[dict[str, Any]] = None
+
+
+class PurgeModuleRequest(BaseModel):
+    target: str = Field(..., min_length=1, max_length=60)
 
 
 # --- Shift Handovers ---

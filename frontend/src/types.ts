@@ -229,6 +229,78 @@ export interface UserProfile {
   full_name: string;
   role: string;
   department: string;
+  access_level?: string;
+  email?: string;
+  phone?: string;
+  allowed_portals?: string;
+  permissions?: string;
+  is_active?: boolean;
+  last_login_at?: string | null;
+  created_at?: string | null;
+}
+
+export interface AdminUserCreate {
+  username: string;
+  full_name: string;
+  role: string;
+  department: string;
+  access_level: string;
+  email?: string;
+  phone?: string;
+  allowed_portals?: string;
+  permissions?: string;
+  password: string;
+  is_active?: boolean;
+}
+
+export interface AdminUserUpdate {
+  full_name?: string;
+  role?: string;
+  department?: string;
+  access_level?: string;
+  email?: string;
+  phone?: string;
+  allowed_portals?: string;
+  permissions?: string;
+  is_active?: boolean;
+}
+
+export interface SystemConfig {
+  site_name: string;
+  plant_name: string;
+  announcement_banner: string;
+  announcement_level: "info" | "warning" | "critical" | string;
+  maintenance_mode: boolean;
+  enable_smts_portal: boolean;
+  enable_tools_portal: boolean;
+  allow_self_registration: boolean;
+}
+
+export interface AuditLogItem {
+  id: number;
+  actor_username: string;
+  actor_name: string;
+  action: string;
+  target: string;
+  details: string;
+  created_at: string;
+}
+
+export interface BackupEntry {
+  filename?: string;
+  file_name?: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export interface AdminOverview {
+  db_engine: string;
+  total_users: number;
+  active_users: number;
+  admin_users: number;
+  counts: Record<string, number>;
+  backup_count: number;
+  latest_backup: BackupEntry | null;
 }
 
 export interface LoginResponse {

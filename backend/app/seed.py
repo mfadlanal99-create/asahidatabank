@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .models import (
     Asset,
+    AuditLog,
     BreakdownLog,
     Document,
     MaintenanceSchedule,
@@ -12,6 +13,7 @@ from .models import (
     SafetyPermit,
     ShiftHandover,
     SparePart,
+    SystemSetting,
     User,
     Vendor,
     WorkOrder,
@@ -36,10 +38,23 @@ def _upsert_by_key(db: Session, model, key_field: str, items: list[dict]) -> dic
     return by_key
 
 
-def seed_initial_data(db: Session) -> None:
-    """Idempotently populate realistic Asahimas plant maintenance data."""
+def seed_initial_data(db: Session, force: bool = False) -> None:
+    """Populate baseline Asahimas plant data once (or when force=True via Admin)."""
     today = date.today()
     now = datetime.now(timezone.utc)
+
+    seed_flag = db.query(SystemSetting).filter(SystemSetting.key == "initial_seed_completed").first()
+    already_seeded = (seed_flag is not None and seed_flag.value == "true") or (
+        db.query(User).count() > 0 and db.query(Asset).count() > 0
+    )
+
+    if already_seeded and not force:
+        # Never resurrect records the user intentionally deleted.
+        # Only ensure the initial_seed_completed flag & default settings exist.
+        if not seed_flag:
+            db.add(SystemSetting(key="initial_seed_completed", value="true", updated_by="System"))
+            db.commit()
+        return
 
     # 1. Assets (10 assets across 4+ plant areas)
     asset_specs = [
@@ -918,13 +933,18 @@ def seed_initial_data(db: Session) -> None:
     ]
     _upsert_by_key(db, SafetyPermit, "permit_number", permit_specs)
 
-    # 10. Demo Users (3 idempotent plant accounts)
+    # 10. Demo Users (3 idempotent plant accounts with RBAC)
     user_specs = [
         {
             "username": "admin",
             "full_name": "Asahimas Engineering",
             "role": "Reliability Lead",
             "department": "Plant Reliability",
+            "access_level": "admin",
+            "email": "admin@asahimas.co.id",
+            "phone": "+62-21-555-0100",
+            "allowed_portals": "databank,smts,tools",
+            "permissions": '["manage_users","manage_settings","delete_records","approve_permits","approve_pos","edit_assets","create_work_orders","export_data","trigger_backups"]',
             "password_hash": hash_password("asahimas2026"),
             "is_active": True,
         },
@@ -933,6 +953,11 @@ def seed_initial_data(db: Session) -> None:
             "full_name": "Budi Santoso",
             "role": "Shift A Operator",
             "department": "Line 1 Operations",
+            "access_level": "operator",
+            "email": "budi.santoso@asahimas.co.id",
+            "phone": "+62-21-555-0142",
+            "allowed_portals": "databank,smts,tools",
+            "permissions": '["create_work_orders"]',
             "password_hash": hash_password("shift2026"),
             "is_active": True,
         },
@@ -941,11 +966,49 @@ def seed_initial_data(db: Session) -> None:
             "full_name": "Siti Rahma",
             "role": "Maintenance Manager",
             "department": "Plant Management",
+            "access_level": "manager",
+            "email": "siti.rahma@asahimas.co.id",
+            "phone": "+62-21-555-0108",
+            "allowed_portals": "databank,smts,tools",
+            "permissions": '["approve_permits","approve_pos","edit_assets","create_work_orders","export_data","delete_records"]',
             "password_hash": hash_password("plant2026"),
             "is_active": True,
         },
     ]
-    _upsert_by_key(db, User, "username", user_specs)
+    users_by_name = _upsert_by_key(db, User, "username", user_specs)
+    # Ensure existing upgraded DBs have proper access_level on seeded accounts
+    if "admin" in users_by_name and users_by_name["admin"].access_level != "admin":
+        users_by_name["admin"].access_level = "admin"
+        users_by_name["admin"].permissions = user_specs[0]["permissions"]
+        users_by_name["admin"].email = users_by_name["admin"].email or user_specs[0]["email"]
+    if "manager" in users_by_name and users_by_name["manager"].access_level == "operator":
+        users_by_name["manager"].access_level = "manager"
+        users_by_name["manager"].permissions = user_specs[2]["permissions"]
+
+    # 10b. Global System Settings (idempotent defaults)
+    default_settings = [
+        {"key": "site_name", "value": "Asahimas Data Bank", "updated_by": "System"},
+        {"key": "plant_name", "value": "Asahimas Flat Glass — Cikampek Plant", "updated_by": "System"},
+        {"key": "announcement_banner", "value": "", "updated_by": "System"},
+        {"key": "announcement_level", "value": "info", "updated_by": "System"},
+        {"key": "maintenance_mode", "value": "false", "updated_by": "System"},
+        {"key": "enable_smts_portal", "value": "true", "updated_by": "System"},
+        {"key": "enable_tools_portal", "value": "true", "updated_by": "System"},
+        {"key": "allow_self_registration", "value": "false", "updated_by": "System"},
+        {"key": "initial_seed_completed", "value": "true", "updated_by": "System"},
+    ]
+    _upsert_by_key(db, SystemSetting, "key", default_settings)
+
+    if db.query(AuditLog).count() == 0:
+        db.add(
+            AuditLog(
+                actor_username="system",
+                actor_name="Asahimas Platform",
+                action="SYSTEM_BOOT",
+                target="database",
+                details="Initialized RBAC user system and global admin settings.",
+            )
+        )
 
     # 11. Shift Handovers (3 idempotent daily logbook entries)
     existing_handovers = {

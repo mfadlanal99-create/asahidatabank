@@ -2,14 +2,15 @@ from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import func
+from sqlalchemy import func, inspect, text
 from sqlalchemy.orm import Session
 
 from .config import settings
 from .database import Base, SessionLocal, engine, get_db
-from .models import Asset, BreakdownLog, Document, MaintenanceSchedule, SparePart, Vendor, WorkOrder
+from .models import Asset, AuditLog, BreakdownLog, Document, MaintenanceSchedule, SparePart, User, Vendor, WorkOrder
 from .routers import (
     activity,
+    admin,
     ai,
     analytics,
     assets,
@@ -30,9 +31,30 @@ from .schemas import DashboardSummary
 from .seed import seed_initial_data
 
 
+def _ensure_user_columns() -> None:
+    """Safely add new RBAC columns to existing users table without dropping data."""
+    inspector = inspect(engine)
+    if "users" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("users")}
+    alters = [
+        ("access_level", "VARCHAR(30) NOT NULL DEFAULT 'operator'"),
+        ("email", "VARCHAR(150) NOT NULL DEFAULT ''"),
+        ("phone", "VARCHAR(60) NOT NULL DEFAULT ''"),
+        ("allowed_portals", "VARCHAR(120) NOT NULL DEFAULT 'databank,smts,tools'"),
+        ("permissions", "TEXT NOT NULL DEFAULT '[]'"),
+        ("last_login_at", "DATETIME NULL"),
+    ]
+    with engine.begin() as conn:
+        for col_name, col_def in alters:
+            if col_name not in existing:
+                conn.execute(text(f"ALTER TABLE users ADD COLUMN {col_name} {col_def}"))
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    _ensure_user_columns()
     db = SessionLocal()
     try:
         seed_initial_data(db)
@@ -43,6 +65,54 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
 
+
+@app.middleware("http")
+async def audit_mutations_middleware(request, call_next):
+    """Persist an AuditLog entry for every successful API write/delete operation."""
+    response = await call_next(request)
+    path = request.url.path
+    method = request.method.upper()
+    if (
+        method in {"POST", "PUT", "PATCH", "DELETE"}
+        and path.startswith("/api/")
+        and not path.startswith("/api/auth/login")
+        and not path.startswith("/api/auth/change-password")
+        and not path.startswith("/api/admin/")
+        and not path.startswith("/api/ai/")
+        and 200 <= response.status_code < 300
+    ):
+        db = SessionLocal()
+        try:
+            actor_username = "system"
+            actor_name = "Plant User"
+            auth_hdr = request.headers.get("authorization", "")
+            if auth_hdr.lower().startswith("bearer "):
+                claims = auth._decode_token(auth_hdr.split(" ", 1)[1].strip())
+                if claims:
+                    u = db.query(User).filter(User.id == claims.get("uid")).first()
+                    if u:
+                        actor_username = u.username
+                        actor_name = u.full_name
+            parts = [p for p in path.split("/") if p]
+            module = parts[1] if len(parts) > 1 else "api"
+            verb_map = {"POST": "CREATED", "PUT": "UPDATED", "PATCH": "UPDATED", "DELETE": "DELETED"}
+            action = f"{module.upper()}_{verb_map.get(method, method)}"
+            db.add(
+                AuditLog(
+                    actor_username=actor_username,
+                    actor_name=actor_name,
+                    action=action,
+                    target=path,
+                    details=f"{method} {path} -> HTTP {response.status_code}",
+                )
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+        finally:
+            db.close()
+    return response
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -52,6 +122,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(assets.router)
 app.include_router(documents.router)
 app.include_router(schedules.router)

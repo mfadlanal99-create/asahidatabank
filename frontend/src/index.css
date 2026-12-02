@@ -593,7 +593,7 @@ body {
   top: 20px;
   border-radius: 20px;
   background: var(--bg-surface);
-  border: 1.5px solid var(--ink-900);
+  border: 1px solid var(--border-card);
   box-shadow: var(--shadow-card);
   padding: 22px;
   display: flex;
@@ -609,12 +609,18 @@ body {
   gap: 8px;
 }
 
-.ag-kv-row {
+.ag-kv-row,
+.ag-inspector-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
   font-size: 13px;
+  padding: 5px 0;
+}
+
+.ag-inspector-row > span:first-child {
+  color: var(--text-secondary);
 }
 
 .ag-kv-label { color: var(--text-secondary); }

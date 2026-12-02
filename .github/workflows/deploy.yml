@@ -42,11 +42,21 @@ jobs:
           npm ci || npm install
           npm run build
 
+      - name: Install & Build Asahi All-in-One Tools
+        working-directory: asahi-allinonetools
+        env:
+          VITE_BASE_PATH: /asahidatabank/tools/
+        run: |
+          npm ci || npm install
+          npm run build
+
       - name: Combine Artifacts for GitHub Pages
         run: |
-          mkdir -p frontend/dist/smts
+          mkdir -p frontend/dist/smts frontend/dist/tools
           cp -r asahi-smts/dist/* frontend/dist/smts/
+          cp -r asahi-allinonetools/dist/* frontend/dist/tools/
           cp frontend/dist/index.html frontend/dist/404.html
+          cp frontend/dist/tools/index.html frontend/dist/tools/404.html
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

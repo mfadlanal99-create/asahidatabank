@@ -9,7 +9,8 @@ export type Tab =
   | "handovers"
   | "schedules"
   | "breakdowns"
-  | "documents";
+  | "documents"
+  | "admin";
 
 export function formatLabel(value: string): string {
   if (!value) return "";

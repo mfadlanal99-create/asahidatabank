@@ -1,7 +1,12 @@
 import type {
   ActivityItem,
+  AdminOverview,
+  AdminUserCreate,
+  AdminUserUpdate,
   AIQueryResponse,
   Asset,
+  AuditLogItem,
+  BackupEntry,
   BreakdownLog,
   DashboardSummary,
   DocumentItem,
@@ -13,6 +18,7 @@ import type {
   ShiftHandover,
   SparePart,
   SparePartAdjust,
+  SystemConfig,
   UserProfile,
   Vendor,
   WorkOrder,
@@ -259,4 +265,77 @@ export const api = {
     }),
   deleteBreakdown: (id: number) =>
     request<void>(`/api/breakdowns/${id}`, { method: "DELETE" }),
+
+  // --- Self-Service Profile & System Config ---
+  getSystemConfig: () => request<SystemConfig>("/api/system/config"),
+  updateProfile: (payload: { full_name?: string; email?: string; phone?: string }) =>
+    request<UserProfile>("/api/auth/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  changePassword: (current_password: string, new_password: string) =>
+    request<{ status: string; message: string }>("/api/auth/change-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current_password, new_password }),
+    }),
+
+  // --- Admin Control Center ---
+  getAdminOverview: () => request<AdminOverview>("/api/admin/overview"),
+  getAdminUsers: (q?: string, accessLevel?: string) => {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (accessLevel && accessLevel !== "All") params.set("access_level", accessLevel);
+    const qs = params.toString();
+    return request<UserProfile[]>(`/api/admin/users${qs ? `?${qs}` : ""}`);
+  },
+  createAdminUser: (payload: AdminUserCreate) =>
+    request<UserProfile>("/api/admin/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  updateAdminUser: (id: number, payload: AdminUserUpdate) =>
+    request<UserProfile>(`/api/admin/users/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  resetAdminUserPassword: (id: number, new_password: string) =>
+    request<{ status: string; username: string }>(`/api/admin/users/${id}/reset-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ new_password }),
+    }),
+  deleteAdminUser: (id: number) =>
+    request<void>(`/api/admin/users/${id}`, { method: "DELETE" }),
+
+  getAdminSettings: () => request<SystemConfig>("/api/admin/settings"),
+  updateAdminSettings: (payload: Partial<SystemConfig>) =>
+    request<SystemConfig>("/api/admin/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  getAdminAuditLogs: (action?: string) =>
+    request<AuditLogItem[]>(
+      `/api/admin/audit-logs${action && action !== "All" ? `?action=${encodeURIComponent(action)}` : ""}`
+    ),
+  getAdminBackups: () =>
+    request<{ db_engine: string; backup_count: number; backups: BackupEntry[] }>("/api/admin/backups"),
+  triggerAdminBackup: () =>
+    request<{ status: string; backup: BackupEntry; backup_count: number; backups: BackupEntry[] }>(
+      "/api/admin/backups",
+      { method: "POST" }
+    ),
+  reseedDatabase: () =>
+    request<{ status: string; message: string }>("/api/admin/database/reseed", { method: "POST" }),
+  purgeModule: (target: string) =>
+    request<{ status: string; target: string; removed: number }>("/api/admin/database/purge-module", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target }),
+    }),
 };

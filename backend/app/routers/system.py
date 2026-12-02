@@ -1,9 +1,33 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 
 from scripts.backup import create_backup, list_backups
 from ..config import settings
+from ..database import get_db
+from ..models import SystemSetting
+from ..schemas import SystemConfigOut
 
 router = APIRouter(prefix="/api/system", tags=["system"])
+
+
+def read_system_config(db: Session) -> SystemConfigOut:
+    rows = {r.key: r.value for r in db.query(SystemSetting).all()}
+    return SystemConfigOut(
+        site_name=rows.get("site_name", "Asahimas Data Bank"),
+        plant_name=rows.get("plant_name", "Asahimas Flat Glass — Cikampek Plant"),
+        announcement_banner=rows.get("announcement_banner", ""),
+        announcement_level=rows.get("announcement_level", "info"),
+        maintenance_mode=rows.get("maintenance_mode", "false").lower() == "true",
+        enable_smts_portal=rows.get("enable_smts_portal", "true").lower() != "false",
+        enable_tools_portal=rows.get("enable_tools_portal", "true").lower() != "false",
+        allow_self_registration=rows.get("allow_self_registration", "false").lower() == "true",
+    )
+
+
+@router.get("/config", response_model=SystemConfigOut)
+def get_public_config(db: Session = Depends(get_db)):
+    """Return global website configuration for portal visibility, banner, and maintenance mode."""
+    return read_system_config(db)
 
 
 def _db_engine_label() -> str:

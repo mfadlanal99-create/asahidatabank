@@ -17,6 +17,11 @@ export default defineConfig({
         changeOrigin: true,
         ws: true,
       },
+      "/tools": {
+        target: "http://127.0.0.1:5191",
+        changeOrigin: true,
+        ws: true,
+      },
     },
   },
 });

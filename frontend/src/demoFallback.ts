@@ -20,17 +20,90 @@ import type {
 const DEMO_USERS: Record<string, { password: string; profile: UserProfile }> = {
   admin: {
     password: "asahimas2026",
-    profile: { id: 1, username: "admin", full_name: "Asahimas Engineering", role: "Reliability Lead", department: "Plant Reliability" },
+    profile: {
+      id: 1,
+      username: "admin",
+      full_name: "Asahimas Engineering",
+      role: "Reliability Lead",
+      department: "Plant Reliability",
+      access_level: "admin",
+      email: "admin@asahimas.co.id",
+      phone: "+62-21-555-0100",
+      allowed_portals: "databank,smts,tools",
+      permissions: '["manage_users","manage_settings","delete_records","approve_permits","approve_pos","edit_assets","create_work_orders","export_data","trigger_backups"]',
+      is_active: true,
+      last_login_at: new Date().toISOString(),
+      created_at: new Date().toISOString(),
+    },
   },
   operator: {
     password: "shift2026",
-    profile: { id: 2, username: "operator", full_name: "Budi Santoso", role: "Shift A Operator", department: "Line 1 Operations" },
+    profile: {
+      id: 2,
+      username: "operator",
+      full_name: "Budi Santoso",
+      role: "Shift A Operator",
+      department: "Line 1 Operations",
+      access_level: "operator",
+      email: "budi.santoso@asahimas.co.id",
+      phone: "+62-21-555-0142",
+      allowed_portals: "databank,smts,tools",
+      permissions: '["create_work_orders"]',
+      is_active: true,
+      last_login_at: null,
+      created_at: new Date().toISOString(),
+    },
   },
   manager: {
     password: "plant2026",
-    profile: { id: 3, username: "manager", full_name: "Siti Rahma", role: "Maintenance Manager", department: "Plant Management" },
+    profile: {
+      id: 3,
+      username: "manager",
+      full_name: "Siti Rahma",
+      role: "Maintenance Manager",
+      department: "Plant Management",
+      access_level: "manager",
+      email: "siti.rahma@asahimas.co.id",
+      phone: "+62-21-555-0108",
+      allowed_portals: "databank,smts,tools",
+      permissions: '["approve_permits","approve_pos","edit_assets","create_work_orders","export_data","delete_records"]',
+      is_active: true,
+      last_login_at: null,
+      created_at: new Date().toISOString(),
+    },
   },
 };
+
+const demoConfig = {
+  site_name: "Asahimas Data Bank",
+  plant_name: "Asahimas Flat Glass — Cikampek Plant",
+  announcement_banner: "",
+  announcement_level: "info",
+  maintenance_mode: false,
+  enable_smts_portal: true,
+  enable_tools_portal: true,
+  allow_self_registration: false,
+};
+
+const demoAuditLogs = [
+  {
+    id: 1,
+    actor_username: "system",
+    actor_name: "Asahimas Platform",
+    action: "SYSTEM_BOOT",
+    target: "database",
+    details: "Initialized RBAC user system and global admin settings (Static Demo Mode).",
+    created_at: new Date().toISOString(),
+  },
+];
+
+const demoBackups = [
+  {
+    file_name: "asahi_backup_demo_latest.zip",
+    size_bytes: 184320,
+    created_at: new Date().toISOString(),
+  },
+];
 
 const nowIso = new Date().toISOString();
 const dayOffset = (d: number) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
@@ -146,7 +219,59 @@ function computeReliability(): ReliabilityAnalytics {
   };
 }
 
+const DEMO_STORAGE_KEY = "adb_demo_state_v1";
+
+function loadPersistedDemoState() {
+  try {
+    const raw = localStorage.getItem(DEMO_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed?.db) Object.assign(db, parsed.db);
+    if (parsed?.users) {
+      for (const k of Object.keys(DEMO_USERS)) delete DEMO_USERS[k];
+      Object.assign(DEMO_USERS, parsed.users);
+    }
+    if (parsed?.config) Object.assign(demoConfig, parsed.config);
+    if (Array.isArray(parsed?.auditLogs)) {
+      demoAuditLogs.splice(0, demoAuditLogs.length, ...parsed.auditLogs);
+    }
+    if (Array.isArray(parsed?.backups)) {
+      demoBackups.splice(0, demoBackups.length, ...parsed.backups);
+    }
+  } catch {
+    // ignore corrupted localStorage
+  }
+}
+
+function savePersistedDemoState() {
+  try {
+    localStorage.setItem(
+      DEMO_STORAGE_KEY,
+      JSON.stringify({
+        db,
+        users: DEMO_USERS,
+        config: demoConfig,
+        auditLogs: demoAuditLogs,
+        backups: demoBackups,
+      })
+    );
+  } catch {
+    // ignore quota errors
+  }
+}
+
+loadPersistedDemoState();
+
 export async function handleDemoFallback<T>(url: string, init?: RequestInit): Promise<T> {
+  const result = await _dispatchDemoFallback<T>(url, init);
+  const method = (init?.method || "GET").toUpperCase();
+  if (method !== "GET" && !url.startsWith("/api/auth/login") && !url.startsWith("/api/ai/")) {
+    savePersistedDemoState();
+  }
+  return result;
+}
+
+async function _dispatchDemoFallback<T>(url: string, init?: RequestInit): Promise<T> {
   const method = (init?.method || "GET").toUpperCase();
   const body = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : {};
   const [path, qs] = url.split("?");
@@ -352,6 +477,158 @@ export async function handleDemoFallback<T>(url: string, init?: RequestInit): Pr
     const id = Number(path.split("/").pop());
     db.breakdowns = db.breakdowns.filter((x) => x.id !== id);
     return undefined as T;
+  }
+
+  // --- System Config & Profile ---
+  if (path === "/api/system/config" && method === "GET") return { ...demoConfig } as T;
+  if (path === "/api/auth/profile" && method === "PUT") {
+    const raw = localStorage.getItem("adb_user");
+    const cur = raw ? (JSON.parse(raw) as UserProfile) : DEMO_USERS.admin.profile;
+    const entry = DEMO_USERS[cur.username];
+    if (entry) {
+      Object.assign(entry.profile, body);
+      return { ...entry.profile } as T;
+    }
+    return { ...cur, ...body } as T;
+  }
+  if (path === "/api/auth/change-password" && method === "POST") {
+    return { status: "ok", message: "Password updated (demo mode)." } as T;
+  }
+
+  // --- Admin Control Center Demo Handlers ---
+  if (path === "/api/admin/overview" && method === "GET") {
+    const users = Object.values(DEMO_USERS).map((u) => u.profile);
+    return {
+      db_engine: "static-demo",
+      total_users: users.length,
+      active_users: users.filter((u) => u.is_active !== false).length,
+      admin_users: users.filter((u) => u.access_level === "admin" && u.is_active !== false).length,
+      counts: {
+        assets: db.assets.length,
+        work_orders: db.workOrders.length,
+        parts: db.parts.length,
+        vendors: db.vendors.length,
+        purchase_orders: db.purchaseOrders.length,
+        permits: db.permits.length,
+        handovers: db.handovers.length,
+        documents: db.documents.length,
+        schedules: db.schedules.length,
+        breakdowns: db.breakdowns.length,
+        audit_logs: demoAuditLogs.length,
+      },
+      backup_count: demoBackups.length,
+      latest_backup: demoBackups[0] ?? null,
+    } as T;
+  }
+  if (path === "/api/admin/users" && method === "GET") {
+    return Object.values(DEMO_USERS).map((u) => u.profile) as T;
+  }
+  if (path === "/api/admin/users" && method === "POST") {
+    const uname = String(body.username || "").trim().toLowerCase();
+    const profile: UserProfile = {
+      id: Date.now(),
+      username: uname,
+      full_name: body.full_name || uname,
+      role: body.role || "Maintenance Technician",
+      department: body.department || "Plant Operations",
+      access_level: body.access_level || "operator",
+      email: body.email || "",
+      phone: body.phone || "",
+      allowed_portals: body.allowed_portals || "databank,smts,tools",
+      permissions: body.permissions || "[]",
+      is_active: body.is_active ?? true,
+      last_login_at: null,
+      created_at: new Date().toISOString(),
+    };
+    DEMO_USERS[uname] = { password: body.password || "asahimas2026", profile };
+    demoAuditLogs.unshift({
+      id: Date.now(),
+      actor_username: "admin",
+      actor_name: "Asahimas Engineering",
+      action: "USER_CREATED",
+      target: uname,
+      details: `Created ${profile.access_level} account for ${profile.full_name}`,
+      created_at: new Date().toISOString(),
+    });
+    return profile as T;
+  }
+  if (path.match(/^\/api\/admin\/users\/\d+$/) && method === "PUT") {
+    const id = Number(path.split("/").pop());
+    const entry = Object.values(DEMO_USERS).find((u) => u.profile.id === id);
+    if (entry) {
+      Object.assign(entry.profile, body);
+      demoAuditLogs.unshift({
+        id: Date.now(),
+        actor_username: "admin",
+        actor_name: "Asahimas Engineering",
+        action: "USER_UPDATED",
+        target: entry.profile.username,
+        details: "Updated user role/settings",
+        created_at: new Date().toISOString(),
+      });
+      return { ...entry.profile } as T;
+    }
+    throw new Error("User not found");
+  }
+  if (path.match(/^\/api\/admin\/users\/\d+\/reset-password$/) && method === "POST") {
+    const id = Number(path.split("/")[4]);
+    const entry = Object.values(DEMO_USERS).find((u) => u.profile.id === id);
+    if (entry) {
+      entry.password = body.new_password || "asahimas2026";
+      demoAuditLogs.unshift({
+        id: Date.now(),
+        actor_username: "admin",
+        actor_name: "Asahimas Engineering",
+        action: "PASSWORD_RESET",
+        target: entry.profile.username,
+        details: `Reset password for ${entry.profile.full_name}`,
+        created_at: new Date().toISOString(),
+      });
+      return { status: "ok", username: entry.profile.username } as T;
+    }
+    throw new Error("User not found");
+  }
+  if (path.match(/^\/api\/admin\/users\/\d+$/) && method === "DELETE") {
+    const id = Number(path.split("/").pop());
+    for (const key of Object.keys(DEMO_USERS)) {
+      if (DEMO_USERS[key].profile.id === id && key !== "admin") {
+        delete DEMO_USERS[key];
+      }
+    }
+    return undefined as T;
+  }
+  if (path === "/api/admin/settings" && method === "GET") return { ...demoConfig } as T;
+  if (path === "/api/admin/settings" && method === "PUT") {
+    Object.assign(demoConfig, body);
+    demoAuditLogs.unshift({
+      id: Date.now(),
+      actor_username: "admin",
+      actor_name: "Asahimas Engineering",
+      action: "SETTINGS_UPDATED",
+      target: "system_settings",
+      details: `Updated settings (${Object.keys(body).join(", ")})`,
+      created_at: new Date().toISOString(),
+    });
+    return { ...demoConfig } as T;
+  }
+  if (path === "/api/admin/audit-logs" && method === "GET") return demoAuditLogs as T;
+  if (path === "/api/admin/backups" && method === "GET") {
+    return { db_engine: "static-demo", backup_count: demoBackups.length, backups: demoBackups } as T;
+  }
+  if (path === "/api/admin/backups" && method === "POST") {
+    const b = {
+      file_name: `asahi_backup_${new Date().toISOString().replace(/[:.]/g, "-")}.zip`,
+      size_bytes: 192512,
+      created_at: new Date().toISOString(),
+    };
+    demoBackups.unshift(b);
+    return { status: "ok", backup: b, backup_count: demoBackups.length, backups: demoBackups } as T;
+  }
+  if (path === "/api/admin/database/reseed" && method === "POST") {
+    return { status: "ok", message: "Baseline plant records verified & restored." } as T;
+  }
+  if (path === "/api/admin/database/purge-module" && method === "POST") {
+    return { status: "ok", target: body.target, removed: 0 } as T;
   }
 
   return [] as unknown as T;

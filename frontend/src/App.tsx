@@ -9,18 +9,23 @@ import {
   ClipboardList,
   Cpu,
   FileText,
+  KeyRound,
   LayoutGrid,
   LogOut,
+  Megaphone,
   Moon,
   Package,
   Plus,
   Repeat,
   Search,
+  Shield,
   ShieldAlert,
   ShoppingCart,
   Sun,
+  X,
 } from "lucide-react";
 import { api } from "./api";
+import { AdminControlView } from "./components/AdminControlView";
 import { AssetsView } from "./components/AssetsView";
 import { CommandCenter } from "./components/CommandCenter";
 import { CreateModal } from "./components/CreateModal";
@@ -51,6 +56,7 @@ import type {
   SafetyPermit,
   ShiftHandover,
   SparePart,
+  SystemConfig,
   UserProfile,
   Vendor,
   WorkOrder,
@@ -83,8 +89,24 @@ export default function App() {
       return null;
     }
   });
-  const [platform, setPlatform] = useState<"portal" | "databank" | "smts">("portal");
+  const [platform, setPlatform] = useState<"portal" | "databank" | "smts" | "tools">("portal");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [acctName, setAcctName] = useState("");
+  const [acctEmail, setAcctEmail] = useState("");
+  const [acctPhone, setAcctPhone] = useState("");
+  const [curPwd, setCurPwd] = useState("");
+  const [newPwd, setNewPwd] = useState("");
+  const [systemConfig, setSystemConfig] = useState<SystemConfig>({
+    site_name: "Asahimas Data Bank",
+    plant_name: "Asahimas Flat Glass — Cikampek Plant",
+    announcement_banner: "",
+    announcement_level: "info",
+    maintenance_mode: false,
+    enable_smts_portal: true,
+    enable_tools_portal: true,
+    allow_self_registration: false,
+  });
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
@@ -107,6 +129,10 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
   }, [dark]);
+
+  useEffect(() => {
+    api.getSystemConfig().then(setSystemConfig).catch(() => {});
+  }, []);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -220,7 +246,12 @@ export default function App() {
     year: "numeric",
   });
 
-  const activeNavLabel = NAV_ITEMS.find((n) => n.id === tab)?.label ?? "Command Center";
+  const isAdmin =
+    (user?.access_level || (user?.username === "admin" ? "admin" : "operator")) === "admin";
+  const visibleNavItems = isAdmin
+    ? [...NAV_ITEMS, { id: "admin" as Tab, label: "Admin Control", icon: Shield }]
+    : NAV_ITEMS;
+  const activeNavLabel = visibleNavItems.find((n) => n.id === tab)?.label ?? "Command Center";
 
   return (
     <AnimatePresence mode="wait">
@@ -241,6 +272,7 @@ export default function App() {
           key="portal"
           user={user}
           summary={summary}
+          systemConfig={systemConfig}
           dark={dark}
           onToggleDark={() => setDark(!dark)}
           onSelect={(next) => setPlatform(next)}
@@ -285,6 +317,40 @@ export default function App() {
           </div>
           <iframe src={window.location.pathname.startsWith("/asahidatabank") ? "/asahidatabank/smts/" : "/smts/"} title="Asahi SMTS" style={{ width: "100%", height: "100%", border: "none", display: "block" }} />
         </motion.div>
+      ) : platform === "tools" ? (
+        <motion.div
+          key="tools"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.22 }}
+          style={{ width: "100vw", height: "100vh", position: "relative", overflow: "hidden", background: "var(--bg-canvas)" }}
+        >
+          <div
+            style={{
+              position: "fixed",
+              bottom: 18,
+              right: 20,
+              zIndex: 90,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "6px 10px",
+              borderRadius: 999,
+              background: "var(--bg-surface)",
+              boxShadow: "var(--shadow-float)",
+              border: "1px solid var(--border-card)",
+            }}
+          >
+            <button type="button" className="gm-btn gm-btn-tonal gm-btn-sm" onClick={() => setPlatform("portal")}>
+              <LayoutGrid size={14} /> Portal
+            </button>
+            <button type="button" className="gm-btn gm-btn-aurora gm-btn-sm" onClick={() => setPlatform("databank")}>
+              Switch to Data Bank
+            </button>
+          </div>
+          <iframe src={window.location.pathname.startsWith("/asahidatabank") ? "/asahidatabank/tools/" : "/tools/"} title="Asahi All-in-One Tools" style={{ width: "100%", height: "100%", border: "none", display: "block" }} />
+        </motion.div>
       ) : (
         <motion.div
           key="workspace"
@@ -302,7 +368,7 @@ export default function App() {
             </div>
 
             <div className="th-rail-pill">
-              {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+              {visibleNavItems.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
                   className={`th-rail-btn ${tab === id ? "active" : ""}`}
@@ -378,6 +444,33 @@ export default function App() {
                       <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>{user.role}</div>
                       <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{user.department}</div>
                     </div>
+                    {isAdmin && (
+                      <button
+                        className="gm-btn gm-btn-aurora gm-btn-sm"
+                        style={{ width: "100%" }}
+                        onClick={() => {
+                          setTab("admin");
+                          setProfileOpen(false);
+                        }}
+                      >
+                        <Shield size={13} /> Admin Control
+                      </button>
+                    )}
+                    <button
+                      className="gm-btn gm-btn-tonal gm-btn-sm"
+                      style={{ width: "100%" }}
+                      onClick={() => {
+                        setAcctName(user.full_name);
+                        setAcctEmail(user.email || "");
+                        setAcctPhone(user.phone || "");
+                        setCurPwd("");
+                        setNewPwd("");
+                        setProfileOpen(false);
+                        setAccountModalOpen(true);
+                      }}
+                    >
+                      <KeyRound size={13} /> Account &amp; Password
+                    </button>
                     <button
                       className="gm-btn gm-btn-err gm-btn-sm"
                       style={{ width: "100%" }}
@@ -394,6 +487,34 @@ export default function App() {
 
         {/* Main Content */}
         <main className="th-main">
+          {systemConfig.announcement_banner.trim() && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                padding: "10px 16px",
+                borderRadius: 14,
+                marginBottom: 16,
+                fontSize: 13,
+                fontWeight: 500,
+                background:
+                  systemConfig.announcement_level === "critical"
+                    ? "rgba(239, 68, 68, 0.12)"
+                    : systemConfig.announcement_level === "warning"
+                      ? "rgba(245, 158, 11, 0.14)"
+                      : "rgba(37, 99, 235, 0.10)",
+                color:
+                  systemConfig.announcement_level === "critical"
+                    ? "var(--pill-err-fg)"
+                    : "var(--text-primary)",
+                border: "1px solid var(--border-card)",
+              }}
+            >
+              <Megaphone size={15} style={{ flexShrink: 0 }} />
+              <span>{systemConfig.announcement_banner}</span>
+            </div>
+          )}
           <header className="th-header">
             <div>
               <div className="th-date">{todayStr} · Shift A</div>
@@ -560,10 +681,109 @@ export default function App() {
                   onToast={showToast}
                 />
               )}
+
+              {tab === "admin" && isAdmin && (
+                <AdminControlView
+                  currentUser={user}
+                  systemConfig={systemConfig}
+                  onConfigUpdated={setSystemConfig}
+                  onNavigateTab={(nextTab) => setTab(nextTab as Tab)}
+                  onRefreshAll={() => loadAll(search)}
+                  onToast={showToast}
+                />
+              )}
             </motion.div>
           </AnimatePresence>
         </main>
       </div>
+
+      <AnimatePresence>
+        {accountModalOpen && (
+          <motion.div
+            className="gm-scrim"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setAccountModalOpen(false)}
+          >
+            <motion.div
+              className="gm-dialog"
+              style={{ maxWidth: 460 }}
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>Account &amp; Security</h3>
+                <button type="button" className="gm-icon-btn" onClick={() => setAccountModalOpen(false)}>
+                  <X size={16} />
+                </button>
+              </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    const updated = await api.updateProfile({
+                      full_name: acctName,
+                      email: acctEmail,
+                      phone: acctPhone,
+                    });
+                    localStorage.setItem("adb_user", JSON.stringify(updated));
+                    setUser(updated);
+                    if (curPwd && newPwd) {
+                      await api.changePassword(curPwd, newPwd);
+                    }
+                    setAccountModalOpen(false);
+                    showToast("Account settings updated");
+                  } catch (err) {
+                    showToast(err instanceof Error ? err.message : "Failed to update account");
+                  }
+                }}
+                style={{ display: "flex", flexDirection: "column", gap: 12 }}
+              >
+                <div className="field">
+                  <label>Full Name</label>
+                  <input className="gm-input" value={acctName} onChange={(e) => setAcctName(e.target.value)} required />
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                  <div className="field">
+                    <label>Email</label>
+                    <input className="gm-input" value={acctEmail} onChange={(e) => setAcctEmail(e.target.value)} />
+                  </div>
+                  <div className="field">
+                    <label>Phone</label>
+                    <input className="gm-input" value={acctPhone} onChange={(e) => setAcctPhone(e.target.value)} />
+                  </div>
+                </div>
+                <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: 12, marginTop: 4 }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-muted)", marginBottom: 8 }}>
+                    Change Password (optional)
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                    <div className="field">
+                      <label>Current Password</label>
+                      <input type="password" className="gm-input" value={curPwd} onChange={(e) => setCurPwd(e.target.value)} />
+                    </div>
+                    <div className="field">
+                      <label>New Password</label>
+                      <input type="password" className="gm-input" value={newPwd} onChange={(e) => setNewPwd(e.target.value)} minLength={4} />
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+                  <button type="button" className="gm-btn gm-btn-tonal" onClick={() => setAccountModalOpen(false)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="gm-btn gm-btn-aurora">
+                    Save Changes
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <NotificationPanel
         open={notifOpen}
