@@ -66,6 +66,41 @@ async function handleRotatePdf(input: ToolExecutionInput): Promise<ToolExecution
       throw new Error(`No valid page numbers found in "${rangeStr}" (document has ${totalPages} pages).`);
     }
 
+    // Primary path: Stirling-PDF native rotation when rotating all pages
+    if (targetPages.length === totalPages) {
+      try {
+        onProgress?.(45, `Rotating all ${totalPages} page(s) by ${angle}° via Stirling-PDF engine...`);
+        const resp = await fetch(`/api/rotate-pdf?angle=${encodeURIComponent(String(angle))}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream', 'X-File-Ext': '.pdf' },
+          body: bytes,
+        });
+        if (resp.ok) {
+          const outBytes = new Uint8Array(await resp.arrayBuffer());
+          const blob = uint8ToBlob(outBytes, 'application/pdf');
+          const previewImages = await renderPdfBytesPreviewImages(outBytes, 4);
+          onProgress?.(100, 'Done');
+          return {
+            blob,
+            fileName: `${stripExtension(file.name)}_rotated.pdf`,
+            mimeType: 'application/pdf',
+            originalSizeBytes: file.size,
+            outputSizeBytes: blob.size,
+            pageCount: totalPages,
+            previewImages,
+            summaryText: `Rotated all ${totalPages} page(s) by ${angle}° via Stirling-PDF native engine.`,
+            metrics: [
+              { label: 'Engine', value: 'Stirling-PDF v3.5' },
+              { label: 'Pages Rotated', value: String(totalPages) },
+              { label: 'Output Size', value: formatBytes(blob.size) },
+            ],
+          };
+        }
+      } catch {
+        // Offline fallback to pdf-lib
+      }
+    }
+
     onProgress?.(55, `Rotating ${targetPages.length} page(s) by ${angle} degrees...`);
     for (const pNum of targetPages) {
       const page = pages[pNum - 1];
@@ -118,6 +153,55 @@ async function handlePageNumbers(input: ToolExecutionInput): Promise<ToolExecuti
   const fontSize = Math.max(6, Math.min(48, Number(options.fontSize ?? 11)));
   const marginPt = Math.max(8, Math.min(120, Number(options.marginPt ?? 24)));
   const textColor = toPdfRgb(options.color, { r: 0.12, g: 0.16, b: 0.23 });
+
+  // Primary path: Stirling-PDF native page numbering (maps 9-grid position 1..9)
+  try {
+    const posMap: Record<string, string> = {
+      'top-left': '1',
+      'top-center': '2',
+      'top-right': '3',
+      'bottom-left': '7',
+      'bottom-center': '8',
+      'bottom-right': '9',
+    };
+    const stPos = posMap[position] || '8';
+    const customText = format.replace(/\{n\}/g, '{n}').replace(/\{total\}/g, '{total}');
+    const q = new URLSearchParams({
+      position: stPos,
+      startingNumber: String(startNumber),
+      fontSize: String(fontSize),
+      customText,
+    });
+    onProgress?.(45, 'Adding page numbers via Stirling-PDF native engine...');
+    const resp = await fetch(`/api/page-numbers?${q.toString()}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-File-Ext': '.pdf' },
+      body: bytes,
+    });
+    if (resp.ok) {
+      const outBytes = new Uint8Array(await resp.arrayBuffer());
+      const blob = uint8ToBlob(outBytes, 'application/pdf');
+      const previewImages = await renderPdfBytesPreviewImages(outBytes, 4);
+      onProgress?.(100, 'Done');
+      return {
+        blob,
+        fileName: `${stripExtension(file.name)}_numbered.pdf`,
+        mimeType: 'application/pdf',
+        originalSizeBytes: file.size,
+        outputSizeBytes: blob.size,
+        pageCount: totalPages,
+        previewImages,
+        summaryText: `Added page numbers to ${totalPages} page(s) (${position}) via Stirling-PDF native engine.`,
+        metrics: [
+          { label: 'Engine', value: 'Stirling-PDF v3.5' },
+          { label: 'Pages Numbered', value: String(totalPages) },
+          { label: 'Output Size', value: formatBytes(blob.size) },
+        ],
+      };
+    }
+  } catch {
+    // Offline fallback to pdf-lib
+  }
 
   for (let i = 0; i < totalPages; i++) {
     onProgress?.(25 + Math.round(((i + 1) / totalPages) * 65), `Numbering page ${i + 1}/${totalPages}...`);
@@ -200,6 +284,47 @@ async function handleWatermarkPdf(input: ToolExecutionInput): Promise<ToolExecut
   const fontSize = Math.max(10, Math.min(140, Number(options.fontSize ?? 42)));
   const watermarkColor = toPdfRgb(options.color, { r: 0.9, g: 0.2, b: 0.18 });
   const layout = String(options.layout || 'center');
+
+  // Primary path: Stirling-PDF native watermark engine
+  try {
+    const q = new URLSearchParams({
+      text,
+      fontSize: String(fontSize),
+      opacity: String(opacity),
+      rotation: String(rotation),
+      widthSpacer: layout === 'mosaic-tile' ? '60' : '500',
+      heightSpacer: layout === 'mosaic-tile' ? '60' : '500',
+    });
+    onProgress?.(45, 'Applying watermark via Stirling-PDF native engine...');
+    const resp = await fetch(`/api/watermark-pdf?${q.toString()}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-File-Ext': '.pdf' },
+      body: bytes,
+    });
+    if (resp.ok) {
+      const outBytes = new Uint8Array(await resp.arrayBuffer());
+      const blob = uint8ToBlob(outBytes, 'application/pdf');
+      const previewImages = await renderPdfBytesPreviewImages(outBytes, 4);
+      onProgress?.(100, 'Done');
+      return {
+        blob,
+        fileName: `${stripExtension(file.name)}_watermarked.pdf`,
+        mimeType: 'application/pdf',
+        originalSizeBytes: file.size,
+        outputSizeBytes: blob.size,
+        pageCount: totalPages,
+        previewImages,
+        summaryText: `Stamped "${text}" (${layout}, opacity ${(opacity * 100).toFixed(0)}%) on ${totalPages} page(s) via Stirling-PDF native engine.`,
+        metrics: [
+          { label: 'Engine', value: 'Stirling-PDF v3.5' },
+          { label: 'Pages Stamped', value: String(totalPages) },
+          { label: 'Output Size', value: formatBytes(blob.size) },
+        ],
+      };
+    }
+  } catch {
+    // Offline fallback to pdf-lib
+  }
 
   for (let i = 0; i < totalPages; i++) {
     onProgress?.(25 + Math.round(((i + 1) / totalPages) * 65), `Stamping watermark on page ${i + 1}/${totalPages}...`);

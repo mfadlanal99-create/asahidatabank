@@ -420,6 +420,42 @@ async function handleRemovePages(input: ToolExecutionInput): Promise<ToolExecuti
     throw new Error('Cannot remove all pages from the PDF. At least one page must remain.');
   }
 
+  // Primary path: Stirling-PDF native remove-pages engine
+  try {
+    const pageNumbers = Array.from(removeSet)
+      .sort((a, b) => a - b)
+      .join(',');
+    onProgress?.(45, `Removing ${removeSet.size} page(s) via Stirling-PDF native engine...`);
+    const resp = await fetch(`/api/remove-pages?pageNumbers=${encodeURIComponent(pageNumbers)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-File-Ext': '.pdf' },
+      body: bytes,
+    });
+    if (resp.ok) {
+      const outBytes = new Uint8Array(await resp.arrayBuffer());
+      const blob = uint8ToBlob(outBytes, 'application/pdf');
+      const previewImages = await renderPdfBytesPreviewImages(outBytes, 4);
+      onProgress?.(100, 'Done');
+      return {
+        blob,
+        fileName: `${stripExtension(file.name)}_pages_removed.pdf`,
+        mimeType: 'application/pdf',
+        originalSizeBytes: file.size,
+        outputSizeBytes: blob.size,
+        pageCount: keepIndices.length,
+        previewImages,
+        summaryText: `Removed ${removeSet.size} page(s) via Stirling-PDF native engine (${keepIndices.length} page(s) remaining).`,
+        metrics: [
+          { label: 'Engine', value: 'Stirling-PDF v3.5' },
+          { label: 'Removed Pages', value: String(removeSet.size) },
+          { label: 'Remaining Pages', value: String(keepIndices.length) },
+        ],
+      };
+    }
+  } catch {
+    // Offline fallback to pdf-lib
+  }
+
   onProgress?.(65, `Removing ${removeSet.size} page(s)...`);
   const outDoc = await PDFDocument.create();
   const copied = await outDoc.copyPages(srcDoc, keepIndices);

@@ -9,3 +9,4 @@ backend/backups/
 backend/storage/
 .env
 .DS_Store
+asahi-allinonetools/stirling-runtime/

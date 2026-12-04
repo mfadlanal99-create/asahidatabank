@@ -5,6 +5,11 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { convertHtmlToPdf, findBrowserExecutable } from './html_to_pdf.mjs';
+import {
+  callStirlingMultipart,
+  checkStirlingStatus,
+  optimizePdfWithStirling,
+} from './stirlingBridge.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WORD_SCRIPT_PATH = path.join(__dirname, 'word_to_pdf.ps1');
@@ -165,7 +170,7 @@ function checkPythonDeps() {
   });
 }
 
-async function optimizePdfInPlace(pdfPath, mode = 'screen') {
+async function optimizePdfInPlace(pdfPath, mode = 'lossless') {
   const optPath = `${pdfPath}.opt.pdf`;
   try {
     await execPythonOps(['optimize', pdfPath, optPath, mode]);
@@ -177,10 +182,13 @@ async function optimizePdfInPlace(pdfPath, mode = 'screen') {
       await fs.promises.rename(optPath, pdfPath);
     }
   } catch {
-    // Keep original Office/Chrome PDF if optional post-optimization fails
+    // Keep original Office/Chrome PDF if optional PyMuPDF pass fails
   } finally {
     fs.promises.unlink(optPath).catch(() => {});
   }
+
+  // Secondary Stirling-PDF (PDFBox/JPDFium) lossless-grade optimization pass (preserves sharp images & vector lines)
+  await optimizePdfWithStirling(pdfPath, 2);
 }
 
 export function attachOfficeConverterMiddleware(middlewares) {
@@ -196,11 +204,15 @@ export function attachOfficeConverterMiddleware(middlewares) {
     const excelExe = fs.existsSync(path.join(officeRoot, 'EXCEL.EXE'));
     const pptExe = fs.existsSync(path.join(officeRoot, 'POWERPNT.EXE'));
     const browserExe = findBrowserExecutable();
-    const pythonPdfReady = await checkPythonDeps();
+    const [pythonPdfReady, stirlingStatus] = await Promise.all([
+      checkPythonDeps(),
+      checkStirlingStatus(),
+    ]);
 
     sendJson(res, 200, {
       ok: true,
       engines: {
+        stirling: stirlingStatus.ok ? stirlingStatus.version || true : false,
         word: wordExe,
         excel: excelExe,
         powerpoint: pptExe,
@@ -226,6 +238,11 @@ export function attachOfficeConverterMiddleware(middlewares) {
         '/api/pdf-to-jpg',
         '/api/merge-pdf',
         '/api/crop-pdf',
+        '/api/rotate-pdf',
+        '/api/page-numbers',
+        '/api/watermark-pdf',
+        '/api/remove-pages',
+        '/api/organize-pdf',
       ],
     });
   });
@@ -334,7 +351,7 @@ export function attachOfficeConverterMiddleware(middlewares) {
     },
   });
 
-  // POST /api/compress-pdf
+  // POST /api/compress-pdf (Stirling-PDF primary engine with PyMuPDF fallback)
   registerPostFileConverter(middlewares, '/api/compress-pdf', {
     prefix: 'amfg_cmp',
     allowedInExts: ['.pdf'],
@@ -344,7 +361,18 @@ export function attachOfficeConverterMiddleware(middlewares) {
     emptyError: 'Uploaded PDF file is empty.',
     defaultError: 'PDF compression failed.',
     handler: async ({ reqUrl, inputPath, outputPath }) => {
-      const level = reqUrl.searchParams.get('level') || 'recommended';
+      const level = (reqUrl.searchParams.get('level') || 'recommended').toLowerCase();
+      const stirlingLevel = level === 'extreme' ? '3' : level === 'less' ? '1' : '2';
+      const inBuf = await fs.promises.readFile(inputPath);
+      const st = await callStirlingMultipart(
+        '/api/v1/misc/compress-pdf',
+        { optimizeLevel: stirlingLevel },
+        [{ fieldName: 'fileInput', fileName: 'input.pdf', mimeType: PDF_MIME, buffer: inBuf }]
+      );
+      if (st.ok && st.buffer && st.buffer.length > 0 && st.buffer.length <= inBuf.length) {
+        await fs.promises.writeFile(outputPath, st.buffer);
+        return;
+      }
       await execPythonOps(['compress', inputPath, outputPath, level]);
     },
   });
@@ -512,7 +540,7 @@ export function attachOfficeConverterMiddleware(middlewares) {
     },
   });
 
-  // POST /api/protect-pdf
+  // POST /api/protect-pdf (Stirling-PDF AES-256 primary with PyPDF fallback)
   registerPostFileConverter(middlewares, '/api/protect-pdf', {
     prefix: 'amfg_prot',
     allowedInExts: ['.pdf'],
@@ -541,6 +569,19 @@ export function attachOfficeConverterMiddleware(middlewares) {
         throw err;
       }
 
+      const inBuf = await fs.promises.readFile(inputPath);
+      const stFields = { password: userPassword, keyLength: '256' };
+      if (ownerPassword) stFields.ownerPassword = ownerPassword;
+      const st = await callStirlingMultipart(
+        '/api/v1/security/add-password',
+        stFields,
+        [{ fieldName: 'fileInput', fileName: 'input.pdf', mimeType: PDF_MIME, buffer: inBuf }]
+      );
+      if (st.ok && st.buffer && st.buffer.length > 0) {
+        await fs.promises.writeFile(outputPath, st.buffer);
+        return;
+      }
+
       const args = ['protect', inputPath, outputPath, userPassword];
       if (ownerPassword) {
         args.push(ownerPassword);
@@ -549,7 +590,7 @@ export function attachOfficeConverterMiddleware(middlewares) {
     },
   });
 
-  // POST /api/unlock-pdf
+  // POST /api/unlock-pdf (Stirling-PDF primary with PyMuPDF fallback)
   registerPostFileConverter(middlewares, '/api/unlock-pdf', {
     prefix: 'amfg_unlk',
     allowedInExts: ['.pdf'],
@@ -567,6 +608,17 @@ export function attachOfficeConverterMiddleware(middlewares) {
           ''
       );
 
+      const inBuf = await fs.promises.readFile(inputPath);
+      const st = await callStirlingMultipart(
+        '/api/v1/security/remove-password',
+        { password },
+        [{ fieldName: 'fileInput', fileName: 'input.pdf', mimeType: PDF_MIME, buffer: inBuf }]
+      );
+      if (st.ok && st.buffer && st.buffer.length > 0) {
+        await fs.promises.writeFile(outputPath, st.buffer);
+        return;
+      }
+
       try {
         await execPythonOps(['unlock', inputPath, outputPath, password]);
       } catch (err) {
@@ -575,6 +627,131 @@ export function attachOfficeConverterMiddleware(middlewares) {
         }
         throw err;
       }
+    },
+  });
+
+  // POST /api/rotate-pdf (Stirling-PDF engine)
+  registerPostFileConverter(middlewares, '/api/rotate-pdf', {
+    prefix: 'amfg_rot',
+    allowedInExts: ['.pdf'],
+    defaultInExt: '.pdf',
+    outExt: '.pdf',
+    outMime: PDF_MIME,
+    emptyError: 'Uploaded PDF file is empty.',
+    defaultError: 'PDF rotation failed.',
+    handler: async ({ reqUrl, inputPath, outputPath }) => {
+      const angle = String(reqUrl.searchParams.get('angle') || '90');
+      const inBuf = await fs.promises.readFile(inputPath);
+      const st = await callStirlingMultipart(
+        '/api/v1/general/rotate-pdf',
+        { angle },
+        [{ fieldName: 'fileInput', fileName: 'input.pdf', mimeType: PDF_MIME, buffer: inBuf }]
+      );
+      if (!st.ok || !st.buffer) throw new Error(st.error || 'Stirling rotate-pdf unavailable.');
+      await fs.promises.writeFile(outputPath, st.buffer);
+    },
+  });
+
+  // POST /api/page-numbers (Stirling-PDF engine)
+  registerPostFileConverter(middlewares, '/api/page-numbers', {
+    prefix: 'amfg_pnum',
+    allowedInExts: ['.pdf'],
+    defaultInExt: '.pdf',
+    outExt: '.pdf',
+    outMime: PDF_MIME,
+    emptyError: 'Uploaded PDF file is empty.',
+    defaultError: 'Page numbering failed.',
+    handler: async ({ reqUrl, inputPath, outputPath }) => {
+      const position = String(reqUrl.searchParams.get('position') || '8');
+      const startingNumber = String(reqUrl.searchParams.get('startingNumber') || '1');
+      const fontSize = String(reqUrl.searchParams.get('fontSize') || '12');
+      const customText = reqUrl.searchParams.get('customText') || '';
+      const fields = { position, startingNumber, fontSize, fontType: 'helvetica' };
+      if (customText) fields.customText = customText;
+      const inBuf = await fs.promises.readFile(inputPath);
+      const st = await callStirlingMultipart(
+        '/api/v1/misc/add-page-numbers',
+        fields,
+        [{ fieldName: 'fileInput', fileName: 'input.pdf', mimeType: PDF_MIME, buffer: inBuf }]
+      );
+      if (!st.ok || !st.buffer) throw new Error(st.error || 'Stirling add-page-numbers unavailable.');
+      await fs.promises.writeFile(outputPath, st.buffer);
+    },
+  });
+
+  // POST /api/watermark-pdf (Stirling-PDF engine)
+  registerPostFileConverter(middlewares, '/api/watermark-pdf', {
+    prefix: 'amfg_wm',
+    allowedInExts: ['.pdf'],
+    defaultInExt: '.pdf',
+    outExt: '.pdf',
+    outMime: PDF_MIME,
+    emptyError: 'Uploaded PDF file is empty.',
+    defaultError: 'PDF watermark failed.',
+    handler: async ({ reqUrl, inputPath, outputPath }) => {
+      const fields = {
+        watermarkType: 'text',
+        watermarkText: reqUrl.searchParams.get('text') || 'ASAHIMAS CONFIDENTIAL',
+        fontSize: String(reqUrl.searchParams.get('fontSize') || '36'),
+        opacity: String(reqUrl.searchParams.get('opacity') || '0.35'),
+        rotation: String(reqUrl.searchParams.get('rotation') || '45'),
+        widthSpacer: String(reqUrl.searchParams.get('widthSpacer') || '50'),
+        heightSpacer: String(reqUrl.searchParams.get('heightSpacer') || '50'),
+      };
+      const inBuf = await fs.promises.readFile(inputPath);
+      const st = await callStirlingMultipart(
+        '/api/v1/security/add-watermark',
+        fields,
+        [{ fieldName: 'fileInput', fileName: 'input.pdf', mimeType: PDF_MIME, buffer: inBuf }]
+      );
+      if (!st.ok || !st.buffer) throw new Error(st.error || 'Stirling add-watermark unavailable.');
+      await fs.promises.writeFile(outputPath, st.buffer);
+    },
+  });
+
+  // POST /api/remove-pages (Stirling-PDF engine)
+  registerPostFileConverter(middlewares, '/api/remove-pages', {
+    prefix: 'amfg_rmp',
+    allowedInExts: ['.pdf'],
+    defaultInExt: '.pdf',
+    outExt: '.pdf',
+    outMime: PDF_MIME,
+    emptyError: 'Uploaded PDF file is empty.',
+    defaultError: 'Remove pages failed.',
+    handler: async ({ reqUrl, inputPath, outputPath }) => {
+      const pageNumbers = String(reqUrl.searchParams.get('pageNumbers') || '');
+      if (!pageNumbers) throw new Error('Missing pageNumbers parameter.');
+      const inBuf = await fs.promises.readFile(inputPath);
+      const st = await callStirlingMultipart(
+        '/api/v1/general/remove-pages',
+        { pageNumbers },
+        [{ fieldName: 'fileInput', fileName: 'input.pdf', mimeType: PDF_MIME, buffer: inBuf }]
+      );
+      if (!st.ok || !st.buffer) throw new Error(st.error || 'Stirling remove-pages unavailable.');
+      await fs.promises.writeFile(outputPath, st.buffer);
+    },
+  });
+
+  // POST /api/organize-pdf (Stirling-PDF rearrange-pages engine)
+  registerPostFileConverter(middlewares, '/api/organize-pdf', {
+    prefix: 'amfg_org',
+    allowedInExts: ['.pdf'],
+    defaultInExt: '.pdf',
+    outExt: '.pdf',
+    outMime: PDF_MIME,
+    emptyError: 'Uploaded PDF file is empty.',
+    defaultError: 'Organize pages failed.',
+    handler: async ({ reqUrl, inputPath, outputPath }) => {
+      const pageNumbers = String(reqUrl.searchParams.get('pageNumbers') || '');
+      if (!pageNumbers) throw new Error('Missing pageNumbers parameter.');
+      const inBuf = await fs.promises.readFile(inputPath);
+      const st = await callStirlingMultipart(
+        '/api/v1/general/rearrange-pages',
+        { pageNumbers, customMode: 'CUSTOM' },
+        [{ fieldName: 'fileInput', fileName: 'input.pdf', mimeType: PDF_MIME, buffer: inBuf }]
+      );
+      if (!st.ok || !st.buffer) throw new Error(st.error || 'Stirling rearrange-pages unavailable.');
+      await fs.promises.writeFile(outputPath, st.buffer);
     },
   });
 }
