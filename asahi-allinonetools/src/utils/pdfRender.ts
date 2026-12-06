@@ -132,13 +132,13 @@ export async function loadPdfJsDocument(
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
       : '';
-  const basePath = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
-  const assetPrefix = `${baseOrigin}${basePath}`;
   const loadingTask = pdfjsLib.getDocument({
     data: dataCopy,
-    cMapUrl: `${assetPrefix}/pdfjs/cmaps/`,
+    cMapUrl: baseOrigin ? `${baseOrigin}/pdfjs/cmaps/` : '/pdfjs/cmaps/',
     cMapPacked: true,
-    standardFontDataUrl: `${assetPrefix}/pdfjs/standard_fonts/`,
+    standardFontDataUrl: baseOrigin
+      ? `${baseOrigin}/pdfjs/standard_fonts/`
+      : '/pdfjs/standard_fonts/',
     password: password || undefined,
   });
   return loadingTask.promise;
@@ -434,13 +434,11 @@ async function createLocalTesseractWorker(lang: string) {
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
       : '';
-  const basePath = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
-  const assetPrefix = `${baseOrigin}${basePath}`;
   const tessLang = resolveTesseractLang(lang);
   const workerOpts = {
-    workerPath: `${assetPrefix}/tesseract/worker.min.js`,
-    corePath: `${assetPrefix}/tesseract`,
-    langPath: `${assetPrefix}/tesseract/lang`,
+    workerPath: baseOrigin ? `${baseOrigin}/tesseract/worker.min.js` : '/tesseract/worker.min.js',
+    corePath: baseOrigin ? `${baseOrigin}/tesseract` : '/tesseract',
+    langPath: baseOrigin ? `${baseOrigin}/tesseract/lang` : '/tesseract/lang',
     workerBlobURL: false,
     gzip: true,
   };
