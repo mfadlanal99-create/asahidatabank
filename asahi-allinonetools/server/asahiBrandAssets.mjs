@@ -21,10 +21,10 @@ export function buildAsahiIconSvg(darkBg = false) {
 
 export function buildAsahiWordmarkSvg({
   textColor = '#0F172A',
-  subColor = '#475569',
+  subColor = '#64748B',
   includeSub = true,
-  width = 248,
-  height = 34,
+  width = 256,
+  height = 36,
 } = {}) {
   const icon = `<defs>
     <linearGradient id="asahiWmGrad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
@@ -32,16 +32,16 @@ export function buildAsahiWordmarkSvg({
       <stop offset="100%" stop-color="#2563EB"/>
     </linearGradient>
   </defs>
-  <g transform="translate(0,3)">
+  <g transform="translate(0,4)">
     <rect x="0" y="0" width="28" height="28" rx="8" fill="url(#asahiWmGrad)"/>
     <path d="M13.1 7L8.2 21H11.2L12.3 17.6H16.1L17.2 21H20.2L15.3 7H13.1ZM13 15.1L14.2 11.1L15.4 15.1H13Z" fill="#FFFFFF"/>
   </g>`;
 
   const label = includeSub
-    ? `<text x="36" y="16" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="14" font-weight="800" letter-spacing="-0.02em" fill="#0B57D0">ASAHI</text>
-       <text x="83" y="16" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="13.5" font-weight="700" fill="${textColor}">All In One Tools</text>
-       <text x="36" y="28" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="8.5" font-weight="600" letter-spacing="0.06em" fill="${subColor}">PDF &amp; DOCUMENT SUITE</text>`
-    : `<text x="36" y="21" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="14.5" font-weight="700" fill="${textColor}">Asahi All In One Tools</text>`;
+    ? `<text x="38" y="16.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="13.5" font-weight="800" letter-spacing="0.02em" fill="#0B57D0">ASAHI</text>
+       <text x="86" y="16.5" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="13.5" font-weight="700" letter-spacing="-0.015em" fill="${textColor}">All In One Tools</text>
+       <text x="38" y="29" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="8.2" font-weight="600" letter-spacing="0.09em" fill="${subColor}">PDF &amp; DOCUMENT SUITE</text>`
+    : `<text x="38" y="22" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="14.5" font-weight="700" letter-spacing="-0.015em" fill="${textColor}">Asahi All In One Tools</text>`;
 
   return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" xmlns="http://www.w3.org/2000/svg">${icon}${label}</svg>`;
 }
@@ -50,9 +50,19 @@ export function buildAsahiWordmarkOnlySvg({
   textColor = '#0F172A',
   accentColor = '#0B57D0',
 } = {}) {
-  return `<svg width="240" height="30" viewBox="0 0 240 30" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <text x="0" y="21.5" font-family="'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" font-size="18.5" font-weight="800" letter-spacing="-0.025em" fill="${accentColor}">ASAHI</text>
-  <text x="64" y="21.5" font-family="'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" font-size="17" font-weight="650" letter-spacing="-0.015em" fill="${textColor}">All In One Tools</text>
+  const pillText = '#FFFFFF';
+  const dividerColor = textColor === '#F1F5F9' ? 'rgba(148,163,184,0.35)' : 'rgba(15,23,42,0.16)';
+  return `<svg width="236" height="32" viewBox="0 0 236 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="asahiPillGrad" x1="0" y1="4" x2="64" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="${accentColor}"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="5" width="60" height="22" rx="6.5" fill="url(#asahiPillGrad)"/>
+  <text x="30" y="20" text-anchor="middle" font-family="'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="800" letter-spacing="0.08em" fill="${pillText}">ASAHI</text>
+  <line x1="69" y1="8" x2="69" y2="24" stroke="${dividerColor}" stroke-width="1.25" stroke-linecap="round"/>
+  <text x="78" y="20.5" font-family="'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" font-size="14.5" font-weight="700" letter-spacing="-0.02em" fill="${textColor}">All In One Tools</text>
 </svg>`;
 }
 
@@ -157,7 +167,7 @@ const COPYRIGHT_BANNER_HTML = `
     width: auto !important;
     max-width: none !important;
     object-fit: contain;
-    height: 1.45rem !important;
+    height: 1.65rem !important;
   }
 
   /* Hide small SVG wordmark inside center hero so our large HTML display headline shines cleanly */
