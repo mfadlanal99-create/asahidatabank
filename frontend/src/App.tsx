@@ -349,7 +349,7 @@ export default function App() {
               Switch to Data Bank
             </button>
           </div>
-          <iframe src={window.location.pathname.startsWith("/asahidatabank") ? "/asahidatabank/tools/" : "/tools/"} title="Asahi All-in-One Tools" style={{ width: "100%", height: "100%", border: "none", display: "block" }} />
+          <iframe src={window.location.pathname.startsWith("/asahidatabank") ? "/asahidatabank/tools/" : window.location.port === "5180" ? `${window.location.protocol}//${window.location.hostname}:5191/` : "/tools/"} title="Asahi All-in-One Tools" style={{ width: "100%", height: "100%", border: "none", display: "block" }} />
         </motion.div>
       ) : (
         <motion.div
