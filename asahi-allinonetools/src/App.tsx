@@ -48,8 +48,10 @@ export function App() {
     }
   }, [isDark]);
 
+  const routerBase = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
+
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={routerBase}>
       <ScrollToTop />
       <div className="flex min-h-screen flex-col bg-[#F6F7FB] text-slate-900 transition-colors dark:bg-[#080C14] dark:text-slate-100">
         <Navbar isDark={isDark} onToggleTheme={() => setIsDark((prev) => !prev)} />
