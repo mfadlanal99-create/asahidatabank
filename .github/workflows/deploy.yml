@@ -1,8 +1,6 @@
 name: Deploy Asahimas Data Bank + Asahi SMTS to GitHub Pages
 
 on:
-  push:
-    branches: ["main"]
   workflow_dispatch:
 
 permissions:
