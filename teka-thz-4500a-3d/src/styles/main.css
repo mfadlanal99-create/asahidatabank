@@ -510,7 +510,7 @@ body.wb-collapsed .workbench {
 /* --- Parts Directory --- */
 .dir-section {
   flex: 1 1 0%;
-  min-height: 210px;
+  min-height: 180px;
   display: flex;
   flex-direction: column;
   border-bottom: 1px solid var(--wb-border);
@@ -639,9 +639,9 @@ body.wb-collapsed .workbench {
 
 /* --- Inspector --- */
 .insp-section {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
+  height: clamp(340px, 55%, 396px);
   min-height: 0;
-  max-height: 55%;
   display: flex;
   flex-direction: column;
   background: var(--wb-bg);
@@ -656,6 +656,7 @@ body.wb-collapsed .workbench {
   display: flex;
   gap: 10px;
   align-items: flex-start;
+  min-height: 54px;
   margin-bottom: 10px;
 }
 
