@@ -239,7 +239,7 @@ class User(Base):
     access_level = Column(String(30), nullable=False, default="operator", index=True)  # admin, manager, engineer, operator, viewer
     email = Column(String(150), nullable=False, default="")
     phone = Column(String(60), nullable=False, default="")
-    allowed_portals = Column(String(120), nullable=False, default="databank,smts,tools")
+    allowed_portals = Column(String(120), nullable=False, default="databank,smts,tools,teka")
     permissions = Column(Text, nullable=False, default="[]")
     password_hash = Column(String(256), nullable=False)
     is_active = Column(Boolean, nullable=False, default=True)

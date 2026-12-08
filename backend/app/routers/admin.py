@@ -163,7 +163,7 @@ def create_user(
         access_level=level,
         email=payload.email.strip(),
         phone=payload.phone.strip(),
-        allowed_portals=payload.allowed_portals.strip() or "databank,smts,tools",
+        allowed_portals=payload.allowed_portals.strip() or "databank,smts,tools,teka",
         permissions=perms,
         password_hash=hash_password(payload.password),
         is_active=payload.is_active,

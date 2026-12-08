@@ -41,7 +41,7 @@ def _ensure_user_columns() -> None:
         ("access_level", "VARCHAR(30) NOT NULL DEFAULT 'operator'"),
         ("email", "VARCHAR(150) NOT NULL DEFAULT ''"),
         ("phone", "VARCHAR(60) NOT NULL DEFAULT ''"),
-        ("allowed_portals", "VARCHAR(120) NOT NULL DEFAULT 'databank,smts,tools'"),
+        ("allowed_portals", "VARCHAR(120) NOT NULL DEFAULT 'databank,smts,tools,teka'"),
         ("permissions", "TEXT NOT NULL DEFAULT '[]'"),
         ("last_login_at", "DATETIME NULL"),
     ]
@@ -49,6 +49,12 @@ def _ensure_user_columns() -> None:
         for col_name, col_def in alters:
             if col_name not in existing:
                 conn.execute(text(f"ALTER TABLE users ADD COLUMN {col_name} {col_def}"))
+        conn.execute(
+            text(
+                "UPDATE users SET allowed_portals = 'databank,smts,tools,teka' "
+                "WHERE allowed_portals = 'databank,smts,tools'"
+            )
+        )
 
 
 @asynccontextmanager

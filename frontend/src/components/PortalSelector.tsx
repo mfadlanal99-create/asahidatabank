@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ArrowRight, Cpu, Database, FileText, Layers, LogOut, Moon, ShieldCheck, Sun, Wrench } from "lucide-react";
+import { ArrowRight, Cog, Cpu, Database, FileText, Layers, LogOut, Moon, ShieldCheck, Sun, Wrench } from "lucide-react";
 import type { DashboardSummary, SystemConfig, UserProfile } from "../types";
 
 interface PortalSelectorProps {
@@ -8,7 +8,7 @@ interface PortalSelectorProps {
   systemConfig: SystemConfig;
   dark: boolean;
   onToggleDark: () => void;
-  onSelect: (platform: "databank" | "smts" | "tools") => void;
+  onSelect: (platform: "databank" | "smts" | "tools" | "teka") => void;
   onLogout: () => void;
 }
 
@@ -21,13 +21,14 @@ export function PortalSelector({
   onSelect,
   onLogout,
 }: PortalSelectorProps) {
-  const allowed = (user.allowed_portals || "databank,smts,tools")
+  const allowed = (user.allowed_portals || "databank,smts,tools,teka")
     .split(",")
     .map((s) => s.trim().toLowerCase());
   const isAdmin = (user.access_level || (user.username === "admin" ? "admin" : "operator")) === "admin";
   const canDatabank = isAdmin || allowed.includes("databank");
   const canSmts = (systemConfig.enable_smts_portal && allowed.includes("smts")) || (isAdmin && systemConfig.enable_smts_portal);
   const canTools = (systemConfig.enable_tools_portal && allowed.includes("tools")) || (isAdmin && systemConfig.enable_tools_portal);
+  const canTeka = (systemConfig.enable_teka_portal !== false && allowed.includes("teka")) || (isAdmin && systemConfig.enable_teka_portal !== false);
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -81,7 +82,7 @@ export function PortalSelector({
         </div>
       </div>
 
-      <div style={{ width: "100%", maxWidth: 1140, marginTop: 32 }}>
+      <div style={{ width: "100%", maxWidth: 1240, marginTop: 32 }}>
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -95,15 +96,15 @@ export function PortalSelector({
             Choose your workspace
           </h1>
           <p style={{ margin: 0, color: "var(--text-muted)", fontSize: 14.5 }}>
-            Enter plant reliability operations, launch 3D mechanical training simulators, or use the All-in-One PDF &amp; Document Tools.
+            Enter plant reliability operations, launch 3D mechanical simulators, inspect TEKA THZ 4500 A, or use All-in-One PDF Tools.
           </p>
         </motion.div>
 
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-            gap: 20,
+            gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+            gap: 18,
           }}
         >
           {canDatabank && (
@@ -118,7 +119,7 @@ export function PortalSelector({
             style={{
               textAlign: "left",
               cursor: "pointer",
-              padding: 28,
+              padding: 22,
               display: "flex",
               flexDirection: "column",
               gap: 18,
@@ -150,24 +151,24 @@ export function PortalSelector({
               </p>
             </div>
 
-            <div className="ks-subtile" style={{ flexDirection: "row", justifyContent: "space-between", padding: "12px 14px" }}>
+            <div className="ks-subtile" style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, padding: "11px 12px", marginTop: "auto" }}>
               <div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Assets</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>{summary?.total_assets ?? 11}</div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Assets</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>{summary?.total_assets ?? 11}</div>
               </div>
               <div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Open WOs</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>{summary?.open_work_orders ?? 6}</div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Open WOs</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>{summary?.open_work_orders ?? 6}</div>
               </div>
               <div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>PM Compliance</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>{summary?.pm_compliance_pct ?? 66.7}%</div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>PM Compliance</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>{summary?.pm_compliance_pct ?? 66.7}%</div>
               </div>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "auto" }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--text-muted)" }}>
-                <ShieldCheck size={14} /> Live Plant Telemetry
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                <ShieldCheck size={14} /> Live Telemetry
               </span>
               <span className="gm-btn gm-btn-aurora gm-btn-sm">
                 Enter Data Bank <ArrowRight size={14} />
@@ -188,7 +189,7 @@ export function PortalSelector({
             style={{
               textAlign: "left",
               cursor: "pointer",
-              padding: 28,
+              padding: 22,
               display: "flex",
               flexDirection: "column",
               gap: 18,
@@ -220,24 +221,24 @@ export function PortalSelector({
               </p>
             </div>
 
-            <div className="ks-subtile" style={{ flexDirection: "row", justifyContent: "space-between", padding: "12px 14px" }}>
+            <div className="ks-subtile" style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, padding: "11px 12px", marginTop: "auto" }}>
               <div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Engine</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>Three.js 3D</div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Engine</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>Three.js</div>
               </div>
               <div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Languages</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>EN · ID · JP</div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Languages</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>EN · ID · JP</div>
               </div>
               <div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Modules</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>Interactive</div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Modules</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>Interactive</div>
               </div>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "auto" }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--text-muted)" }}>
-                <Wrench size={14} /> Physics &amp; Diagnostics
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                <Wrench size={14} /> Physics &amp; 3D
               </span>
               <span className="gm-btn gm-btn-aurora gm-btn-sm">
                 Enter Asahi SMTS <ArrowRight size={14} />
@@ -258,7 +259,7 @@ export function PortalSelector({
             style={{
               textAlign: "left",
               cursor: "pointer",
-              padding: 28,
+              padding: 22,
               display: "flex",
               flexDirection: "column",
               gap: 18,
@@ -290,27 +291,97 @@ export function PortalSelector({
               </p>
             </div>
 
-            <div className="ks-subtile" style={{ flexDirection: "row", justifyContent: "space-between", padding: "12px 14px" }}>
+            <div className="ks-subtile" style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, padding: "11px 12px", marginTop: "auto" }}>
               <div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Processing</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>100% Local</div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Processing</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>100% Local</div>
               </div>
               <div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>OCR Engine</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>Tesseract</div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>OCR Engine</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>Tesseract</div>
               </div>
               <div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Pipelines</div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>Workflows</div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Pipelines</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>Workflows</div>
               </div>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "auto" }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--text-muted)" }}>
-                <Layers size={14} /> Document Utilities
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                <Layers size={14} /> PDF Utilities
               </span>
               <span className="gm-btn gm-btn-aurora gm-btn-sm">
                 Open Tools <ArrowRight size={14} />
+              </span>
+            </div>
+          </motion.button>
+          )}
+
+          {canTeka && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            whileHover={{ y: -4 }}
+            transition={{ duration: 0.28, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            onClick={() => onSelect("teka")}
+            className="ks-card"
+            style={{
+              textAlign: "left",
+              cursor: "pointer",
+              padding: 22,
+              display: "flex",
+              flexDirection: "column",
+              gap: 18,
+              border: "1px solid var(--border-card)",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 14,
+                  background: "#E05E12",
+                  color: "#FFFFFF",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Cog size={22} />
+              </div>
+              <span className="status-chip chip-ok">3D Equipment Twin</span>
+            </div>
+
+            <div>
+              <h2 style={{ margin: "0 0 6px", fontSize: 21, fontWeight: 700 }}>TEKA THZ 4500 A</h2>
+              <p style={{ margin: 0, fontSize: 13.5, color: "var(--text-secondary)", lineHeight: 1.55 }}>
+                Interactive 3D turbine pan mixer trainer: 110 kW drive motor, bevel-planetary gearbox, hydraulic gate, safety interlocks, and team quiz.
+              </p>
+            </div>
+
+            <div className="ks-subtile" style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, padding: "11px 12px", marginTop: "auto" }}>
+              <div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Capacity</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>4,500 L</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Drive</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>110 kW</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Catalog</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>18 Parts</div>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                <Wrench size={14} /> 3D &amp; Quiz
+              </span>
+              <span className="gm-btn gm-btn-aurora gm-btn-sm">
+                Open Mixer 3D <ArrowRight size={14} />
               </span>
             </div>
           </motion.button>

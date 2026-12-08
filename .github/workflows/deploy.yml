@@ -50,11 +50,20 @@ jobs:
           npm ci || npm install
           npm run build
 
+      - name: Install & Build TEKA THZ 4500 A 3D
+        working-directory: teka-thz-4500a-3d
+        env:
+          VITE_BASE_PATH: /asahidatabank/teka/
+        run: |
+          npm ci || npm install
+          npm run build
+
       - name: Combine Artifacts for GitHub Pages
         run: |
-          mkdir -p frontend/dist/smts frontend/dist/tools
+          mkdir -p frontend/dist/smts frontend/dist/tools frontend/dist/teka
           cp -r asahi-smts/dist/* frontend/dist/smts/
           cp -r asahi-allinonetools/dist/* frontend/dist/tools/
+          cp -r teka-thz-4500a-3d/dist/* frontend/dist/teka/
           cp frontend/dist/index.html frontend/dist/404.html
           cp frontend/dist/tools/index.html frontend/dist/tools/404.html
 

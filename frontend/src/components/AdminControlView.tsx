@@ -39,6 +39,7 @@ const PORTAL_OPTIONS = [
   { id: "databank", label: "Data Bank (CMMS)" },
   { id: "smts", label: "Asahi SMTS (Simulators)" },
   { id: "tools", label: "All-in-One Tools (PDF)" },
+  { id: "teka", label: "TEKA THZ 4500 A (3D)" },
 ];
 
 const PERMISSION_OPTIONS = [
@@ -86,7 +87,7 @@ function parsePerms(raw?: string): string[] {
 }
 
 function parsePortals(raw?: string): string[] {
-  if (!raw) return ["databank", "smts", "tools"];
+  if (!raw) return ["databank", "smts", "tools", "teka"];
   return raw
     .split(",")
     .map((s) => s.trim())
@@ -290,7 +291,7 @@ export function AdminControlView({
     try {
       const created = await api.createAdminUser({
         ...newUser,
-        allowed_portals: "databank,smts,tools",
+        allowed_portals: "databank,smts,tools,teka",
       });
       setCreateOpen(false);
       setNewUser({
@@ -424,7 +425,7 @@ export function AdminControlView({
             {cfgDraft.maintenance_mode ? "Maintenance Lock" : "Live Operations"}
           </div>
           <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>
-            SMTS {cfgDraft.enable_smts_portal ? "On" : "Off"} · Tools {cfgDraft.enable_tools_portal ? "On" : "Off"}
+            SMTS {cfgDraft.enable_smts_portal ? "On" : "Off"} · Tools {cfgDraft.enable_tools_portal ? "On" : "Off"} · TEKA {cfgDraft.enable_teka_portal ? "On" : "Off"}
           </div>
         </div>
         <div className="ks-card" style={{ padding: "16px 18px" }}>
@@ -792,6 +793,20 @@ export function AdminControlView({
                 onClick={() => setCfgDraft({ ...cfgDraft, enable_tools_portal: !cfgDraft.enable_tools_portal })}
               >
                 {cfgDraft.enable_tools_portal ? "Enabled" : "Disabled"}
+              </button>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 12, borderBottom: "1px solid var(--border-subtle)" }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>TEKA THZ 4500 A 3D Portal</div>
+                <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Enable interactive 3D Turbine Pan Mixer Trainer on the unified portal</div>
+              </div>
+              <button
+                type="button"
+                className={`gm-chip ${cfgDraft.enable_teka_portal ? "active" : ""}`}
+                onClick={() => setCfgDraft({ ...cfgDraft, enable_teka_portal: !cfgDraft.enable_teka_portal })}
+              >
+                {cfgDraft.enable_teka_portal ? "Enabled" : "Disabled"}
               </button>
             </div>
 

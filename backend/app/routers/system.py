@@ -20,6 +20,7 @@ def read_system_config(db: Session) -> SystemConfigOut:
         maintenance_mode=rows.get("maintenance_mode", "false").lower() == "true",
         enable_smts_portal=rows.get("enable_smts_portal", "true").lower() != "false",
         enable_tools_portal=rows.get("enable_tools_portal", "true").lower() != "false",
+        enable_teka_portal=rows.get("enable_teka_portal", "true").lower() != "false",
         allow_self_registration=rows.get("allow_self_registration", "false").lower() == "true",
     )
 

@@ -273,6 +273,7 @@ export interface SystemConfig {
   maintenance_mode: boolean;
   enable_smts_portal: boolean;
   enable_tools_portal: boolean;
+  enable_teka_portal: boolean;
   allow_self_registration: boolean;
 }
 

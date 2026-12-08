@@ -399,7 +399,7 @@ class UserOut(BaseModel):
     access_level: str = "operator"
     email: str = ""
     phone: str = ""
-    allowed_portals: str = "databank,smts,tools"
+    allowed_portals: str = "databank,smts,tools,teka"
     permissions: str = "[]"
     is_active: bool = True
     last_login_at: Optional[datetime] = None
@@ -415,7 +415,7 @@ class UserCreate(BaseModel):
     access_level: str = Field(default="operator", max_length=30)
     email: str = Field(default="", max_length=150)
     phone: str = Field(default="", max_length=60)
-    allowed_portals: str = Field(default="databank,smts,tools", max_length=120)
+    allowed_portals: str = Field(default="databank,smts,tools,teka", max_length=120)
     permissions: str = Field(default="[]")
     password: str = Field(..., min_length=4, max_length=128)
     is_active: bool = True
@@ -462,6 +462,7 @@ class SystemConfigOut(BaseModel):
     maintenance_mode: bool = False
     enable_smts_portal: bool = True
     enable_tools_portal: bool = True
+    enable_teka_portal: bool = True
     allow_self_registration: bool = False
 
 
@@ -473,6 +474,7 @@ class SystemSettingsUpdate(BaseModel):
     maintenance_mode: Optional[bool] = None
     enable_smts_portal: Optional[bool] = None
     enable_tools_portal: Optional[bool] = None
+    enable_teka_portal: Optional[bool] = None
     allow_self_registration: Optional[bool] = None
 
 
