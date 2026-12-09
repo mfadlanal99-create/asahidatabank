@@ -55,21 +55,33 @@ export function App() {
     <FileLibraryProvider>
       <BrowserRouter basename={routerBase}>
         <ScrollToTop />
-        <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900 transition-colors dark:bg-[#0B1120] dark:text-slate-100">
-          <Navbar isDark={isDark} onToggleTheme={() => setIsDark((prev) => !prev)} />
-          <main className="flex-1 flex flex-col">
-            <Routes>
-              <Route path="/" element={<HomePage isDark={isDark} onToggleTheme={() => setIsDark((prev) => !prev)} />} />
-              <Route path="/tool/:toolId" element={<ToolWorkspacePage />} />
-              <Route path="/workflows" element={<WorkflowBuilderPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </main>
-          <Footer />
-        </div>
+        <AppShell isDark={isDark} onToggleTheme={() => setIsDark((prev) => !prev)} />
       </BrowserRouter>
     </FileLibraryProvider>
   );
 }
+
+const AppShell: React.FC<{ isDark: boolean; onToggleTheme: () => void }> = ({
+  isDark,
+  onToggleTheme,
+}) => {
+  const { pathname } = useLocation();
+  const isWorkstationHome = pathname === '/' || pathname === '';
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900 transition-colors dark:bg-[#0B1120] dark:text-slate-100">
+      {!isWorkstationHome ? <Navbar isDark={isDark} onToggleTheme={onToggleTheme} /> : null}
+      <main className="flex flex-1 flex-col">
+        <Routes>
+          <Route path="/" element={<HomePage isDark={isDark} onToggleTheme={onToggleTheme} />} />
+          <Route path="/tool/:toolId" element={<ToolWorkspacePage />} />
+          <Route path="/workflows" element={<WorkflowBuilderPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+      {!isWorkstationHome ? <Footer /> : null}
+    </div>
+  );
+};
 
 export default App;

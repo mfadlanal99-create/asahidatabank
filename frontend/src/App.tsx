@@ -276,7 +276,13 @@ export default function App() {
           systemConfig={systemConfig}
           dark={dark}
           onToggleDark={() => setDark(!dark)}
-          onSelect={(next) => setPlatform(next)}
+          onSelect={(next) => {
+            if (next === "tools" && window.location.pathname.startsWith("/asahidatabank")) {
+              window.location.assign("/asahidatabank/tools/");
+              return;
+            }
+            setPlatform(next);
+          }}
           onLogout={() => {
             localStorage.removeItem("adb_token");
             localStorage.removeItem("adb_user");
