@@ -8,6 +8,7 @@ import {
 } from 'react-router-dom';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
+import { FileLibraryProvider } from '@/context/FileLibraryContext';
 import { HomePage } from '@/pages/HomePage';
 import { ToolWorkspacePage } from '@/pages/ToolWorkspacePage';
 import { WorkflowBuilderPage } from '@/pages/WorkflowBuilderPage';
@@ -51,21 +52,23 @@ export function App() {
   const routerBase = import.meta.env.BASE_URL.replace(/\/$/, '') || '/';
 
   return (
-    <BrowserRouter basename={routerBase}>
-      <ScrollToTop />
-      <div className="flex min-h-screen flex-col bg-[#F6F7FB] text-slate-900 transition-colors dark:bg-[#080C14] dark:text-slate-100">
-        <Navbar isDark={isDark} onToggleTheme={() => setIsDark((prev) => !prev)} />
-        <main className="flex-1">
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/tool/:toolId" element={<ToolWorkspacePage />} />
-            <Route path="/workflows" element={<WorkflowBuilderPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </main>
-        <Footer />
-      </div>
-    </BrowserRouter>
+    <FileLibraryProvider>
+      <BrowserRouter basename={routerBase}>
+        <ScrollToTop />
+        <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900 transition-colors dark:bg-[#0B1120] dark:text-slate-100">
+          <Navbar isDark={isDark} onToggleTheme={() => setIsDark((prev) => !prev)} />
+          <main className="flex-1 flex flex-col">
+            <Routes>
+              <Route path="/" element={<HomePage isDark={isDark} onToggleTheme={() => setIsDark((prev) => !prev)} />} />
+              <Route path="/tool/:toolId" element={<ToolWorkspacePage />} />
+              <Route path="/workflows" element={<WorkflowBuilderPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </main>
+          <Footer />
+        </div>
+      </BrowserRouter>
+    </FileLibraryProvider>
   );
 }
 

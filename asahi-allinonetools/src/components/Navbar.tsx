@@ -213,21 +213,27 @@ export const Navbar: React.FC<NavbarProps> = ({ isDark, onToggleTheme }) => {
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           {/* Brand Logo */}
           <Link to="/" className="group flex items-center gap-2.5">
-            <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#E5322D] via-[#B8283A] to-[#0F4C81] text-white shadow-md transition-transform group-hover:scale-105">
-              <span className="text-sm font-extrabold tracking-tight">AF</span>
-              <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-[#F97316] dark:border-[#0B111E]" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#0B57D0] to-[#2563EB] shadow-sm transition-transform group-hover:scale-105">
+              <svg width="20" height="20" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                <path
+                  d="M20 15H37L46 24V46C46 47.6569 44.6569 49 43 49H20C18.3431 49 17 47.6569 17 46V18C17 16.3431 18.3431 15 20 15Z"
+                  fill="#FFFFFF"
+                  fillOpacity="0.96"
+                />
+                <path d="M37 15V24H46L37 15Z" fill="#93C5FD" />
+                <path
+                  d="M31.5 27L24.5 43H28.1L29.6 39.4H35.2L36.7 43H40.3L33.3 27H31.5ZM30.6 36.4L32.4 31.8L34.2 36.4H30.6Z"
+                  fill="#0B57D0"
+                />
+              </svg>
             </div>
-            <div className="flex flex-col leading-none">
-              <div className="flex items-center gap-1.5">
-                <span className="text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
-                  ASAHIMAS
-                </span>
-                <span className="hidden rounded bg-[#E5322D]/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#E5322D] sm:inline-block">
-                  Suite
-                </span>
-              </div>
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                All-in-One Tools
+            <div className="flex items-center gap-2">
+              <span className="rounded-md bg-gradient-to-r from-[#0B57D0] to-[#2563EB] px-2 py-0.5 text-[11px] font-extrabold tracking-widest text-white shadow-xs">
+                ASAHI
+              </span>
+              <span className="h-4 w-px bg-slate-300 dark:bg-slate-700" />
+              <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+                All In One Tools
               </span>
             </div>
           </Link>
