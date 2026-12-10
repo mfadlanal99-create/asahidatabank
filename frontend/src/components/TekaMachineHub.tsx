@@ -819,7 +819,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
               boxShadow: "0 0 8px #2ee59d",
             }}
           />
-          01 / 0{MACHINES.length} ACTIVE
+          0{MACHINES.filter((m) => m.status === "ready").length} / 0{MACHINES.length} ACTIVE
         </div>
       </header>
 

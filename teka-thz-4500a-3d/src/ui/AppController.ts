@@ -71,8 +71,8 @@ export class AppController {
       <div class="hud-shell">
         <header class="app-bar">
           <div class="ab-brand">
-            <span class="teka-mark">TEKA</span>
-            <span class="brand-title">THZ 4500 A</span>
+            <span class="teka-mark">UNIT // 01</span>
+            <span class="brand-title">TEKA THZ 4500 A</span>
             <span class="ab-divider"></span>
             <span class="brand-sub">4,500 L · 3.0 m³ · 110 kW</span>
           </div>
@@ -92,6 +92,9 @@ export class AppController {
           </div>
 
           <div class="ab-right">
+            <button type="button" class="ab-btn active" id="btn-pins-toggle" title="Toggle 3D callout pins (P)">
+              <span class="ab-btn-pin-dot"></span><span id="lbl-pins-btn">Pins ON</span>
+            </button>
             <button type="button" class="ab-btn active" id="btn-wb-expand" title="Toggle panel (])">
               <span class="ab-btn-icon"></span>Panel
             </button>
@@ -145,6 +148,7 @@ export class AppController {
             <div class="cb-hints">
               <span><kbd>Space</kbd> Run</span>
               <span><kbd>1–5</kbd> Camera</span>
+              <span><kbd>P</kbd> Pins</span>
               <span><kbd>←</kbd><kbd>→</kbd> Part</span>
             </div>
           </div>
@@ -272,7 +276,7 @@ export class AppController {
     };
 
     this.studio.onHoverPart = (id, x, y) => {
-      if (!id) {
+      if (!id || !this.pinsVisible) {
         this.tooltipEl.style.display = 'none';
         return;
       }
@@ -364,9 +368,20 @@ export class AppController {
         this.studio.requestRender(true);
       });
     };
-    bindChk('#chk-pins', (c) => {
+    const syncPins = (c: boolean) => {
       this.pinsVisible = c;
+      const pinsBtn = this.root.querySelector('#btn-pins-toggle');
+      const pinsLbl = this.root.querySelector('#lbl-pins-btn');
+      const pinsChk = this.root.querySelector('#chk-pins') as HTMLInputElement | null;
+      pinsBtn?.classList.toggle('active', c);
+      if (pinsLbl) pinsLbl.textContent = c ? 'Pins ON' : 'Pins OFF';
+      if (pinsChk) pinsChk.checked = c;
       this.studio.setPinsVisible(c);
+    };
+    bindChk('#chk-pins', syncPins);
+    this.root.querySelector('#btn-pins-toggle')?.addEventListener('click', () => {
+      syncPins(!this.pinsVisible);
+      this.studio.requestRender(true);
     });
     bindChk('#chk-cover', (c) => {
       this.mixer.state.rotorCoverVisible = c;
@@ -448,6 +463,15 @@ export class AppController {
         e.preventDefault();
         this.mixer.toggleRunning();
         this.studio.requestRender();
+      } else if (e.key.toLowerCase() === 'p') {
+        const next = !this.pinsVisible;
+        this.pinsVisible = next;
+        this.root.querySelector('#btn-pins-toggle')?.classList.toggle('active', next);
+        const pinsLbl = this.root.querySelector('#lbl-pins-btn');
+        if (pinsLbl) pinsLbl.textContent = next ? 'Pins ON' : 'Pins OFF';
+        const pinsChk = this.root.querySelector('#chk-pins') as HTMLInputElement | null;
+        if (pinsChk) pinsChk.checked = next;
+        this.studio.setPinsVisible(next);
       } else if (['1', '2', '3', '4', '5'].includes(e.key)) {
         const preset = CAMERA_PRESETS[Number(e.key) - 1];
         if (preset) this.applyCameraPreset(preset.id);

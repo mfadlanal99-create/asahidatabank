@@ -671,7 +671,7 @@ export class RotexGearboxAssembly {
       0.891,
       0.026,
       0.028,
-      this.materials.oxideBolt,
+      this.materials.flangeBoltMat,
       undefined,
       Math.PI / 4,
       true,
@@ -730,7 +730,7 @@ export class RotexGearboxAssembly {
       2.11,
       0.042,
       0.042,
-      this.materials.oxideBolt,
+      this.materials.flangeBoltMat,
       undefined,
       Math.PI / 6,
       true
@@ -787,7 +787,7 @@ export class RotexGearboxAssembly {
     c1Grp.add(c1Mesh);
     c1Shells.push(c1Mesh);
 
-    addHexBoltCircle(c1Grp, 6, 0.72, 2.491, 0.036, 0.036, this.materials.oxideBolt, undefined, 0, true);
+    addHexBoltCircle(c1Grp, 6, 0.72, 2.491, 0.036, 0.036, this.materials.flangeBoltMat, undefined, 0, true);
 
     const c1CapR = makeSectionCapPolygon(c1Profile.slice(0, -1), this.materials.sectionHatchMat);
     const c1CapL = makeSectionCapPolygon(
@@ -840,8 +840,8 @@ export class RotexGearboxAssembly {
       3.4,
       0.055,
       0.052,
-      this.materials.oxideBolt,
-      this.materials.chromeBearing,
+      this.materials.flangeBoltMat,
+      this.materials.flangeWasherMat,
       Math.PI * 0.25,
       false
     );
@@ -912,7 +912,7 @@ export class RotexGearboxAssembly {
       3.75,
       0.048,
       0.048,
-      this.materials.oxideBolt,
+      this.materials.flangeBoltMat,
       undefined,
       0,
       true
@@ -974,7 +974,7 @@ export class RotexGearboxAssembly {
       3.99,
       0.036,
       0.036,
-      this.materials.oxideBolt,
+      this.materials.flangeBoltMat,
       undefined,
       Math.PI / 6,
       true
@@ -1140,7 +1140,7 @@ export class RotexGearboxAssembly {
       4.78,
       0.052,
       0.055,
-      this.materials.oxideBolt,
+      this.materials.flangeBoltMat,
       undefined,
       0,
       true
@@ -1219,7 +1219,7 @@ export class RotexGearboxAssembly {
       5.265,
       0.034,
       0.036,
-      this.materials.oxideBolt,
+      this.materials.flangeBoltMat,
       undefined,
       0,
       true

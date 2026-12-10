@@ -80,11 +80,11 @@ export class StudioScene {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
 
-    const bgHex = this.embedSelect ? 0x0f1923 : 0x14171c;
+    const bgHex = 0x0f1923;
     this.scene.background = new THREE.Color(bgHex);
-    this.scene.fog = new THREE.Fog(bgHex, 13, 25);
+    this.scene.fog = new THREE.Fog(bgHex, 28, 56);
 
-    this.camera = new THREE.PerspectiveCamera(this.embedSelect ? 36 : 40, w / h, 0.1, 60);
+    this.camera = new THREE.PerspectiveCamera(this.embedSelect ? 36 : 40, w / h, 0.1, 80);
     if (this.embedSelect) {
       this.camera.position.set(-4.45, 2.75, 5.05);
     } else {
@@ -117,7 +117,7 @@ export class StudioScene {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.minDistance = 1.6;
-    this.controls.maxDistance = 10.5;
+    this.controls.maxDistance = 24.0;
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.autoRotate = this.embedSelect;
     this.controls.autoRotateSpeed = 1.15;
@@ -165,9 +165,9 @@ export class StudioScene {
   }
 
   private setupFloor(): void {
-    const floorGeo = new THREE.CircleGeometry(14, 48);
+    const floorGeo = new THREE.CircleGeometry(18, 48);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: this.embedSelect ? 0x0b131b : 0x16191e,
+      color: 0x0c141d,
       roughness: 0.88,
       metalness: 0.14
     });
@@ -176,12 +176,7 @@ export class StudioScene {
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    const grid = new THREE.GridHelper(
-      14,
-      28,
-      this.embedSelect ? 0x263442 : 0x2a2f38,
-      this.embedSelect ? 0x15202b : 0x1e2229
-    );
+    const grid = new THREE.GridHelper(18, 36, 0x223242, 0x152230);
     grid.position.y = 0.002;
     this.scene.add(grid);
 
@@ -223,19 +218,14 @@ export class StudioScene {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'callout-pin';
+      // Pure number only — no part name text or native title tooltip on the pin
       btn.textContent = String(part.calloutNumber);
-      btn.title = `${part.calloutNumber}. ${part.name}`;
+      btn.setAttribute('aria-label', `Pin ${part.calloutNumber}`);
       btn.style.pointerEvents = 'auto';
+      btn.addEventListener('pointerdown', (e) => e.stopPropagation());
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         this.onSelectPart?.(part.id);
-      });
-      btn.addEventListener('mouseenter', (e) => {
-        const ev = e as MouseEvent;
-        this.onHoverPart?.(part.id, ev.clientX, ev.clientY);
-      });
-      btn.addEventListener('mouseleave', () => {
-        this.onHoverPart?.(null, 0, 0);
       });
 
       const obj = new CSS2DObject(btn);
@@ -294,8 +284,9 @@ export class StudioScene {
 
   public setPinsVisible(visible: boolean): void {
     this.pinsVisible = visible;
-    this.pinObjects.forEach(({ el }) => {
-      el.style.display = visible ? 'flex' : 'none';
+    this.labelRenderer.domElement.style.display = visible ? 'block' : 'none';
+    this.pinObjects.forEach((p) => {
+      p.obj.visible = visible;
     });
     this.requestRender();
   }
@@ -382,8 +373,18 @@ export class StudioScene {
       this.needsRender = true;
     });
 
+    dom.addEventListener(
+      'wheel',
+      () => {
+        this.camAnim = null;
+        this.onCameraManualMove?.();
+        this.needsRender = true;
+      },
+      { passive: true }
+    );
+
     dom.addEventListener('pointermove', (e) => {
-      if (this.isDragging) return; // Skip expensive hover raycast while orbiting!
+      if (this.embedSelect || this.isDragging) return; // Skip expensive hover raycast while orbiting!
       const now = performance.now();
       if (now - this.lastHoverCheckMs < 40) return;
       this.lastHoverCheckMs = now;
@@ -453,14 +454,14 @@ export class StudioScene {
       const geometryMoved = this.mixer.update(dt);
       if (geometryMoved) this.shadowDirty = true;
 
-      if (this.pinsVisible) {
+      if (this.pinsVisible && !this.embedSelect) {
         const ex = this.mixer.state.explodeRatio;
         this.pinObjects.forEach((p, id) => {
           p.obj.position.copy(p.basePos).addScaledVector(p.offset, ex);
           const hiddenOptional =
             (id === 'fluid_coupling' && !this.mixer.state.fluidCouplingVisible) ||
             (id === 'separate_hydraulic_unit' && !this.mixer.state.separateUnitVisible);
-          p.el.style.display = hiddenOptional ? 'none' : 'flex';
+          p.obj.visible = !hiddenOptional;
         });
         if (
           now - this.lastOcclusionCheckMs > 120 &&
@@ -486,7 +487,9 @@ export class StudioScene {
       }
 
       this.renderer.render(this.scene, this.camera);
-      this.labelRenderer.render(this.scene, this.camera);
+      if (this.pinsVisible && !this.embedSelect) {
+        this.labelRenderer.render(this.scene, this.camera);
+      }
       this.needsRender = false;
 
       this.onFrameTick?.({

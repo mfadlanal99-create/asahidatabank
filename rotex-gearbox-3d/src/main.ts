@@ -31,14 +31,14 @@ if (isSelectEmbed) {
       gearbox.setViewMode('solid');
       gearbox.setSelectedPart('pulley_driven');
       studio.controls.autoRotate = false;
-      studio.flyTo([5.15, 1.85, 1.85], [0.35, 1.25, 0]);
+      studio.flyTo([6.45, 2.15, 2.45], [0.3, 1.35, 0]);
     } else if (focus === 'gear') {
       // True 1:1 hatched Section A-A across Mid-Deck NF410, Ø90 Collar, Housing 2 (6410Z) & +20.73 mm Eccentric Turret
       gearbox.state.running = false;
       gearbox.setViewMode('section_aa');
       gearbox.setSelectedPart(null);
       studio.controls.autoRotate = false;
-      studio.flyTo([0.0, 3.25, 11.15], [0, 3.2, 0]);
+      studio.flyTo([0.0, 3.2, 13.85], [0, 3.15, 0]);
     } else if (focus === 'gate') {
       // Eccentrically offset upper turret (+20.73 mm), Ø60 collar, conical Taper Shaft & Ø36.84 cotter-pin stud
       gearbox.state.running = true;
@@ -46,21 +46,21 @@ if (isSelectEmbed) {
       gearbox.setSelectedPart('taper_shaft');
       studio.controls.autoRotate = true;
       studio.controls.autoRotateSpeed = 0.75;
-      studio.flyTo([3.35, 6.05, 3.65], [0.21, 5.45, 0]);
+      studio.flyTo([4.35, 6.45, 4.75], [0.21, 5.35, 0]);
     } else if (focus === 'safety') {
       // Underside Isometric (Drawing 2 Iso A5): 2× L 280×50 skids, Ø115.7 circular bore & Stopper Pulley / Ulir Kiri
       gearbox.state.running = true;
       gearbox.setViewMode('solid');
       gearbox.setSelectedPart('stopper_pulley');
       studio.controls.autoRotate = false;
-      studio.flyTo([3.45, -2.45, 3.65], [0, 0.35, 0]);
+      studio.flyTo([4.35, -2.95, 4.55], [0, 0.35, 0]);
     } else {
       gearbox.state.running = true;
       gearbox.setViewMode('solid');
       gearbox.setSelectedPart(null);
       studio.controls.autoRotate = true;
       studio.controls.autoRotateSpeed = 1.05;
-      studio.flyTo([7.85, 5.15, 8.35], [0, 3.15, 0]);
+      studio.flyTo([10.4, 6.5, 11.0], [0, 3.05, 0]);
     }
     gearbox.applyVisibilityToggles();
   };
@@ -77,16 +77,16 @@ if (isSelectEmbed) {
         gearbox.state.running = false;
         gearbox.setViewMode('section_aa');
         studio.controls.autoRotate = false;
-        studio.flyTo([0.0, 3.25, 11.15], [0, 3.2, 0]);
+        studio.flyTo([0.0, 3.2, 13.85], [0, 3.15, 0]);
       } else if (mode === 'xray') {
         gearbox.state.running = true;
         gearbox.setViewMode('xray');
-        studio.flyTo([7.55, 4.95, 8.05], [0, 3.15, 0]);
+        studio.flyTo([10.0, 6.25, 10.6], [0, 3.05, 0]);
       } else {
         gearbox.state.running = true;
         gearbox.setViewMode('solid');
         studio.controls.autoRotate = true;
-        studio.flyTo([7.85, 5.15, 8.35], [0, 3.15, 0]);
+        studio.flyTo([10.4, 6.5, 11.0], [0, 3.05, 0]);
       }
       gearbox.applyVisibilityToggles();
     } else if (data.type === 'rotex-preview-explode') {

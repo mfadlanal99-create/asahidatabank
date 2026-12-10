@@ -2,13 +2,16 @@ import {
   CATEGORY_LABELS,
   ROTEX_PARTS,
   type PartCategory,
-  type PartId
+  type PartId,
+  type PartSpec
 } from '../data/partsData';
 import type { RotexGearboxAssembly, ViewMode } from '../gearbox/RotexGearboxAssembly';
 import type { FinishTheme } from '../scene/materials';
 import { CAMERA_PRESETS, type StudioScene } from '../scene/StudioScene';
 
 type WorkbenchTab = 'parts' | 'display';
+type RightSubTab = 'specs' | 'service';
+type CategoryFilter = 'all' | PartCategory;
 
 export class AppController {
   private readonly root: HTMLElement;
@@ -16,12 +19,13 @@ export class AppController {
   private readonly studio: StudioScene;
 
   private wbTab: WorkbenchTab = 'parts';
-  private catFilter: 'all' | PartCategory = 'all';
+  private subTab: RightSubTab = 'specs';
+  private catFilter: CategoryFilter = 'all';
   private selectedId: PartId | null = null;
   private isolatedId: PartId | null = null;
+  private activePresetId: string | null = 'overview';
   private searchTerm = '';
   private pinsVisible = true;
-  private secDimsVisible = true;
   private wbCollapsed = false;
 
   private tooltipEl!: HTMLDivElement;
@@ -29,32 +33,37 @@ export class AppController {
   private inspectorEl!: HTMLElement;
   private runBtnEl!: HTMLButtonElement;
   private rpmValEl!: HTMLElement;
+  private pinsBtnEl!: HTMLButtonElement;
+  private pinsChkEl!: HTMLInputElement;
 
   constructor(root: HTMLElement, gearbox: RotexGearboxAssembly, studio: StudioScene) {
     this.root = root;
     this.gearbox = gearbox;
     this.studio = studio;
+    document.body.classList.remove('wb-collapsed');
     this.renderShell();
     this.bindEvents();
-    this.selectPart(null, false);
+    this.bindKeyboardShortcuts();
+    this.renderEmptyOrSelectedInspector();
   }
 
   private renderShell(): void {
-    const cats: Array<{ id: 'all' | PartCategory; label: string }> = [
-      { id: 'all', label: 'All (15)' },
-      { id: 'upper_eccentric', label: 'Taper & Eccentric' },
+    const cats: Array<{ id: CategoryFilter; label: string }> = [
+      { id: 'all', label: 'All' },
+      { id: 'upper_eccentric', label: 'Turret' },
       { id: 'bearings', label: 'Bearings' },
       { id: 'housing', label: 'Casing' },
-      { id: 'lower_drive', label: 'Drive & Stopper' }
+      { id: 'lower_drive', label: 'Drive' }
     ];
 
     this.root.innerHTML = `
       <div class="hud-shell">
         <header class="app-bar">
           <div class="ab-brand">
-            <span class="brand-mark">ASAHI MODIF</span>
-            <span class="brand-title">ROTEX GEARBOX 2D ASSY</span>
-            <span class="brand-sub">SS41 · 316 H × Ø459 Box · Ø277.62 Pulley · Sec A-A</span>
+            <span class="teka-mark">UNIT // 02</span>
+            <span class="brand-title">ROTEX GEARBOX</span>
+            <span class="ab-divider"></span>
+            <span class="brand-sub">SS41 · 316 H × Ø459 · Ø277.62 Pulley</span>
           </div>
 
           <div class="ab-center">
@@ -72,109 +81,150 @@ export class AppController {
           </div>
 
           <div class="ab-right">
-            <button type="button" class="ab-btn active" id="btn-secdims" title="Toggle Section A-A Dimension Callouts">Dims ON</button>
-            <button type="button" class="ab-btn active" id="btn-pins">Pins ON</button>
-            <button type="button" class="ab-btn" id="btn-panel">Panel</button>
+            <button type="button" class="ab-btn active" id="btn-pins-toggle" title="Toggle 3D callout pins (P)">
+              <span class="ab-btn-pin-dot"></span><span id="lbl-pins-btn">Pins ON</span>
+            </button>
+            <button type="button" class="ab-btn active" id="btn-wb-expand" title="Toggle panel (])">
+              <span class="ab-btn-icon"></span>Panel
+            </button>
           </div>
         </header>
 
-        <div class="ctrl-bar">
-          <div class="cb-group">
-            <span class="cb-label">Drive Motor</span>
-            <div class="cb-row">
-              <button type="button" id="btn-run" class="run-btn">RUNNING</button>
-              <span id="lbl-rpm" class="rpm-readout">240 RPM</span>
+        <div class="stage-zone">
+          <div class="ctrl-bar">
+            <div class="cb-group">
+              <span class="cb-label">Drive</span>
+              <div class="cb-row">
+                <button type="button" id="btn-run" class="run-btn running">Stop</button>
+                <div class="rpm-readout"><span id="lbl-rpm">240</span><small>RPM</small></div>
+              </div>
             </div>
-          </div>
 
-          <div class="cb-group">
-            <span class="cb-label">Input Speed</span>
-            <div class="cb-row">
-              <label class="dock-slider">
-                <input type="range" id="rng-rpm" min="30" max="480" value="240" />
-              </label>
+            <div class="cb-group">
+              <span class="cb-label">Input Speed</span>
+              <div class="cb-row">
+                <label class="dock-slider">
+                  <input type="range" id="rng-rpm" min="30" max="480" value="240" />
+                  <strong id="lbl-rpm-slider">240</strong>
+                </label>
+              </div>
             </div>
-          </div>
 
-          <div class="cb-group">
-            <span class="cb-label">Exploded View</span>
-            <div class="cb-row">
-              <label class="dock-slider">
-                <input type="range" id="rng-explode" min="0" max="100" value="0" />
-                <strong id="lbl-explode">0%</strong>
-              </label>
+            <div class="cb-group">
+              <span class="cb-label">Exploded View</span>
+              <div class="cb-row">
+                <label class="dock-slider">
+                  <input type="range" id="rng-explode-dock" min="0" max="100" value="0" />
+                  <strong id="lbl-explode-dock">0%</strong>
+                </label>
+              </div>
             </div>
-          </div>
 
-          <div class="cb-group">
-            <span class="cb-label">Finish</span>
-            <div class="cb-row">
-              <select id="sel-theme" style="background:#171c24;color:#f1f5f9;border:1px solid #2a303a;padding:4px 8px;border-radius:3px;font-size:11px;">
-                <option value="industrial_slate">Industrial Slate</option>
-                <option value="machined_raw">Machined SS41</option>
-                <option value="asahi_teal">Asahi Plant Teal</option>
-              </select>
+            <div class="cb-group">
+              <span class="cb-label">Overlays</span>
+              <div class="cb-row">
+                <label class="dock-check">
+                  <input type="checkbox" id="chk-orbit" checked /><span>Orbit Ring</span>
+                </label>
+                <label class="dock-check">
+                  <input type="checkbox" id="chk-belts" /><span>V-Belts</span>
+                </label>
+              </div>
             </div>
-          </div>
 
-          <div class="cb-group">
-            <span class="cb-label">Overlays</span>
-            <div class="cb-row">
-              <button type="button" id="btn-orbit" class="ab-btn active">Orbit Ring</button>
-              <button type="button" id="btn-belts" class="ab-btn">V-Belts</button>
+            <div class="cb-hints">
+              <span><kbd>Space</kbd> Run</span>
+              <span><kbd>1–5</kbd> Camera</span>
+              <span><kbd>P</kbd> Pins</span>
+              <span><kbd>←</kbd><kbd>→</kbd> Part</span>
             </div>
           </div>
         </div>
 
         <aside class="workbench">
-          <div class="wb-tabs">
-            <button type="button" class="wb-tab active" data-wbtab="parts">BOM Parts (1–15)</button>
-            <button type="button" class="wb-tab" data-wbtab="display">Drawing Specs</button>
-          </div>
-          <div class="wb-body" id="wb-parts-pane">
-            <input type="search" id="part-search" class="part-search" placeholder="Filter by part name, SKF 6410Z, NF410, ulir kiri..." />
-            <div class="seg-group" style="flex-wrap:wrap;width:100%;">
-              ${cats
-                .map(
-                  (c) =>
-                    `<button type="button" class="cam-btn ${c.id === 'all' ? 'active' : ''}" data-cat="${c.id}" style="font-size:10px;padding:4px 7px;">${c.label}</button>`
-                )
-                .join('')}
+          <div class="wb-header">
+            <div class="wb-tabs">
+              <button type="button" class="wb-tab active" data-wbtab="parts">Parts <span class="wb-count">${ROTEX_PARTS.length}</span></button>
+              <button type="button" class="wb-tab" data-wbtab="display">Display</button>
             </div>
-            <div class="part-list" id="part-list"></div>
-            <div id="inspector-host"></div>
           </div>
-          <div class="wb-body" id="wb-display-pane" style="display:none;">
-            <div class="inspector-card">
-              <div class="insp-ref">PT. ASAHIMAS FLAT GLASS, Tbk · 17/01/2013</div>
-              <div class="insp-title">2D Assy Rotex & Section A-A Architecture</div>
-              <p class="insp-summary">
-                1:1 metric CAD reconstruction from PT. Asahimas SECTION A-A (Scale 1:5, SS41) and 2D Assy Rotex (Scale 1:20, Items 1–15).
-              </p>
-              <div class="spec-grid">
-                <div class="spec-cell"><small>Pulley Box</small><strong>316 H × Ø459 OD</strong></div>
-                <div class="spec-cell"><small>Pulley Driven</small><strong>Ø277.62 (47 Base)</strong></div>
-                <div class="spec-cell"><small>Tutup Box</small><strong>340 H + 4× Lugs</strong></div>
-                <div class="spec-cell"><small>Shaft Modif</small><strong>344 L · Ø90 Collar</strong></div>
-                <div class="spec-cell"><small>Turret Throw</small><strong>+20.73 mm (138/124)</strong></div>
-                <div class="spec-cell"><small>Shaft Tapper</small><strong>Ø50 → 36.84 + Pin</strong></div>
+
+          <div class="wb-pane" id="wbpane-parts">
+            <div class="dir-section">
+              <div class="dir-controls">
+                <input type="search" id="part-search" placeholder="Search BOM #1–15, 6410Z, NF410, ulir kiri..." />
+                <div class="cat-row">
+                  ${cats
+                    .map(
+                      (c) =>
+                        `<button type="button" class="cat-pill ${c.id === 'all' ? 'active' : ''}" data-cat="${c.id}">${c.label}</button>`
+                    )
+                    .join('')}
+                </div>
               </div>
-              <div class="safety-box">
-                <strong>Underside L-Skids &amp; Ulir Kiri:</strong><br/>
-                Select "Under / Skids" to view the two L 50×50×6 mounting skids (280 mm), the Ø115.7 mm circular bottom bore, and Stopper Pulley (#15) with LEFT-HAND ("ulir kiri") locking thread.
+              <div class="parts-list" id="parts-list"></div>
+            </div>
+
+            <div class="insp-section" id="inspector-content"></div>
+          </div>
+
+          <div class="wb-pane" id="wbpane-display" style="display:none">
+            <div class="settings-scroll">
+              <div class="opt-group">
+                <div class="opt-title">View Mode &amp; Explode</div>
+                <div class="seg-row">
+                  <button type="button" data-view="solid" class="active">Solid</button>
+                  <button type="button" data-view="section_aa">Section A-A</button>
+                  <button type="button" data-view="xray">X-Ray</button>
+                </div>
+                <label class="wb-slider-row">
+                  <span>Explode <strong id="lbl-explode">0%</strong></span>
+                  <input type="range" id="rng-explode" min="0" max="100" value="0" />
+                </label>
+              </div>
+
+              <div class="opt-group">
+                <div class="opt-title">Appearance &amp; Callouts</div>
+                <label class="select-row">
+                  <span>Surface Finish</span>
+                  <select id="sel-theme">
+                    <option value="industrial_slate" selected>Industrial Slate</option>
+                    <option value="machined_raw">Machined SS41</option>
+                    <option value="asahi_teal">Asahi Plant Teal</option>
+                  </select>
+                </label>
+                <label class="chk-row"><input type="checkbox" id="chk-pins" checked /><span>Show 3D Callout Pins</span></label>
+                <label class="chk-row"><input type="checkbox" id="chk-orbit-disp" checked /><span>Gyratory Orbit Laser Ring</span></label>
+                <label class="chk-row"><input type="checkbox" id="chk-belts-disp" /><span>5× Driven Rubber V-Belts</span></label>
+              </div>
+
+              <div class="opt-group">
+                <div class="opt-title">PT. Asahimas Drawing Specs (1:5 Sec A-A)</div>
+                <dl class="specs-table">
+                  <dt>Pulley Box Drum</dt><dd>316.0 H × Ø459.0 mm</dd>
+                  <dt>Tutup Box Lid</dt><dd>340.0 H + 4× 45° Lugs</dd>
+                  <dt>Driven V-Pulley</dt><dd>Ø277.62 mm (47 Base)</dd>
+                  <dt>Shaft Modifikasi</dt><dd>344.0 L · Ø90 Collar</dd>
+                  <dt>Eccentric Turret</dt><dd>+20.73 mm (138 / 124)</dd>
+                  <dt>Shaft Tapper</dt><dd>Ø50 → 36.84 + Pin</dd>
+                  <dt>Base &amp; Skids</dt><dd>470² · Ø115.7 · 2× L50</dd>
+                </dl>
               </div>
             </div>
           </div>
         </aside>
-        <div class="hover-tooltip" id="hover-tooltip"></div>
+
+        <div class="hover-tooltip" id="hover-tooltip" style="display:none"></div>
       </div>
     `;
 
-    this.tooltipEl = document.getElementById('hover-tooltip') as HTMLDivElement;
-    this.partListEl = document.getElementById('part-list')!;
-    this.inspectorEl = document.getElementById('inspector-host')!;
-    this.runBtnEl = document.getElementById('btn-run') as HTMLButtonElement;
-    this.rpmValEl = document.getElementById('lbl-rpm')!;
+    this.tooltipEl = this.root.querySelector('#hover-tooltip')!;
+    this.partListEl = this.root.querySelector('#parts-list')!;
+    this.inspectorEl = this.root.querySelector('#inspector-content')!;
+    this.runBtnEl = this.root.querySelector('#btn-run')!;
+    this.rpmValEl = this.root.querySelector('#lbl-rpm')!;
+    this.pinsBtnEl = this.root.querySelector('#btn-pins-toggle')!;
+    this.pinsChkEl = this.root.querySelector('#chk-pins')!;
 
     this.renderPartList();
   }
@@ -182,37 +232,40 @@ export class AppController {
   private bindEvents(): void {
     this.studio.onSelectPart = (id) => {
       if (id) {
-        this.selectPart(id, true);
+        if (this.wbCollapsed) this.setWorkbenchCollapsed(false);
+        if (this.wbTab !== 'parts') this.setWorkbenchTab('parts');
+        this.selectPart(id, false);
       } else {
-        this.selectPart(null, false);
+        this.selectedId = null;
+        this.gearbox.setSelectedPart(null);
+        this.studio.setSelectedPart(null);
+        this.renderPartList();
+        this.renderEmptyOrSelectedInspector();
       }
     };
 
     this.studio.onHoverPart = (id, x, y) => {
-      if (!id) {
+      if (!id || !this.pinsVisible) {
         this.tooltipEl.style.display = 'none';
         return;
       }
       const p = this.gearbox.getPartSpec(id);
       this.tooltipEl.textContent = p.name;
-      this.tooltipEl.style.left = `${x + 14}px`;
-      this.tooltipEl.style.top = `${y - 12}px`;
+      this.tooltipEl.style.left = `${Math.min(x + 14, window.innerWidth - 260)}px`;
+      this.tooltipEl.style.top = `${Math.min(y + 12, window.innerHeight - 40)}px`;
       this.tooltipEl.style.display = 'block';
+    };
+
+    this.studio.onCameraManualMove = () => {
+      if (this.activePresetId) {
+        this.activePresetId = null;
+        this.syncPresetButtons();
+      }
     };
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const presetId = btn.dataset.preset!;
-        const p = CAMERA_PRESETS.find((x) => x.id === presetId);
-        if (!p) return;
-        this.root.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        if (presetId === 'section') {
-          this.setViewMode('section_aa', false);
-        } else if (this.gearbox.state.viewMode === 'section_aa' && presetId !== 'taper') {
-          this.setViewMode('solid', false);
-        }
-        this.studio.flyTo(p.pos, p.target);
+        this.applyCameraPreset(btn.dataset.preset!);
       });
     });
 
@@ -224,103 +277,175 @@ export class AppController {
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-wbtab]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.wbTab = btn.dataset.wbtab as WorkbenchTab;
-        this.root.querySelectorAll('[data-wbtab]').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById('wb-parts-pane')!.style.display =
-          this.wbTab === 'parts' ? 'flex' : 'none';
-        document.getElementById('wb-display-pane')!.style.display =
-          this.wbTab === 'display' ? 'flex' : 'none';
+        this.setWorkbenchTab(btn.dataset.wbtab as WorkbenchTab);
       });
     });
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.catFilter = btn.dataset.cat as 'all' | PartCategory;
-        this.root.querySelectorAll('[data-cat]').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
+        this.catFilter = btn.dataset.cat as CategoryFilter;
+        this.root.querySelectorAll('[data-cat]').forEach((b) => {
+          b.classList.toggle('active', (b as HTMLElement).dataset.cat === this.catFilter);
+        });
         this.renderPartList();
       });
     });
 
-    const search = document.getElementById('part-search') as HTMLInputElement;
+    const search = this.root.querySelector('#part-search') as HTMLInputElement;
     search.addEventListener('input', () => {
       this.searchTerm = search.value.trim().toLowerCase();
       this.renderPartList();
     });
 
     this.runBtnEl.addEventListener('click', () => {
-      this.gearbox.state.running = !this.gearbox.state.running;
-      this.runBtnEl.textContent = this.gearbox.state.running ? 'RUNNING' : 'STOPPED';
-      this.runBtnEl.classList.toggle('stopped', !this.gearbox.state.running);
+      this.syncRunState(!this.gearbox.state.running);
     });
 
-    const rngRpm = document.getElementById('rng-rpm') as HTMLInputElement;
+    const rngRpm = this.root.querySelector('#rng-rpm') as HTMLInputElement;
+    const lblRpmSlider = this.root.querySelector('#lbl-rpm-slider')!;
     rngRpm.addEventListener('input', () => {
-      this.gearbox.state.rpm = Number(rngRpm.value);
-      this.rpmValEl.textContent = `${rngRpm.value} RPM`;
+      const val = Number(rngRpm.value);
+      this.gearbox.state.rpm = val;
+      this.rpmValEl.textContent = String(val);
+      lblRpmSlider.textContent = String(val);
     });
 
-    const rngExplode = document.getElementById('rng-explode') as HTMLInputElement;
-    const lblExplode = document.getElementById('lbl-explode')!;
-    rngExplode.addEventListener('input', () => {
-      const pct = Number(rngExplode.value);
+    const rngExplodeDock = this.root.querySelector('#rng-explode-dock') as HTMLInputElement;
+    const lblExplodeDock = this.root.querySelector('#lbl-explode-dock')!;
+    const rngExplode = this.root.querySelector('#rng-explode') as HTMLInputElement;
+    const lblExplode = this.root.querySelector('#lbl-explode')!;
+
+    const syncExplode = (pct: number) => {
       this.gearbox.state.explodeRatio = pct / 100;
+      rngExplodeDock.value = String(pct);
+      rngExplode.value = String(pct);
+      lblExplodeDock.textContent = `${pct}%`;
       lblExplode.textContent = `${pct}%`;
-    });
+    };
+    rngExplodeDock.addEventListener('input', () => syncExplode(Number(rngExplodeDock.value)));
+    rngExplode.addEventListener('input', () => syncExplode(Number(rngExplode.value)));
 
-    const selTheme = document.getElementById('sel-theme') as HTMLSelectElement;
+    const selTheme = this.root.querySelector('#sel-theme') as HTMLSelectElement;
     selTheme.addEventListener('change', () => {
       this.gearbox.setTheme(selTheme.value as FinishTheme);
     });
 
-    const btnOrbit = document.getElementById('btn-orbit')!;
-    btnOrbit.addEventListener('click', () => {
-      this.gearbox.state.orbitRingVisible = !this.gearbox.state.orbitRingVisible;
-      btnOrbit.classList.toggle('active', this.gearbox.state.orbitRingVisible);
+    const chkOrbit = this.root.querySelector('#chk-orbit') as HTMLInputElement;
+    const chkOrbitDisp = this.root.querySelector('#chk-orbit-disp') as HTMLInputElement;
+    const syncOrbit = (v: boolean) => {
+      this.gearbox.state.orbitRingVisible = v;
+      chkOrbit.checked = v;
+      chkOrbitDisp.checked = v;
       this.gearbox.applyVisibilityToggles();
-    });
+    };
+    chkOrbit.addEventListener('change', () => syncOrbit(chkOrbit.checked));
+    chkOrbitDisp.addEventListener('change', () => syncOrbit(chkOrbitDisp.checked));
 
-    const btnBelts = document.getElementById('btn-belts')!;
-    btnBelts.addEventListener('click', () => {
-      this.gearbox.state.beltsVisible = !this.gearbox.state.beltsVisible;
-      btnBelts.classList.toggle('active', this.gearbox.state.beltsVisible);
+    const chkBelts = this.root.querySelector('#chk-belts') as HTMLInputElement;
+    const chkBeltsDisp = this.root.querySelector('#chk-belts-disp') as HTMLInputElement;
+    const syncBelts = (v: boolean) => {
+      this.gearbox.state.beltsVisible = v;
+      chkBelts.checked = v;
+      chkBeltsDisp.checked = v;
       this.gearbox.applyVisibilityToggles();
+    };
+    chkBelts.addEventListener('change', () => syncBelts(chkBelts.checked));
+    chkBeltsDisp.addEventListener('change', () => syncBelts(chkBeltsDisp.checked));
+
+    this.pinsBtnEl.addEventListener('click', () => {
+      this.setPinsVisible(!this.pinsVisible);
+    });
+    this.pinsChkEl.addEventListener('change', () => {
+      this.setPinsVisible(this.pinsChkEl.checked);
     });
 
-    const btnSecDims = document.getElementById('btn-secdims')!;
-    btnSecDims.addEventListener('click', () => {
-      this.secDimsVisible = !this.secDimsVisible;
-      btnSecDims.classList.toggle('active', this.secDimsVisible);
-      btnSecDims.textContent = this.secDimsVisible ? 'Dims ON' : 'Dims OFF';
-      this.studio.setSectionDimsVisible(this.secDimsVisible);
+    this.root.querySelector('#btn-wb-expand')?.addEventListener('click', () => {
+      this.setWorkbenchCollapsed(!this.wbCollapsed);
     });
+  }
 
-    const btnPins = document.getElementById('btn-pins')!;
-    btnPins.addEventListener('click', () => {
-      this.pinsVisible = !this.pinsVisible;
-      btnPins.classList.toggle('active', this.pinsVisible);
-      btnPins.textContent = this.pinsVisible ? 'Pins ON' : 'Pins OFF';
-      this.studio.setPinsVisible(this.pinsVisible);
+  private bindKeyboardShortcuts(): void {
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+      if (e.key === 'Escape' && this.isolatedId) {
+        this.isolatedId = null;
+        this.gearbox.state.isolatedPart = null;
+        this.gearbox.applyVisibilityToggles();
+        this.renderEmptyOrSelectedInspector();
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        this.syncRunState(!this.gearbox.state.running);
+      } else if (e.key.toLowerCase() === 'p') {
+        this.setPinsVisible(!this.pinsVisible);
+      } else if (['1', '2', '3', '4', '5'].includes(e.key)) {
+        const preset = CAMERA_PRESETS[Number(e.key) - 1];
+        if (preset) this.applyCameraPreset(preset.id);
+      } else if (e.key === 'ArrowLeft') {
+        this.stepPart(-1);
+      } else if (e.key === 'ArrowRight') {
+        this.stepPart(1);
+      } else if (e.key === ']') {
+        this.setWorkbenchCollapsed(!this.wbCollapsed);
+      }
     });
+  }
 
-    const btnPanel = document.getElementById('btn-panel')!;
-    btnPanel.addEventListener('click', () => {
-      this.wbCollapsed = !this.wbCollapsed;
-      document.body.classList.toggle('wb-collapsed', this.wbCollapsed);
-      window.setTimeout(() => this.studio.handleResize(), 220);
+  private setPinsVisible(visible: boolean): void {
+    this.pinsVisible = visible;
+    this.pinsBtnEl.classList.toggle('active', visible);
+    const lbl = this.root.querySelector('#lbl-pins-btn');
+    if (lbl) lbl.textContent = visible ? 'Pins ON' : 'Pins OFF';
+    this.pinsChkEl.checked = visible;
+    this.studio.setPinsVisible(visible);
+  }
+
+  private setWorkbenchCollapsed(collapsed: boolean): void {
+    this.wbCollapsed = collapsed;
+    document.body.classList.toggle('wb-collapsed', collapsed);
+    this.root.querySelector('#btn-wb-expand')?.classList.toggle('active', !collapsed);
+    window.setTimeout(() => this.studio.handleResize(), 220);
+  }
+
+  private setWorkbenchTab(next: WorkbenchTab): void {
+    this.wbTab = next;
+    this.root.querySelectorAll<HTMLButtonElement>('[data-wbtab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.wbtab === next);
+    });
+    (this.root.querySelector('#wbpane-parts') as HTMLElement).style.display =
+      next === 'parts' ? 'flex' : 'none';
+    (this.root.querySelector('#wbpane-display') as HTMLElement).style.display =
+      next === 'display' ? 'flex' : 'none';
+  }
+
+  private applyCameraPreset(presetId: string): void {
+    const p = CAMERA_PRESETS.find((x) => x.id === presetId);
+    if (!p) return;
+    this.activePresetId = p.id;
+    this.syncPresetButtons();
+    if (presetId === 'section') {
+      this.setViewMode('section_aa', false);
+    } else if (this.gearbox.state.viewMode === 'section_aa' && presetId !== 'taper') {
+      this.setViewMode('solid', false);
+    }
+    this.studio.flyTo(p.pos, p.target);
+  }
+
+  private syncPresetButtons(): void {
+    this.root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.preset === this.activePresetId);
     });
   }
 
   private syncRunState(running: boolean): void {
     this.gearbox.state.running = running;
-    this.runBtnEl.textContent = running ? 'RUNNING' : 'STOPPED';
-    this.runBtnEl.classList.toggle('stopped', !running);
+    this.runBtnEl.textContent = running ? 'Stop' : 'Run';
+    this.runBtnEl.classList.toggle('running', running);
   }
 
   private setViewMode(mode: ViewMode, autoFly = false): void {
     if (mode === 'section_aa') {
-      // Pause at driveAngle = 0 so +20.73 mm eccentric throw & full hatched caps align 1:1 with Section A-A blueprint
       this.syncRunState(false);
     } else if (!this.gearbox.state.running) {
       this.syncRunState(true);
@@ -332,35 +457,60 @@ export class AppController {
     if (autoFly && mode === 'section_aa') {
       const secPreset = CAMERA_PRESETS.find((p) => p.id === 'section');
       if (secPreset) {
-        this.root.querySelectorAll('[data-preset]').forEach((b) => {
-          b.classList.toggle('active', (b as HTMLElement).dataset.preset === 'section');
-        });
+        this.activePresetId = 'section';
+        this.syncPresetButtons();
         this.studio.flyTo(secPreset.pos, secPreset.target);
       }
     }
   }
 
+  private stepPart(delta: number): void {
+    const curIdx = this.selectedId
+      ? ROTEX_PARTS.findIndex((p) => p.id === this.selectedId)
+      : 0;
+    const nextIdx = (curIdx + delta + ROTEX_PARTS.length) % ROTEX_PARTS.length;
+    this.selectPart(ROTEX_PARTS[nextIdx].id, true);
+  }
+
+  private focusPart(id: PartId): void {
+    const p = this.gearbox.getPartSpec(id);
+    if (!p) return;
+    this.activePresetId = null;
+    this.syncPresetButtons();
+    if (p.requiresSection && this.gearbox.state.viewMode === 'solid') {
+      this.setViewMode('section_aa', false);
+    }
+    this.studio.flyTo(p.cameraPose.pos, p.cameraPose.target);
+  }
+
   private renderPartList(): void {
-    const filtered = ROTEX_PARTS.filter((p) => {
-      if (this.catFilter !== 'all' && p.category !== this.catFilter) return false;
-      if (!this.searchTerm) return true;
-      return (
-        p.name.toLowerCase().includes(this.searchTerm) ||
-        p.drawingLabel.toLowerCase().includes(this.searchTerm) ||
-        p.summary.toLowerCase().includes(this.searchTerm)
+    const allCats: PartCategory[] = ['upper_eccentric', 'bearings', 'housing', 'lower_drive'];
+    const categories = this.catFilter === 'all' ? allCats : [this.catFilter];
+    const html: string[] = [];
+
+    for (const cat of categories) {
+      const items = ROTEX_PARTS.filter(
+        (p) =>
+          p.category === cat &&
+          (!this.searchTerm ||
+            p.name.toLowerCase().includes(this.searchTerm) ||
+            p.drawingLabel.toLowerCase().includes(this.searchTerm) ||
+            p.summary.toLowerCase().includes(this.searchTerm))
       );
-    });
+      if (items.length === 0) continue;
+      html.push(`<div class="cat-header">${CATEGORY_LABELS[cat]}</div>`);
+      for (const p of items) {
+        const active = p.id === this.selectedId ? 'active' : '';
+        html.push(`
+          <button type="button" class="part-item ${active}" data-partid="${p.id}">
+            <span class="num">${String(p.calloutNumber).padStart(2, '0')}</span>
+            <span class="label">${p.name.replace(/^\d+\.\s*/, '')}</span>
+          </button>
+        `);
+      }
+    }
 
-    this.partListEl.innerHTML = filtered
-      .map(
-        (p) => `
-        <button type="button" class="part-item ${p.id === this.selectedId ? 'active' : ''}" data-partid="${p.id}">
-          <span class="part-num">#${p.calloutNumber}</span>
-          <span>${p.name.replace(/^\d+\.\s*/, '')}</span>
-        </button>`
-      )
-      .join('');
-
+    this.partListEl.innerHTML = html.join('');
     this.partListEl.querySelectorAll<HTMLButtonElement>('[data-partid]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.selectPart(btn.dataset.partid as PartId, true);
@@ -370,64 +520,97 @@ export class AppController {
 
   private selectPart(id: PartId | null, fly: boolean): void {
     this.selectedId = id;
-    if (fly && id) {
-      const p = this.gearbox.getPartSpec(id);
-      if (p.requiresSection && this.gearbox.state.viewMode === 'solid') {
-        this.setViewMode('section_aa');
-      }
-    }
     this.gearbox.setSelectedPart(id);
     this.studio.setSelectedPart(id);
     this.renderPartList();
+    this.renderEmptyOrSelectedInspector();
 
-    if (!id) {
-      this.inspectorEl.innerHTML = `<div class="inspector-card"><div class="insp-summary">Click any numbered pin or gearbox component to inspect dimensions and maintenance notes.</div></div>`;
+    if (id) {
+      const activeEl = this.partListEl.querySelector(`[data-partid="${id}"]`);
+      activeEl?.scrollIntoView({ block: 'nearest' });
+      if (fly) {
+        this.focusPart(id);
+      }
+    }
+  }
+
+  private renderEmptyOrSelectedInspector(): void {
+    if (!this.selectedId) {
+      this.inspectorEl.innerHTML = `
+        <div class="insp-empty">
+          Click any numbered pin or 3D gearbox part to inspect PT. Asahimas Section A-A dimensions, bearing codes, and maintenance protocols.
+        </div>
+      `;
       return;
     }
 
-    const p = this.gearbox.getPartSpec(id);
-    if (fly) {
-      this.studio.flyTo(p.cameraPose.pos, p.cameraPose.target);
-    }
+    const part = this.gearbox.getPartSpec(this.selectedId);
+    const isIsolated = this.isolatedId === part.id;
 
-    const isIsolated = this.isolatedId === id;
     this.inspectorEl.innerHTML = `
-      <div class="inspector-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <span class="insp-ref">${p.manualRef}</span>
-          <button type="button" id="btn-isolate" class="ab-btn ${isIsolated ? 'active' : ''}" style="padding:3px 8px;font-size:10px;">
+      <div class="insp-top">
+        <div class="insp-header">
+          <div class="insp-callout">${part.calloutNumber}</div>
+          <div class="insp-titles">
+            <span class="insp-cat">${CATEGORY_LABELS[part.category]}</span>
+            <h2>${part.name.replace(/^\d+\.\s*/, '')}</h2>
+            <div class="manual-ref">${part.manualRef}</div>
+          </div>
+        </div>
+
+        <div class="insp-actions">
+          <button type="button" id="btn-prev-part" class="small-btn" title="Previous">&#8249;</button>
+          <button type="button" id="btn-focus-part" class="small-btn primary">Focus View</button>
+          <button type="button" id="btn-isolate-part" class="small-btn ${isIsolated ? 'active' : ''}">
             ${isIsolated ? 'Show All' : 'Isolate'}
           </button>
+          <button type="button" id="btn-next-part" class="small-btn" title="Next">&#8250;</button>
         </div>
-        <div class="insp-title">${p.name}</div>
-        <div style="font-family:var(--font-mono);font-size:10.5px;color:#94a3b8;">${p.drawingLabel}</div>
-        <p class="insp-summary">${p.summary}</p>
-        <div class="spec-grid">
-          ${p.specs
-            .map(
-              (s) => `
-              <div class="spec-cell">
-                <small>${s.label}</small>
-                <strong>${s.value}</strong>
-              </div>`
-            )
-            .join('')}
+
+        <div class="sub-tabs">
+          <button type="button" class="sub-tab ${this.subTab === 'specs' ? 'active' : ''}" data-rtab="specs">Specifications</button>
+          <button type="button" class="sub-tab ${this.subTab === 'service' ? 'active' : ''}" data-rtab="service">Maintenance &amp; Safety</button>
         </div>
-        <div>
-          <div class="cb-label" style="margin-bottom:4px;">Maintenance & Service (${CATEGORY_LABELS[p.category]})</div>
-          <ul class="maint-list">
-            ${p.maintenance.map((m) => `<li>${m}</li>`).join('')}
-          </ul>
-        </div>
-        <div class="safety-box"><strong>Safety / Fitment:</strong> ${p.safetyNote}</div>
+      </div>
+
+      <div class="insp-body">
+        ${
+          this.subTab === 'specs'
+            ? `
+              <p class="insp-summary">${part.summary}</p>
+              <dl class="specs-table">
+                ${part.specs.map((s) => `<dt>${s.label}</dt><dd>${s.value}</dd>`).join('')}
+              </dl>
+            `
+            : `
+              <ul class="maint-list">
+                ${part.maintenance.map((m) => `<li>${m}</li>`).join('')}
+              </ul>
+              <div class="safety-box">
+                <strong>Safety &amp; Fitment Protocol</strong>
+                <p>${part.safetyNote}</p>
+              </div>
+            `
+        }
       </div>
     `;
 
-    document.getElementById('btn-isolate')?.addEventListener('click', () => {
-      this.isolatedId = this.isolatedId === id ? null : id;
+    this.inspectorEl.querySelector('#btn-prev-part')?.addEventListener('click', () => this.stepPart(-1));
+    this.inspectorEl.querySelector('#btn-next-part')?.addEventListener('click', () => this.stepPart(1));
+    this.inspectorEl.querySelector('#btn-focus-part')?.addEventListener('click', () => this.focusPart(part.id));
+
+    this.inspectorEl.querySelectorAll<HTMLButtonElement>('[data-rtab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.subTab = btn.dataset.rtab as RightSubTab;
+        this.renderEmptyOrSelectedInspector();
+      });
+    });
+
+    this.inspectorEl.querySelector('#btn-isolate-part')?.addEventListener('click', () => {
+      this.isolatedId = this.isolatedId === part.id ? null : part.id;
       this.gearbox.state.isolatedPart = this.isolatedId;
       this.gearbox.applyVisibilityToggles();
-      this.selectPart(id, false);
+      this.renderEmptyOrSelectedInspector();
     });
   }
 }

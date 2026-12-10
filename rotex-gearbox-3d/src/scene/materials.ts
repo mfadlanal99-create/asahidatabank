@@ -158,6 +158,8 @@ export class MaterialLibrary {
   public readonly brassCage: THREE.MeshStandardMaterial;
   public readonly eccentricSteel: THREE.MeshStandardMaterial;
   public readonly oxideBolt: THREE.MeshStandardMaterial;
+  public readonly flangeBoltMat: THREE.MeshStandardMaterial;
+  public readonly flangeWasherMat: THREE.MeshPhysicalMaterial;
   public readonly rubberBelt: THREE.MeshStandardMaterial;
   public readonly nameplateMat: THREE.MeshStandardMaterial;
   public readonly sectionHatchMat: THREE.MeshStandardMaterial;
@@ -260,6 +262,9 @@ export class MaterialLibrary {
       envMapIntensity: 1.05
     });
 
+    this.flangeBoltMat = this.oxideBolt.clone();
+    this.flangeWasherMat = this.chromeBearing.clone();
+
     this.rubberBelt = new THREE.MeshStandardMaterial({
       color: 0x17191d,
       metalness: 0.05,
@@ -303,6 +308,8 @@ export class MaterialLibrary {
       this.brassCage,
       this.eccentricSteel,
       this.oxideBolt,
+      this.flangeBoltMat,
+      this.flangeWasherMat,
       this.rubberBelt,
       this.nameplateMat,
       this.sectionHatchMat
@@ -315,7 +322,9 @@ export class MaterialLibrary {
       this.machinedSteel,
       this.eccentricSteel,
       this.nameplateMat,
-      this.rubberBelt
+      this.rubberBelt,
+      this.flangeBoltMat,
+      this.flangeWasherMat
     ];
   }
 

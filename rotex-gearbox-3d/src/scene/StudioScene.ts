@@ -13,35 +13,11 @@ export interface CameraPreset {
 }
 
 export const CAMERA_PRESETS: CameraPreset[] = [
-  { id: 'overview', label: 'Iso View', pos: [7.65, 5.15, 8.25], target: [0, 3.15, 0] },
-  { id: 'front', label: 'Belt Portal', pos: [8.85, 3.05, 0.05], target: [0, 2.95, 0] },
-  { id: 'section', label: 'Sec A-A', pos: [0.0, 3.25, 11.45], target: [0, 3.2, 0] },
-  { id: 'taper', label: 'Taper Turret', pos: [3.25, 6.05, 3.65], target: [0.21, 5.45, 0] },
-  { id: 'underside', label: 'Under / Skids', pos: [3.45, -2.55, 3.65], target: [0, 0.25, 0] }
-];
-
-const SECTION_AA_DIMS: Array<{ label: string; pos: [number, number, number] }> = [
-  { label: '36.84 · shaft tapper', pos: [0.95, 6.68, 0.04] },
-  { label: 'Ø50', pos: [0.9, 5.82, 0.04] },
-  { label: 'Ø60 · tutup atas', pos: [1.08, 5.38, 0.04] },
-  { label: 'Ø110 · 1310Z', pos: [1.45, 5.04, 0.04] },
-  { label: '(39.38) · nut tapper', pos: [-1.15, 4.78, 0.04] },
-  { label: 'pulley eccentric atas', pos: [2.1, 4.62, 0.04] },
-  { label: '36.53 · nut shaft', pos: [1.95, 4.2, 0.04] },
-  { label: '138', pos: [-1.85, 4.1, 0.04] },
-  { label: '124 · 6410Z', pos: [-1.62, 3.74, 0.04] },
-  { label: '340 · Tutup Box', pos: [-2.85, 3.4, 0.04] },
-  { label: 'Ø90 collar · 51.05', pos: [1.18, 3.07, 0.04] },
-  { label: '68-72 · 42 (cover)', pos: [-1.38, 2.66, 0.04] },
-  { label: '38.81 · NF410 · flange modif', pos: [1.58, 2.14, 0.04] },
-  { label: '344 (shaft)', pos: [-2.95, 2.65, 0.04] },
-  { label: '197', pos: [-2.72, 2.02, 0.04] },
-  { label: '316 · pulley box', pos: [-2.75, 1.45, 0.04] },
-  { label: '85', pos: [-1.72, 1.38, 0.04] },
-  { label: '32.12 / 24.63', pos: [0.86, 1.5, 0.04] },
-  { label: 'Ø277.62 · pulley', pos: [1.85, 1.12, 0.04] },
-  { label: '47', pos: [-1.72, 0.4, 0.04] },
-  { label: 'stopper plate · ulir kiri', pos: [0.0, 0.45, 0.04] }
+  { id: 'overview', label: 'Overview', pos: [8.25, 5.35, 8.85], target: [0, 3.15, 0] },
+  { id: 'front', label: 'Belt Portal', pos: [9.15, 3.05, 0.05], target: [0, 2.95, 0] },
+  { id: 'section', label: 'Sec A-A', pos: [0.0, 3.25, 11.65], target: [0, 3.2, 0] },
+  { id: 'taper', label: 'Turret', pos: [3.45, 6.1, 3.85], target: [0.21, 5.45, 0] },
+  { id: 'underside', label: 'Under', pos: [3.55, -2.6, 3.75], target: [0, 0.25, 0] }
 ];
 
 export class StudioScene {
@@ -59,13 +35,11 @@ export class StudioScene {
     PartId,
     { obj: CSS2DObject; el: HTMLButtonElement; basePos: THREE.Vector3; offset: THREE.Vector3 }
   >();
-  private readonly secDimObjects: Array<{ obj: CSS2DObject; el: HTMLDivElement }> = [];
 
   private selectedId: PartId | null = null;
   private pointerDownPos = { x: 0, y: 0 };
   private isDragging = false;
   private pinsVisible = true;
-  private secDimsVisible = true;
   private readonly embedSelect: boolean;
   private rafId = 0;
   private resizeObs?: ResizeObserver;
@@ -96,15 +70,16 @@ export class StudioScene {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
 
-    const bgHex = this.embedSelect ? 0x0f1923 : 0x14171c;
+    const bgHex = 0x0f1923;
     this.scene.background = new THREE.Color(bgHex);
-    this.scene.fog = new THREE.Fog(bgHex, 18, 36);
+    this.scene.fog = new THREE.Fog(bgHex, 42, 84);
 
-    this.camera = new THREE.PerspectiveCamera(this.embedSelect ? 36 : 37, w / h, 0.1, 80);
+    this.camera = new THREE.PerspectiveCamera(this.embedSelect ? 36 : 38, w / h, 0.1, 120);
     if (this.embedSelect) {
-      this.camera.position.set(7.85, 5.15, 8.35);
+      // Slightly smaller initial framing in Machine Selector stage
+      this.camera.position.set(10.4, 6.5, 11.0);
     } else {
-      this.camera.position.set(7.65, 5.15, 8.25);
+      this.camera.position.set(8.25, 5.35, 8.85);
     }
 
     this.renderer = new THREE.WebGLRenderer({
@@ -133,11 +108,13 @@ export class StudioScene {
     container.appendChild(this.labelRenderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(0, 3.15, 0);
+    this.controls.target.set(0, this.embedSelect ? 3.05 : 3.15, 0);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 2.0;
-    this.controls.maxDistance = 20.0;
+    this.controls.enableZoom = true;
+    this.controls.zoomSpeed = 1.05;
+    this.controls.minDistance = 1.8;
+    this.controls.maxDistance = 45.0;
     // Allow full underside inspection of L-angle skids, Ø115.7 mm circular bore & Stopper Pulley (#15)
     this.controls.maxPolarAngle = Math.PI * 0.96;
 
@@ -152,7 +129,8 @@ export class StudioScene {
     this.scene.add(this.gearbox.root);
     if (!this.embedSelect) {
       this.createPartPins();
-      this.createSectionDimensionTags();
+    } else {
+      this.setPinsVisible(false);
     }
 
     this.bindEvents();
@@ -167,9 +145,9 @@ export class StudioScene {
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.camera.near = 1;
-    key.shadow.camera.far = 32;
-    key.shadow.camera.left = -6.0;
-    key.shadow.camera.right = 6.0;
+    key.shadow.camera.far = 34;
+    key.shadow.camera.left = -6.5;
+    key.shadow.camera.right = 6.5;
     key.shadow.camera.top = 9.5;
     key.shadow.camera.bottom = -2.5;
     key.shadow.bias = -0.0005;
@@ -179,11 +157,10 @@ export class StudioScene {
     fill.position.set(-7.5, 4.8, 4.8);
     this.scene.add(fill);
 
-    const rim = new THREE.DirectionalLight(0xff5a3c, 0.68);
+    const rim = new THREE.DirectionalLight(0xff4655, 0.72);
     rim.position.set(-5.2, 6.8, -8.2);
     this.scene.add(rim);
 
-    // Underside inspection light illuminating L-angle skids, Ø115.7 mm bore & Stopper Pulley (#15)
     const underFill = new THREE.PointLight(0xe2e8f0, 1.6, 12);
     underFill.position.set(0.8, -2.4, 1.8);
     this.scene.add(underFill);
@@ -192,11 +169,11 @@ export class StudioScene {
   private setupFloorDatum(): void {
     // Annular outer floor ring sitting below the -50 mm (-0.50) L-angle skids,
     // leaving center r < 2.65 completely open for unobstructed underside inspection!
-    const floorGeo = new THREE.RingGeometry(2.65, 9.8, 64);
+    const floorGeo = new THREE.RingGeometry(2.65, 18.0, 64);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: this.embedSelect ? 0x0b131c : 0x12161c,
-      metalness: 0.35,
-      roughness: 0.78,
+      color: 0x0c141d,
+      metalness: 0.16,
+      roughness: 0.88,
       side: THREE.DoubleSide
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
@@ -205,17 +182,22 @@ export class StudioScene {
     floor.receiveShadow = true;
     this.scene.add(floor);
 
+    // Polar CAD grid rings matching TEKA's global tactical studio floor while keeping center open
+    const polarGrid = new THREE.PolarGridHelper(16, 16, 10, 64, 0x223242, 0x152230);
+    polarGrid.position.y = -0.513;
+    this.scene.add(polarGrid);
+
     const accentRing = new THREE.Mesh(
-      new THREE.RingGeometry(2.62, 2.66, 64),
+      new THREE.RingGeometry(2.62, 2.67, 64),
       new THREE.MeshBasicMaterial({
-        color: this.embedSelect ? 0xff4655 : 0x3b4958,
+        color: 0xff4655,
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.68,
         side: THREE.DoubleSide
       })
     );
     accentRing.rotation.x = -Math.PI / 2;
-    accentRing.position.y = -0.512;
+    accentRing.position.y = -0.51;
     this.scene.add(accentRing);
   }
 
@@ -223,9 +205,10 @@ export class StudioScene {
     for (const part of ROTEX_PARTS) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'pin-marker';
+      btn.className = 'callout-pin';
+      // Pure number only — no part name text or native title tooltip on the pin
       btn.textContent = String(part.calloutNumber);
-      btn.title = part.name;
+      btn.setAttribute('aria-label', `Pin ${part.calloutNumber}`);
       btn.addEventListener('pointerdown', (e) => e.stopPropagation());
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -241,28 +224,12 @@ export class StudioScene {
     }
   }
 
-  private createSectionDimensionTags(): void {
-    for (const d of SECTION_AA_DIMS) {
-      const el = document.createElement('div');
-      el.className = 'sec-dim-tag';
-      el.textContent = d.label;
-      const obj = new CSS2DObject(el);
-      obj.position.set(...d.pos);
-      obj.visible = false;
-      this.scene.add(obj);
-      this.secDimObjects.push({ obj, el });
-    }
-  }
-
   public setPinsVisible(visible: boolean): void {
     this.pinsVisible = visible;
+    this.labelRenderer.domElement.style.display = visible ? 'block' : 'none';
     for (const item of this.pinObjects.values()) {
       item.obj.visible = visible;
     }
-  }
-
-  public setSectionDimsVisible(visible: boolean): void {
-    this.secDimsVisible = visible;
   }
 
   public setSelectedPart(id: PartId | null): void {
@@ -294,6 +261,16 @@ export class StudioScene {
       this.camAnim = null;
       this.onCameraManualMove?.();
     });
+
+    // Cancel camera fly animation immediately on mouse-wheel zoom so scroll zoom always responds
+    dom.addEventListener(
+      'wheel',
+      () => {
+        this.camAnim = null;
+        this.onCameraManualMove?.();
+      },
+      { passive: true }
+    );
 
     dom.addEventListener('pointermove', (e) => {
       const dx = e.clientX - this.pointerDownPos.x;
@@ -371,19 +348,13 @@ export class StudioScene {
             );
           }
         }
-        const showSecDims =
-          this.secDimsVisible &&
-          this.gearbox.state.viewMode === 'section_aa' &&
-          exp < 0.05 &&
-          isolated === null;
-        for (const d of this.secDimObjects) {
-          d.obj.visible = showSecDims;
-        }
       }
 
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
-      this.labelRenderer.render(this.scene, this.camera);
+      if (this.pinsVisible && !this.embedSelect) {
+        this.labelRenderer.render(this.scene, this.camera);
+      }
     };
     this.rafId = requestAnimationFrame(tick);
   }
