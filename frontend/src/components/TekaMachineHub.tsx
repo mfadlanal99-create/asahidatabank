@@ -2,149 +2,219 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
-  ArrowRight,
-  Box,
-  CheckCircle2,
   Cog,
-  Cpu,
-  Gauge,
-  Layers,
+  Crosshair,
   LayoutGrid,
   Lock,
-  Play,
-  ShieldCheck,
-  Sparkles,
-  Wrench,
+  ShieldAlert,
+  Sliders,
+  Zap,
 } from "lucide-react";
 
-export interface MachineModelSpec {
+interface SubsystemAbility {
+  key: string;
+  name: string;
+  spec: string;
+  detail: string;
+  icon: "drive" | "gear" | "gate" | "safety";
+}
+
+interface MachineModelSpec {
   id: string;
   slot: string;
   name: string;
-  modelCode: string;
-  category: string;
-  status: "ready" | "coming_soon";
-  accent: string;
-  tagline: string;
-  description: string;
-  metrics: { label: string; value: string; percent: number }[];
-  modules: string[];
-  quickStats: { label: string; value: string }[];
+  shortName: string;
+  code: string;
+  role: string;
+  status: "ready" | "locked";
+  summary: string;
+  specs: { label: string; value: string }[];
+  abilities: SubsystemAbility[];
 }
 
-const MACHINE_MODELS: MachineModelSpec[] = [
+const MACHINES: MachineModelSpec[] = [
   {
     id: "teka-thz-4500a",
     slot: "01",
     name: "TEKA THZ 4500 A",
-    modelCode: "THZ-4500A // TURBINE PAN MIXER",
-    category: "Batch Mixing System",
+    shortName: "THZ 4500 A",
+    code: "UNIT // 01",
+    role: "TURBINE PAN MIXER",
     status: "ready",
-    accent: "#f97316",
-    tagline: "High-intensity planetary turbine pan mixer with full 3D teardown & interlock trainer.",
-    description:
-      "Inspect the complete 110 kW drive assembly, bevel-planetary gearbox, mixing stars, hydraulic discharge gate, and safety interlocks in an interactive 3D environment with guided team quiz.",
-    metrics: [
-      { label: "Drive Power", value: "110 kW", percent: 92 },
-      { label: "3D Detail", value: "18 Parts", percent: 96 },
-      { label: "Interactivity", value: "3D + Quiz", percent: 95 },
+    summary:
+      "Full-scale realistic 3D equipment twin. Inspect the 110 kW drive train, planetary mixing stars, hydraulic discharge gate, and safety interlocks.",
+    specs: [
+      { label: "CAPACITY", value: "4,500 L" },
+      { label: "MOTOR", value: "110 kW" },
+      { label: "PARTS", value: "18 UNITS" },
     ],
-    modules: [
-      "110 kW Drive Motor",
-      "Bevel-Planetary Gearbox",
-      "Hydraulic Discharge Gate",
-      "Safety Interlocks",
-      "18-Part Catalog",
-      "Team Quiz Mode",
-    ],
-    quickStats: [
-      { label: "Capacity", value: "4,500 L" },
-      { label: "Drive", value: "110 kW" },
-      { label: "Catalog", value: "18 Parts" },
+    abilities: [
+      {
+        key: "Q",
+        name: "110 kW DRIVE",
+        spec: "400V / 50Hz",
+        detail: "Top-mounted electric motor & V-belt power transmission assembly.",
+        icon: "drive",
+      },
+      {
+        key: "E",
+        name: "PLANETARY GEAR",
+        spec: "Bevel-Planetary",
+        detail: "Counter-rotating mixing stars with outer wall scraper blades.",
+        icon: "gear",
+      },
+      {
+        key: "C",
+        name: "HYDRAULIC GATE",
+        spec: "Bottom Discharge",
+        detail: "Actuated discharge chute with open/close cylinder kinematics.",
+        icon: "gate",
+      },
+      {
+        key: "X",
+        name: "INTERLOCKS",
+        spec: "LOTO + Quiz",
+        detail: "Hood safety switches, emergency stop logic, and operator quiz.",
+        icon: "safety",
+      },
     ],
   },
   {
-    id: "cullet-crusher-unit",
+    id: "cullet-crusher",
     slot: "02",
-    name: "Cullet Crusher Unit",
-    modelCode: "CCU-240 // HEAVY JAW & ROTOR",
-    category: "Material Reduction",
-    status: "coming_soon",
-    accent: "#38bdf8",
-    tagline: "Upcoming realistic 3D glass cullet crusher twin with wear-plate & bearing inspection.",
-    description:
-      "Reserved hangar slot for the heavy-duty cullet crusher 3D model, featuring rotor kinematics, manganese liner wear zones, V-belt tensioning, and jam-clearing lockout procedures.",
-    metrics: [
-      { label: "Drive Power", value: "75 kW (Planned)", percent: 74 },
-      { label: "3D Detail", value: "In Modeling", percent: 45 },
-      { label: "Interactivity", value: "Planned", percent: 40 },
+    name: "CULLET CRUSHER",
+    shortName: "CRUSHER",
+    code: "UNIT // 02",
+    role: "MATERIAL REDUCTION",
+    status: "locked",
+    summary:
+      "Upcoming realistic 3D machine model slot. Heavy jaw & rotor assembly with wear-liner inspection and lockout procedures.",
+    specs: [
+      { label: "THROUGHPUT", value: "24 T/H" },
+      { label: "MOTOR", value: "75 kW" },
+      { label: "STATUS", value: "IN QUEUE" },
     ],
-    modules: [
-      "Jaw & Rotor Assembly",
-      "Wear Liner Inspection",
-      "V-Belt Drive Guard",
-      "LOTO Procedure",
-    ],
-    quickStats: [
-      { label: "Throughput", value: "24 t/h" },
-      { label: "Drive", value: "75 kW" },
-      { label: "Status", value: "Slot 02" },
+    abilities: [
+      {
+        key: "Q",
+        name: "ROTOR DRIVE",
+        spec: "75 kW Planned",
+        detail: "Twin-flywheel V-belt drive and eccentric shaft housing.",
+        icon: "drive",
+      },
+      {
+        key: "E",
+        name: "JAW LINERS",
+        spec: "Manganese Steel",
+        detail: "Replaceable corrugated crushing plates and gap adjustment.",
+        icon: "gear",
+      },
+      {
+        key: "C",
+        name: "CHUTE FEED",
+        spec: "Damped Hopper",
+        detail: "Acoustic-lined feed throat with tramp-iron bypass.",
+        icon: "gate",
+      },
+      {
+        key: "X",
+        name: "JAM LOTO",
+        spec: "Zero-Energy",
+        detail: "Step-by-step mechanical lockout & clearing procedure.",
+        icon: "safety",
+      },
     ],
   },
   {
-    id: "batch-weigh-hopper",
+    id: "weigh-hopper",
     slot: "03",
-    name: "Batch Weighing Hopper",
-    modelCode: "BWH-5000 // LOAD CELL & GATE",
-    category: "Precision Dosing",
-    status: "coming_soon",
-    accent: "#a855f7",
-    tagline: "Upcoming realistic 3D weighing hopper twin with load-cell calibration & pneumatic valve.",
-    description:
-      "Reserved hangar slot for the precision batch weighing hopper, covering shear-beam load cells, pneumatic butterfly valves, dust extraction collars, and calibration checks.",
-    metrics: [
-      { label: "Capacity", value: "5,000 kg (Planned)", percent: 80 },
-      { label: "3D Detail", value: "In Modeling", percent: 35 },
-      { label: "Interactivity", value: "Planned", percent: 35 },
+    name: "WEIGH HOPPER",
+    shortName: "HOPPER",
+    code: "UNIT // 03",
+    role: "PRECISION DOSING",
+    status: "locked",
+    summary:
+      "Upcoming realistic 3D machine model slot. Shear-beam load cell frame, pneumatic butterfly gate, and dust seal collar.",
+    specs: [
+      { label: "CAPACITY", value: "5,000 KG" },
+      { label: "SENSORS", value: "4x LOAD CELL" },
+      { label: "STATUS", value: "IN QUEUE" },
     ],
-    modules: [
-      "4x Load Cell Mounts",
-      "Pneumatic Actuator",
-      "Dust Seal Collar",
-      "Calibration Flow",
-    ],
-    quickStats: [
-      { label: "Capacity", value: "5,000 kg" },
-      { label: "Sensors", value: "4x Load Cell" },
-      { label: "Status", value: "Slot 03" },
+    abilities: [
+      {
+        key: "Q",
+        name: "LOAD CELLS",
+        spec: "4-Point Shear",
+        detail: "Corner-mounted tension/compression weighing transducers.",
+        icon: "drive",
+      },
+      {
+        key: "E",
+        name: "VIBRATOR",
+        spec: "Pneumatic",
+        detail: "Wall-mounted flow aid for bridging prevention.",
+        icon: "gear",
+      },
+      {
+        key: "C",
+        name: "BUTTERFLY VALVE",
+        spec: "Actuated Gate",
+        detail: "Pneumatic rotary actuator with limit-switch feedback.",
+        icon: "gate",
+      },
+      {
+        key: "X",
+        name: "CALIBRATION",
+        spec: "Test Weights",
+        detail: "Span & zero verification workflow for maintenance teams.",
+        icon: "safety",
+      },
     ],
   },
   {
-    id: "belt-conveyor-line",
+    id: "belt-conveyor",
     slot: "04",
-    name: "Raw Material Conveyor",
-    modelCode: "RMC-1200 // DRIVE & TENSIONER",
-    category: "Bulk Transport",
-    status: "coming_soon",
-    accent: "#10b981",
-    tagline: "Upcoming realistic 3D troughed belt conveyor with head-pulley gearbox & tracking.",
-    description:
-      "Reserved hangar slot for the raw material belt conveyor twin, showcasing lagged head pulleys, take-up tensioners, impact idlers, and emergency pull-cord switches.",
-    metrics: [
-      { label: "Belt Width", value: "1,200 mm (Planned)", percent: 78 },
-      { label: "3D Detail", value: "In Modeling", percent: 30 },
-      { label: "Interactivity", value: "Planned", percent: 30 },
+    name: "BELT CONVEYOR",
+    shortName: "CONVEYOR",
+    code: "UNIT // 04",
+    role: "BULK TRANSPORT",
+    status: "locked",
+    summary:
+      "Upcoming realistic 3D machine model slot. Lagged head-pulley gearbox, screw take-up tensioner, and pull-cord safety line.",
+    specs: [
+      { label: "BELT WIDTH", value: "1,200 MM" },
+      { label: "MOTOR", value: "30 kW" },
+      { label: "STATUS", value: "IN QUEUE" },
     ],
-    modules: [
-      "Head Pulley Gearbox",
-      "Screw Take-Up",
-      "Impact Idler Frame",
-      "Pull-Cord Interlock",
-    ],
-    quickStats: [
-      { label: "Width", value: "1,200 mm" },
-      { label: "Drive", value: "30 kW" },
-      { label: "Status", value: "Slot 04" },
+    abilities: [
+      {
+        key: "Q",
+        name: "HEAD DRIVE",
+        spec: "30 kW Geared",
+        detail: "Shaft-mounted helical bevel reducer with backstop.",
+        icon: "drive",
+      },
+      {
+        key: "E",
+        name: "IDLER FRAMES",
+        spec: "35° Trough",
+        detail: "Impact & carrying rollers with belt tracking alignment.",
+        icon: "gear",
+      },
+      {
+        key: "C",
+        name: "TAKE-UP",
+        spec: "Screw Tension",
+        detail: "Tail pulley tensioning frame and primary belt scraper.",
+        icon: "gate",
+      },
+      {
+        key: "X",
+        name: "PULL-CORD",
+        spec: "E-Stop Line",
+        detail: "Full-length emergency trip wire & misalignment switches.",
+        icon: "safety",
+      },
     ],
   },
 ];
@@ -164,199 +234,206 @@ function getTekaIframeUrl(): string {
   return "/teka/";
 }
 
-function MachineBlueprintVisual({ machine }: { machine: MachineModelSpec }) {
+function AbilityIcon({ kind }: { kind: SubsystemAbility["icon"] }) {
+  if (kind === "drive") return <Zap size={18} />;
+  if (kind === "gear") return <Cog size={18} />;
+  if (kind === "gate") return <Sliders size={18} />;
+  return <ShieldAlert size={18} />;
+}
+
+function MachineCenterRender({ machine }: { machine: MachineModelSpec }) {
   const isReady = machine.status === "ready";
+
+  if (machine.id === "teka-thz-4500a") {
+    return (
+      <svg
+        viewBox="0 0 420 270"
+        style={{
+          width: "min(430px, 100%)",
+          height: "auto",
+          filter: "drop-shadow(0 22px 35px rgba(0, 0, 0, 0.7))",
+        }}
+      >
+        <defs>
+          <linearGradient id="valPanBody" x1="0" y1="0" x2="1" y2="0.4">
+            <stop offset="0%" stopColor="#1c2733" />
+            <stop offset="50%" stopColor="#2c3a49" />
+            <stop offset="100%" stopColor="#121a23" />
+          </linearGradient>
+          <linearGradient id="valRedAccent" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#ff4655" />
+            <stop offset="100%" stopColor="#b82432" />
+          </linearGradient>
+        </defs>
+
+        {/* Floor Shadow & Target Ring */}
+        <ellipse cx="210" cy="238" rx="145" ry="20" fill="rgba(0,0,0,0.55)" />
+        <ellipse
+          cx="210"
+          cy="236"
+          rx="156"
+          ry="22"
+          fill="none"
+          stroke="rgba(255,70,85,0.38)"
+          strokeWidth="1.2"
+          strokeDasharray="8 6"
+        />
+
+        {/* Structural Support Legs */}
+        <path
+          d="M96 178 L86 232 M148 192 L144 238 M272 192 L276 238 M324 178 L334 232"
+          stroke="#4b5866"
+          strokeWidth="9"
+          strokeLinecap="square"
+        />
+        <path
+          d="M96 178 L86 232 M148 192 L144 238 M272 192 L276 238 M324 178 L334 232"
+          stroke="#ece8e1"
+          strokeWidth="1"
+          opacity="0.3"
+        />
+
+        {/* Bottom Discharge Chute */}
+        <polygon
+          points="186,196 234,196 244,228 176,228"
+          fill="#101822"
+          stroke="#ff4655"
+          strokeWidth="1.8"
+        />
+
+        {/* Main Mixing Drum */}
+        <ellipse cx="210" cy="172" rx="126" ry="34" fill="#131c26" stroke="#ff4655" strokeWidth="1.8" />
+        <path
+          d="M84 106 L84 172 A126 34 0 0 0 336 172 L336 106 Z"
+          fill="url(#valPanBody)"
+          stroke="#768079"
+          strokeWidth="1.5"
+        />
+        {/* Crimson Side Stripe */}
+        <path
+          d="M84 148 A126 34 0 0 0 336 148"
+          fill="none"
+          stroke="#ff4655"
+          strokeWidth="3"
+        />
+        {/* Top Hood / Rim */}
+        <ellipse cx="210" cy="106" rx="126" ry="34" fill="#232f3d" stroke="#ece8e1" strokeWidth="1.6" />
+        <ellipse cx="210" cy="106" rx="98" ry="24" fill="#141d27" stroke="rgba(236,232,225,0.25)" strokeWidth="1" />
+
+        {/* Inspection Hatch */}
+        <polygon
+          points="242,116 286,112 296,126 250,130"
+          fill="#1b2530"
+          stroke="#ff4655"
+          strokeWidth="1.4"
+        />
+
+        {/* Planetary Gearbox Turret */}
+        <path
+          d="M158 64 L158 102 A52 15 0 0 0 262 102 L262 64 Z"
+          fill="#2d3b4a"
+          stroke="#ece8e1"
+          strokeWidth="1.4"
+        />
+        <ellipse cx="210" cy="64" rx="52" ry="15" fill="#3b4b5c" stroke="#ece8e1" strokeWidth="1.4" />
+
+        {/* 110 kW Drive Motor */}
+        <rect x="184" y="18" width="52" height="40" fill="url(#valRedAccent)" stroke="#ece8e1" strokeWidth="1.5" />
+        <line x1="194" y1="24" x2="194" y2="52" stroke="#0f1923" strokeWidth="2.5" />
+        <line x1="204" y1="24" x2="204" y2="52" stroke="#0f1923" strokeWidth="2.5" />
+        <line x1="216" y1="24" x2="216" y2="52" stroke="#0f1923" strokeWidth="2.5" />
+        <line x1="226" y1="24" x2="226" y2="52" stroke="#0f1923" strokeWidth="2.5" />
+
+        {/* Callout Crosshairs */}
+        <g stroke="#ece8e1" strokeWidth="1" opacity="0.7">
+          <line x1="236" y1="30" x2="292" y2="30" />
+          <circle cx="295" cy="30" r="2.5" fill="#ff4655" stroke="none" />
+          <text
+            x="304"
+            y="34"
+            fill="#ece8e1"
+            stroke="none"
+            fontSize="10"
+            fontFamily="ui-monospace, monospace"
+            letterSpacing="1"
+          >
+            110 KW DRIVE
+          </text>
+
+          <line x1="336" y1="138" x2="366" y2="138" />
+          <circle cx="369" cy="138" r="2.5" fill="#ff4655" stroke="none" />
+          <text
+            x="342"
+            y="154"
+            fill="#ece8e1"
+            stroke="none"
+            fontSize="10"
+            fontFamily="ui-monospace, monospace"
+            letterSpacing="1"
+          >
+            4,500 L PAN
+          </text>
+        </g>
+      </svg>
+    );
+  }
+
   return (
     <div
       style={{
-        position: "relative",
-        width: "100%",
-        height: 230,
-        borderRadius: 14,
-        background:
-          "radial-gradient(circle at 50% 50%, rgba(249,115,22,0.14) 0%, rgba(15,23,42,0.92) 62%, rgba(9,12,18,0.98) 100%)",
-        border: `1px solid ${isReady ? "rgba(249,115,22,0.38)" : "rgba(148,163,184,0.22)"}`,
-        overflow: "hidden",
         display: "flex",
+        flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
+        gap: 14,
+        padding: "38px 24px",
+        opacity: isReady ? 1 : 0.72,
       }}
     >
-      {/* Subtle Blueprint Grid */}
       <div
         style={{
-          position: "absolute",
-          inset: 0,
-          backgroundImage:
-            "linear-gradient(rgba(148,163,184,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.07) 1px, transparent 1px)",
-          backgroundSize: "28px 28px",
-          pointerEvents: "none",
-        }}
-      />
-
-      {/* Corner HUD Brackets */}
-      {[
-        { top: 10, left: 10, borderTop: "2px solid", borderLeft: "2px solid" },
-        { top: 10, right: 10, borderTop: "2px solid", borderRight: "2px solid" },
-        { bottom: 10, left: 10, borderBottom: "2px solid", borderLeft: "2px solid" },
-        { bottom: 10, right: 10, borderBottom: "2px solid", borderRight: "2px solid" },
-      ].map((pos, i) => (
-        <div
-          key={i}
-          style={{
-            position: "absolute",
-            width: 16,
-            height: 16,
-            borderColor: isReady ? "#f97316" : "#64748b",
-            opacity: 0.75,
-            ...pos,
-          }}
-        />
-      ))}
-
-      {/* Top HUD Telemetry Tags */}
-      <div
-        style={{
-          position: "absolute",
-          top: 14,
-          left: 20,
-          right: 20,
+          width: 96,
+          height: 96,
           display: "flex",
-          justifyContent: "space-between",
           alignItems: "center",
-          fontSize: 10.5,
-          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-          letterSpacing: "0.08em",
-          color: "#94a3b8",
+          justifyContent: "center",
+          border: "1px solid rgba(236,232,225,0.28)",
+          background: "rgba(15,25,35,0.7)",
+          clipPath: "polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px)",
+          color: "#ece8e1",
         }}
       >
-        <span>BAY // SLOT {machine.slot}</span>
-        <span
-          style={{
-            color: isReady ? "#34d399" : "#fbbf24",
-            fontWeight: 700,
-          }}
-        >
-          {isReady ? "● 3D TWIN READY" : "◌ MODEL IN QUEUE"}
-        </span>
+        <Lock size={32} strokeWidth={1.6} />
       </div>
-
-      {/* Rotating Reticle Ring */}
-      <motion.div
-        animate={{ rotate: 360 }}
-        transition={{ duration: 28, repeat: Infinity, ease: "linear" }}
-        style={{
-          position: "absolute",
-          width: 170,
-          height: 170,
-          borderRadius: "50%",
-          border: `1px dashed ${isReady ? "rgba(249,115,22,0.38)" : "rgba(148,163,184,0.22)"}`,
-          pointerEvents: "none",
-        }}
-      />
-
-      {/* Isometric Machine Schematic SVG */}
-      {machine.id === "teka-thz-4500a" ? (
-        <svg
-          viewBox="0 0 260 150"
-          width="240"
-          height="138"
-          style={{ position: "relative", zIndex: 2, filter: "drop-shadow(0 12px 24px rgba(249,115,22,0.25))" }}
-        >
-          {/* Base Legs */}
-          <path d="M58 106 L58 134 M102 114 L102 138 M158 114 L158 138 M202 106 L202 134" stroke="#64748b" strokeWidth="5" strokeLinecap="round" />
-          {/* Pan Drum Cylinder */}
-          <ellipse cx="130" cy="96" rx="78" ry="24" fill="#1e293b" stroke="#f97316" strokeWidth="2.2" />
-          <path d="M52 62 L52 96 A78 24 0 0 0 208 96 L208 62 Z" fill="url(#tekaDrumGrad)" stroke="#fb923c" strokeWidth="2" />
-          <ellipse cx="130" cy="62" rx="78" ry="24" fill="#334155" stroke="#fdba74" strokeWidth="2" />
-          {/* Planetary Gearbox Turret */}
-          <path d="M98 40 L98 62 A32 10 0 0 0 162 62 L162 40 Z" fill="#475569" stroke="#f97316" strokeWidth="1.8" />
-          <ellipse cx="130" cy="40" rx="32" ry="10" fill="#64748b" stroke="#fed7aa" strokeWidth="1.8" />
-          {/* 110 kW Top Motor */}
-          <rect x="114" y="12" width="32" height="24" rx="4" fill="#f97316" stroke="#ffedd5" strokeWidth="1.5" />
-          <line x1="120" y1="16" x2="120" y2="32" stroke="#7c2d12" strokeWidth="2" />
-          <line x1="127" y1="16" x2="127" y2="32" stroke="#7c2d12" strokeWidth="2" />
-          <line x1="133" y1="16" x2="133" y2="32" stroke="#7c2d12" strokeWidth="2" />
-          <line x1="140" y1="16" x2="140" y2="32" stroke="#7c2d12" strokeWidth="2" />
-          {/* Discharge Chute */}
-          <path d="M120 118 L140 118 L146 135 L114 135 Z" fill="#0f172a" stroke="#fb923c" strokeWidth="1.8" />
-          <defs>
-            <linearGradient id="tekaDrumGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#1e293b" />
-              <stop offset="45%" stopColor="#475569" />
-              <stop offset="100%" stopColor="#0f172a" />
-            </linearGradient>
-          </defs>
-        </svg>
-      ) : (
-        <div
-          style={{
-            position: "relative",
-            zIndex: 2,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            gap: 10,
-            color: "#94a3b8",
-          }}
-        >
-          <div
-            style={{
-              width: 66,
-              height: 66,
-              borderRadius: 16,
-              border: `1.5px dashed ${machine.accent}`,
-              background: "rgba(15,23,42,0.75)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: machine.accent,
-            }}
-          >
-            <Box size={30} />
-          </div>
-          <span
-            style={{
-              fontSize: 11.5,
-              fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-              letterSpacing: "0.08em",
-              color: "#cbd5e1",
-            }}
-          >
-            3D CAD BLUEPRINT SLOT {machine.slot}
-          </span>
-        </div>
-      )}
-
-      {/* Bottom HUD Bar */}
       <div
         style={{
-          position: "absolute",
-          bottom: 12,
-          left: 20,
-          right: 20,
-          display: "flex",
-          justifyContent: "space-between",
-          fontSize: 10.5,
           fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-          color: "#64748b",
+          fontSize: 12,
+          letterSpacing: "0.2em",
+          color: "#ff4655",
+          fontWeight: 700,
         }}
       >
-        <span>RENDER: WEBGL REALISTIC PBR</span>
-        <span>SCALE: 1:1 INDUSTRIAL TWIN</span>
+        MODEL LOCKED // IN DEVELOPMENT
+      </div>
+      <div style={{ fontSize: 12.5, color: "#8b978f", textAlign: "center", maxWidth: 320 }}>
+        Reserved slot for future realistic 3D CAD twin. Select{" "}
+        <strong style={{ color: "#ece8e1" }}>TEKA THZ 4500 A</strong> below to deploy.
       </div>
     </div>
   );
 }
 
 export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubProps) {
-  const [selectedId, setSelectedId] = useState<string>(MACHINE_MODELS[0].id);
-  const [launchedMachineId, setLaunchedMachineId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string>(MACHINES[0].id);
+  const [activeAbilityIdx, setActiveAbilityIdx] = useState<number>(0);
+  const [launchedId, setLaunchedId] = useState<string | null>(null);
 
-  const selectedMachine =
-    MACHINE_MODELS.find((m) => m.id === selectedId) ?? MACHINE_MODELS[0];
+  const selected = MACHINES.find((m) => m.id === selectedId) ?? MACHINES[0];
+  const activeAbility = selected.abilities[activeAbilityIdx] ?? selected.abilities[0];
+  const isReady = selected.status === "ready";
 
-  if (launchedMachineId === "teka-thz-4500a") {
+  if (launchedId === "teka-thz-4500a") {
     return (
       <div
         style={{
@@ -364,7 +441,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
           height: "100vh",
           position: "relative",
           overflow: "hidden",
-          background: "#14171c",
+          background: "#0f1923",
         }}
       >
         <div
@@ -376,32 +453,32 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
             display: "flex",
             alignItems: "center",
             gap: 6,
-            padding: "4px 6px",
-            borderRadius: 6,
-            background: "#181c22",
-            border: "1px solid #2a303a",
-            boxShadow: "0 6px 20px rgba(0, 0, 0, 0.45)",
+            padding: 4,
+            background: "#0f1923",
+            border: "1px solid rgba(236,232,225,0.22)",
+            boxShadow: "0 8px 24px rgba(0,0,0,0.55)",
           }}
         >
           <button
             type="button"
-            onClick={() => setLaunchedMachineId(null)}
+            onClick={() => setLaunchedId(null)}
             style={{
               display: "inline-flex",
               alignItems: "center",
               gap: 5,
-              height: 24,
-              padding: "0 9px",
-              borderRadius: 4,
-              border: "1px solid #f97316",
-              background: "rgba(249,115,22,0.16)",
-              color: "#fed7aa",
+              height: 26,
+              padding: "0 10px",
+              border: "none",
+              background: "#ff4655",
+              color: "#ece8e1",
               fontSize: 11,
-              fontWeight: 600,
+              fontWeight: 700,
+              letterSpacing: "0.06em",
+              textTransform: "uppercase",
               cursor: "pointer",
             }}
           >
-            <ArrowLeft size={12} /> Machines
+            <ArrowLeft size={12} /> Select Machine
           </button>
           <button
             type="button"
@@ -410,14 +487,15 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
               display: "inline-flex",
               alignItems: "center",
               gap: 5,
-              height: 24,
-              padding: "0 9px",
-              borderRadius: 4,
-              border: "1px solid #3a4250",
-              background: "#222730",
-              color: "#f1f5f9",
+              height: 26,
+              padding: "0 10px",
+              border: "1px solid rgba(236,232,225,0.22)",
+              background: "transparent",
+              color: "#ece8e1",
               fontSize: 11,
               fontWeight: 600,
+              letterSpacing: "0.05em",
+              textTransform: "uppercase",
               cursor: "pointer",
             }}
           >
@@ -429,14 +507,15 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
             style={{
               display: "inline-flex",
               alignItems: "center",
-              height: 24,
-              padding: "0 9px",
-              borderRadius: 4,
-              border: "none",
-              background: "#e05e12",
-              color: "#ffffff",
+              height: 26,
+              padding: "0 10px",
+              border: "1px solid rgba(236,232,225,0.22)",
+              background: "#1c2733",
+              color: "#ece8e1",
               fontSize: 11,
               fontWeight: 600,
+              letterSpacing: "0.05em",
+              textTransform: "uppercase",
               cursor: "pointer",
             }}
           >
@@ -457,31 +536,44 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
       style={{
         minHeight: "100vh",
         width: "100%",
-        background:
-          "radial-gradient(circle at 18% 12%, rgba(249,115,22,0.14), transparent 36%), radial-gradient(circle at 86% 80%, rgba(56,189,248,0.12), transparent 40%), #080b11",
-        color: "#f8fafc",
-        padding: "20px 28px 28px",
-        boxSizing: "border-box",
+        backgroundColor: "#0f1923",
+        backgroundImage:
+          "linear-gradient(rgba(236,232,225,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(236,232,225,0.03) 1px, transparent 1px)",
+        backgroundSize: "64px 64px",
+        color: "#ece8e1",
         display: "flex",
         flexDirection: "column",
-        gap: 18,
+        justifyContent: "space-between",
         position: "relative",
-        overflowX: "hidden",
+        overflow: "hidden",
+        fontFamily: "'Inter', 'Segoe UI', system-ui, sans-serif",
       }}
     >
-      {/* Top Game HUD Bar */}
+      {/* Subtle Top-Right Diagonal Red Slash Accent */}
       <div
         style={{
-          maxWidth: 1260,
-          width: "100%",
-          margin: "0 auto",
+          position: "absolute",
+          top: -120,
+          right: -80,
+          width: 440,
+          height: 440,
+          background: "linear-gradient(135deg, rgba(255,70,85,0.16), transparent 65%)",
+          transform: "rotate(-18deg)",
+          pointerEvents: "none",
+        }}
+      />
+
+      {/* TOP TACTICAL HEADER BAR */}
+      <header
+        style={{
+          position: "relative",
+          zIndex: 10,
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: 12,
-          flexWrap: "wrap",
-          paddingBottom: 12,
-          borderBottom: "1px solid rgba(148,163,184,0.16)",
+          padding: "14px 28px",
+          borderBottom: "1px solid rgba(236,232,225,0.12)",
+          background: "rgba(15,25,35,0.92)",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -492,18 +584,19 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
               display: "inline-flex",
               alignItems: "center",
               gap: 6,
-              height: 34,
-              padding: "0 13px",
-              borderRadius: 8,
-              border: "1px solid rgba(148,163,184,0.28)",
-              background: "rgba(15,23,42,0.85)",
-              color: "#e2e8f0",
-              fontSize: 12.5,
-              fontWeight: 600,
+              height: 32,
+              padding: "0 14px",
+              background: "transparent",
+              border: "1px solid rgba(236,232,225,0.24)",
+              color: "#ece8e1",
+              fontSize: 11.5,
+              fontWeight: 700,
+              letterSpacing: "0.1em",
+              textTransform: "uppercase",
               cursor: "pointer",
             }}
           >
-            <LayoutGrid size={14} /> Portal
+            <LayoutGrid size={13} /> Portal
           </button>
           <button
             type="button"
@@ -511,511 +604,517 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
             style={{
               display: "inline-flex",
               alignItems: "center",
-              gap: 6,
-              height: 34,
-              padding: "0 13px",
-              borderRadius: 8,
-              border: "none",
-              background: "#e05e12",
-              color: "#ffffff",
-              fontSize: 12.5,
-              fontWeight: 600,
+              height: 32,
+              padding: "0 14px",
+              background: "#1c2733",
+              border: "1px solid rgba(236,232,225,0.16)",
+              color: "#ece8e1",
+              fontSize: 11.5,
+              fontWeight: 700,
+              letterSpacing: "0.1em",
+              textTransform: "uppercase",
               cursor: "pointer",
             }}
           >
             Data Bank
           </button>
-          <span
+        </div>
+
+        <div style={{ textAlign: "center" }}>
+          <div
             style={{
-              marginLeft: 6,
-              fontSize: 11,
-              fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-              letterSpacing: "0.1em",
-              color: "#94a3b8",
+              fontSize: 10,
+              letterSpacing: "0.26em",
+              color: "#ff4655",
+              fontWeight: 800,
+              textTransform: "uppercase",
             }}
           >
-            ASAHI HANGAR // REALISTIC 3D MACHINE MODEL
-          </span>
+            ASAHI 3D WORKSPACE // MACHINE SELECT
+          </div>
+          <div
+            style={{
+              fontSize: 14,
+              fontWeight: 800,
+              letterSpacing: "0.14em",
+              textTransform: "uppercase",
+              color: "#ece8e1",
+              marginTop: 2,
+            }}
+          >
+            REALISTIC 3D MACHINE MODEL
+          </div>
         </div>
 
         <div
           style={{
-            display: "inline-flex",
+            display: "flex",
             alignItems: "center",
             gap: 8,
-            padding: "6px 12px",
-            borderRadius: 999,
-            background: "rgba(15,23,42,0.9)",
-            border: "1px solid rgba(52,211,153,0.3)",
-            fontSize: 11.5,
-            fontWeight: 600,
-            color: "#a7f3d0",
+            fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+            fontSize: 11,
+            letterSpacing: "0.12em",
+            color: "#8b978f",
           }}
         >
-          <Sparkles size={13} color="#34d399" /> 1 Active Model · 3 Expansion Slots
+          <span
+            style={{
+              width: 7,
+              height: 7,
+              background: "#2ee59d",
+              display: "inline-block",
+            }}
+          />
+          1 / {MACHINES.length} MODELS READY
         </div>
-      </div>
+      </header>
 
-      {/* Welcome Mission Brief Banner */}
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
+      {/* MAIN AGENT-SELECT STYLE STAGE */}
+      <main
         style={{
-          maxWidth: 1260,
+          position: "relative",
+          zIndex: 5,
+          flex: 1,
+          maxWidth: 1340,
           width: "100%",
           margin: "0 auto",
-          borderRadius: 16,
-          padding: "20px 24px",
-          background:
-            "linear-gradient(120deg, rgba(249,115,22,0.14) 0%, rgba(15,23,42,0.92) 55%, rgba(15,23,42,0.96) 100%)",
-          border: "1px solid rgba(249,115,22,0.32)",
-          boxShadow: "0 18px 40px rgba(0,0,0,0.38)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 20,
-          flexWrap: "wrap",
-        }}
-      >
-        <div style={{ maxWidth: 760 }}>
-          <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              fontSize: 11,
-              fontWeight: 700,
-              letterSpacing: "0.12em",
-              textTransform: "uppercase",
-              color: "#fb923c",
-              marginBottom: 6,
-            }}
-          >
-            <Cpu size={13} /> Welcome to Machine Hangar
-          </div>
-          <h1
-            style={{
-              margin: "0 0 6px",
-              fontSize: "clamp(24px, 3vw, 34px)",
-              fontWeight: 800,
-              letterSpacing: "-0.02em",
-              color: "#ffffff",
-            }}
-          >
-            Realistic 3D Machine Model
-          </h1>
-          <p
-            style={{
-              margin: 0,
-              fontSize: 13.5,
-              lineHeight: 1.55,
-              color: "#cbd5e1",
-            }}
-          >
-            This workspace is your interactive <strong>Realistic 3D Machine Model</strong> bay — built to inspect true-to-scale plant machinery, explore internal sub-assemblies, test safety interlocks, and train operators. Select a machine from the roster below to deploy its 3D twin.
-          </p>
-        </div>
-
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(3, minmax(84px, 1fr))",
-            gap: 10,
-          }}
-        >
-          {[
-            { icon: Cog, label: "3D Twins", val: "1 / 4" },
-            { icon: Layers, label: "Sub-Parts", val: "18+" },
-            { icon: ShieldCheck, label: "Training", val: "Quiz Ready" },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.label}
-                style={{
-                  padding: "10px 12px",
-                  borderRadius: 10,
-                  background: "rgba(9,12,18,0.65)",
-                  border: "1px solid rgba(148,163,184,0.18)",
-                }}
-              >
-                <Icon size={14} color="#fb923c" style={{ marginBottom: 4 }} />
-                <div style={{ fontSize: 10.5, color: "#94a3b8" }}>{item.label}</div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: "#f8fafc" }}>{item.val}</div>
-              </div>
-            );
-          })}
-        </div>
-      </motion.div>
-
-      {/* Main Game-Style Machine Selection Display */}
-      <div
-        style={{
-          maxWidth: 1260,
-          width: "100%",
-          margin: "0 auto",
+          padding: "20px 28px 12px",
           display: "grid",
-          gridTemplateColumns: "minmax(290px, 360px) minmax(0, 1fr)",
-          gap: 20,
-          alignItems: "stretch",
+          gridTemplateColumns: "minmax(300px, 410px) minmax(0, 1fr)",
+          gap: 28,
+          alignItems: "center",
         }}
       >
-        {/* Left Roster: Choose Machine */}
-        <div
-          style={{
-            borderRadius: 16,
-            background: "rgba(15,23,42,0.82)",
-            border: "1px solid rgba(148,163,184,0.18)",
-            padding: 14,
-            display: "flex",
-            flexDirection: "column",
-            gap: 10,
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              padding: "2px 4px 6px",
-              borderBottom: "1px solid rgba(148,163,184,0.12)",
-            }}
-          >
-            <span
-              style={{
-                fontSize: 11.5,
-                fontWeight: 700,
-                letterSpacing: "0.1em",
-                textTransform: "uppercase",
-                color: "#94a3b8",
-              }}
-            >
-              Choose Machine
-            </span>
-            <span
-              style={{
-                fontSize: 11,
-                fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                color: "#64748b",
-              }}
-            >
-              {MACHINE_MODELS.length} SLOTS
-            </span>
-          </div>
-
-          {MACHINE_MODELS.map((machine) => {
-            const isSelected = machine.id === selectedMachine.id;
-            const isReady = machine.status === "ready";
-            return (
-              <motion.button
-                key={machine.id}
-                type="button"
-                whileHover={{ x: 3 }}
-                onClick={() => setSelectedId(machine.id)}
-                style={{
-                  textAlign: "left",
-                  cursor: "pointer",
-                  padding: "13px 14px",
-                  borderRadius: 12,
-                  border: isSelected
-                    ? `1.5px solid ${machine.accent}`
-                    : "1px solid rgba(148,163,184,0.16)",
-                  background: isSelected
-                    ? "linear-gradient(135deg, rgba(249,115,22,0.16), rgba(30,41,59,0.92))"
-                    : "rgba(9,12,18,0.55)",
-                  boxShadow: isSelected
-                    ? `0 0 0 1px ${machine.accent}33, 0 10px 24px rgba(0,0,0,0.35)`
-                    : "none",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 8,
-                  transition: "border-color 0.18s ease, background 0.18s ease",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                  <span
-                    style={{
-                      fontSize: 10.5,
-                      fontWeight: 700,
-                      fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                      color: isSelected ? machine.accent : "#64748b",
-                    }}
-                  >
-                    SLOT {machine.slot} · {machine.category.toUpperCase()}
-                  </span>
-                  <span
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 4,
-                      padding: "2px 8px",
-                      borderRadius: 999,
-                      fontSize: 10,
-                      fontWeight: 700,
-                      background: isReady ? "rgba(16,185,129,0.16)" : "rgba(100,116,139,0.2)",
-                      color: isReady ? "#34d399" : "#94a3b8",
-                      border: isReady ? "1px solid rgba(52,211,153,0.35)" : "1px solid rgba(148,163,184,0.2)",
-                    }}
-                  >
-                    {isReady ? <CheckCircle2 size={10} /> : <Lock size={10} />}
-                    {isReady ? "ONLINE" : "COMING SOON"}
-                  </span>
-                </div>
-
-                <div>
-                  <div style={{ fontSize: 15.5, fontWeight: 700, color: "#f8fafc" }}>
-                    {machine.name}
-                  </div>
-                  <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>
-                    {machine.tagline}
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {machine.quickStats.map((qs) => (
-                    <span
-                      key={qs.label}
-                      style={{
-                        fontSize: 10.5,
-                        padding: "2px 7px",
-                        borderRadius: 6,
-                        background: "rgba(15,23,42,0.8)",
-                        border: "1px solid rgba(148,163,184,0.14)",
-                        color: "#cbd5e1",
-                      }}
-                    >
-                      {qs.label}: <strong>{qs.value}</strong>
-                    </span>
-                  ))}
-                </div>
-              </motion.button>
-            );
-          })}
-        </div>
-
-        {/* Right Stage: Selected Machine Display */}
+        {/* LEFT COLUMN: MACHINE DOSSIER & SUBSYSTEM ABILITIES */}
         <AnimatePresence mode="wait">
-          <motion.div
-            key={selectedMachine.id}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2 }}
-            style={{
-              borderRadius: 16,
-              background: "rgba(15,23,42,0.88)",
-              border: "1px solid rgba(148,163,184,0.2)",
-              padding: 22,
-              display: "flex",
-              flexDirection: "column",
-              gap: 18,
-              boxShadow: "0 20px 50px rgba(0,0,0,0.45)",
-            }}
+          <motion.section
+            key={selected.id}
+            initial={{ opacity: 0, x: -12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 10 }}
+            transition={{ duration: 0.18 }}
+            style={{ display: "flex", flexDirection: "column", gap: 16 }}
           >
-            <MachineBlueprintVisual machine={selectedMachine} />
-
-            {/* Machine Title & Status */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-              <div>
-                <div
-                  style={{
-                    fontSize: 11,
-                    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                    letterSpacing: "0.1em",
-                    color: selectedMachine.accent,
-                    fontWeight: 700,
-                    marginBottom: 4,
-                  }}
-                >
-                  {selectedMachine.modelCode}
-                </div>
-                <h2 style={{ margin: 0, fontSize: 26, fontWeight: 800, color: "#ffffff" }}>
-                  {selectedMachine.name}
-                </h2>
-              </div>
-
-              <span
+            <div>
+              <div
                 style={{
                   display: "inline-flex",
                   alignItems: "center",
-                  gap: 6,
-                  padding: "6px 12px",
-                  borderRadius: 999,
-                  fontSize: 11.5,
-                  fontWeight: 700,
-                  background:
-                    selectedMachine.status === "ready"
-                      ? "rgba(16,185,129,0.16)"
-                      : "rgba(251,191,36,0.14)",
-                  color: selectedMachine.status === "ready" ? "#34d399" : "#fcd34d",
-                  border:
-                    selectedMachine.status === "ready"
-                      ? "1px solid rgba(52,211,153,0.4)"
-                      : "1px solid rgba(251,191,36,0.35)",
+                  gap: 8,
+                  fontSize: 11,
+                  fontWeight: 800,
+                  letterSpacing: "0.22em",
+                  color: "#ff4655",
+                  textTransform: "uppercase",
+                  marginBottom: 6,
                 }}
               >
-                {selectedMachine.status === "ready" ? (
-                  <>
-                    <CheckCircle2 size={14} /> OPERATIONAL 3D MODEL
-                  </>
-                ) : (
-                  <>
-                    <Wrench size={14} /> PLANNED EXPANSION SLOT
-                  </>
-                )}
-              </span>
+                <Crosshair size={13} /> {selected.code} // {selected.role}
+              </div>
+
+              <h1
+                style={{
+                  margin: 0,
+                  fontSize: "clamp(34px, 4.2vw, 52px)",
+                  fontWeight: 900,
+                  lineHeight: 0.96,
+                  letterSpacing: "-0.02em",
+                  textTransform: "uppercase",
+                  color: "#ece8e1",
+                  fontFamily: "'DIN Condensed', 'Bahnschrift', 'Impact', 'Inter', sans-serif",
+                }}
+              >
+                {selected.name}
+              </h1>
             </div>
 
-            <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: "#cbd5e1" }}>
-              {selectedMachine.description}
-            </p>
+            {/* Workspace Explanation Strip */}
+            <div
+              style={{
+                borderLeft: "2px solid #ff4655",
+                paddingLeft: 14,
+                fontSize: 13.5,
+                lineHeight: 1.55,
+                color: "#b7c0ba",
+              }}
+            >
+              <div
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                  letterSpacing: "0.14em",
+                  color: "#ece8e1",
+                  marginBottom: 4,
+                  textTransform: "uppercase",
+                }}
+              >
+                Realistic 3D Machine Model Workspace
+              </div>
+              {selected.summary}
+            </div>
 
-            {/* Game-Style Telemetry Bars */}
+            {/* Sharp Spec Strip */}
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-                gap: 12,
-                padding: 14,
-                borderRadius: 12,
-                background: "rgba(9,12,18,0.65)",
-                border: "1px solid rgba(148,163,184,0.14)",
+                gridTemplateColumns: "repeat(3, 1fr)",
+                borderTop: "1px solid rgba(236,232,225,0.14)",
+                borderBottom: "1px solid rgba(236,232,225,0.14)",
               }}
             >
-              {selectedMachine.metrics.map((metric) => (
-                <div key={metric.label} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                    <span style={{ color: "#94a3b8", display: "inline-flex", alignItems: "center", gap: 5 }}>
-                      <Gauge size={12} color={selectedMachine.accent} /> {metric.label}
-                    </span>
-                    <strong style={{ color: "#f8fafc" }}>{metric.value}</strong>
+              {selected.specs.map((sp, idx) => (
+                <div
+                  key={sp.label}
+                  style={{
+                    padding: "10px 10px 10px 0",
+                    borderRight: idx < 2 ? "1px solid rgba(236,232,225,0.1)" : "none",
+                    paddingLeft: idx > 0 ? 12 : 0,
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 9.5,
+                      letterSpacing: "0.16em",
+                      color: "#768079",
+                      fontWeight: 700,
+                    }}
+                  >
+                    {sp.label}
                   </div>
                   <div
                     style={{
-                      height: 7,
-                      borderRadius: 999,
-                      background: "rgba(148,163,184,0.15)",
-                      overflow: "hidden",
+                      fontSize: 15,
+                      fontWeight: 800,
+                      color: "#ece8e1",
+                      marginTop: 2,
+                      fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
                     }}
                   >
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${metric.percent}%` }}
-                      transition={{ duration: 0.45, ease: "easeOut" }}
-                      style={{
-                        height: "100%",
-                        borderRadius: 999,
-                        background: `linear-gradient(90deg, ${selectedMachine.accent}, #fbbf24)`,
-                      }}
-                    />
+                    {sp.value}
                   </div>
                 </div>
               ))}
             </div>
 
-            {/* Included Systems */}
+            {/* Valorant-Style 4 Ability / Subsystem Squares */}
             <div>
               <div
                 style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                  color: "#94a3b8",
+                  fontSize: 10,
+                  letterSpacing: "0.18em",
+                  color: "#768079",
+                  fontWeight: 800,
                   marginBottom: 8,
+                  textTransform: "uppercase",
                 }}
               >
-                Included 3D Assemblies & Modules
+                Machine Subsystems // Inspect
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                {selectedMachine.modules.map((mod) => (
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+                {selected.abilities.map((ab, idx) => {
+                  const active = idx === activeAbilityIdx;
+                  return (
+                    <button
+                      key={ab.key}
+                      type="button"
+                      onClick={() => setActiveAbilityIdx(idx)}
+                      style={{
+                        cursor: "pointer",
+                        padding: "10px 6px",
+                        background: active ? "#ece8e1" : "rgba(255,255,255,0.03)",
+                        color: active ? "#0f1923" : "#ece8e1",
+                        border: active
+                          ? "1px solid #ece8e1"
+                          : "1px solid rgba(236,232,225,0.18)",
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        gap: 6,
+                        transition: "all 0.14s ease",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 9.5,
+                          fontWeight: 800,
+                          fontFamily: "ui-monospace, monospace",
+                          opacity: active ? 0.75 : 0.55,
+                        }}
+                      >
+                        [{ab.key}]
+                      </span>
+                      <AbilityIcon kind={ab.icon} />
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Active Ability Detail Box */}
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: "11px 13px",
+                  background: "rgba(17, 25, 35, 0.9)",
+                  border: "1px solid rgba(236,232,225,0.14)",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: 4,
+                  }}
+                >
+                  <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: "0.08em", color: "#ff4655" }}>
+                    {activeAbility.name}
+                  </span>
                   <span
-                    key={mod}
                     style={{
-                      padding: "5px 10px",
-                      borderRadius: 8,
-                      fontSize: 12,
-                      fontWeight: 500,
-                      background: "rgba(30,41,59,0.85)",
-                      border: "1px solid rgba(148,163,184,0.2)",
-                      color: "#e2e8f0",
+                      fontSize: 10.5,
+                      fontFamily: "ui-monospace, monospace",
+                      color: "#8b978f",
                     }}
                   >
-                    {mod}
+                    {activeAbility.spec}
                   </span>
-                ))}
+                </div>
+                <div style={{ fontSize: 12.5, color: "#c4ccc7", lineHeight: 1.45 }}>
+                  {activeAbility.detail}
+                </div>
               </div>
             </div>
+          </motion.section>
+        </AnimatePresence>
 
-            {/* Launch Footer */}
-            <div
+        {/* RIGHT / CENTER STAGE: GIANT WATERMARK + 3D SCHEMATIC */}
+        <section
+          style={{
+            position: "relative",
+            minHeight: 330,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          {/* Massive Background Watermark */}
+          <div
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              inset: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: "clamp(68px, 10vw, 132px)",
+              fontWeight: 900,
+              letterSpacing: "0.04em",
+              color: "rgba(236,232,225,0.04)",
+              textTransform: "uppercase",
+              userSelect: "none",
+              pointerEvents: "none",
+              fontFamily: "'DIN Condensed', 'Bahnschrift', 'Impact', sans-serif",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {selected.shortName}
+          </div>
+
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={selected.id}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.97 }}
+              transition={{ duration: 0.2 }}
               style={{
-                marginTop: "auto",
-                paddingTop: 12,
-                borderTop: "1px solid rgba(148,163,184,0.14)",
+                position: "relative",
+                zIndex: 2,
+                width: "100%",
                 display: "flex",
+                flexDirection: "column",
                 alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-                flexWrap: "wrap",
+                justifyContent: "center",
               }}
             >
-              <span style={{ fontSize: 12, color: "#94a3b8" }}>
-                {selectedMachine.status === "ready"
-                  ? "Ready to launch full interactive WebGL 3D simulator."
-                  : "This slot is reserved for your next realistic 3D machine model."}
-              </span>
+              <MachineCenterRender machine={selected} />
+            </motion.div>
+          </AnimatePresence>
+        </section>
+      </main>
 
-              {selectedMachine.status === "ready" ? (
-                <motion.button
-                  type="button"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  onClick={() => setLaunchedMachineId(selectedMachine.id)}
+      {/* BOTTOM VALORANT LOCK-IN + ROSTER STRIP */}
+      <footer
+        style={{
+          position: "relative",
+          zIndex: 10,
+          padding: "12px 28px 22px",
+          background: "linear-gradient(180deg, transparent, rgba(9,14,20,0.96) 35%)",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 14,
+        }}
+      >
+        {/* Double-Bordered Valorant LOCK IN / DEPLOY Button */}
+        <div
+          style={{
+            padding: 4,
+            border: isReady
+              ? "1px solid rgba(255,70,85,0.65)"
+              : "1px solid rgba(236,232,225,0.18)",
+          }}
+        >
+          {isReady ? (
+            <button
+              type="button"
+              onClick={() => setLaunchedId(selected.id)}
+              style={{
+                cursor: "pointer",
+                minWidth: 250,
+                height: 46,
+                padding: "0 34px",
+                border: "none",
+                background: "#ff4655",
+                color: "#ece8e1",
+                fontSize: 14,
+                fontWeight: 900,
+                letterSpacing: "0.2em",
+                textTransform: "uppercase",
+                clipPath:
+                  "polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px)",
+                transition: "background 0.15s ease, transform 0.12s ease",
+              }}
+            >
+              DEPLOY 3D MODEL
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled
+              style={{
+                cursor: "not-allowed",
+                minWidth: 250,
+                height: 46,
+                padding: "0 34px",
+                border: "none",
+                background: "#1c2733",
+                color: "#768079",
+                fontSize: 13,
+                fontWeight: 800,
+                letterSpacing: "0.18em",
+                textTransform: "uppercase",
+                clipPath:
+                  "polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px)",
+              }}
+            >
+              LOCKED // COMING SOON
+            </button>
+          )}
+        </div>
+
+        {/* Horizontal Machine Roster Strip */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            flexWrap: "wrap",
+            gap: 10,
+            maxWidth: 1020,
+            width: "100%",
+          }}
+        >
+          {MACHINES.map((machine) => {
+            const active = machine.id === selected.id;
+            const ready = machine.status === "ready";
+            return (
+              <button
+                key={machine.id}
+                type="button"
+                onClick={() => {
+                  setSelectedId(machine.id);
+                  setActiveAbilityIdx(0);
+                }}
+                style={{
+                  position: "relative",
+                  cursor: "pointer",
+                  width: 175,
+                  padding: "10px 12px",
+                  textAlign: "left",
+                  background: active
+                    ? "rgba(255,70,85,0.14)"
+                    : "rgba(17,25,35,0.88)",
+                  border: active
+                    ? "1.5px solid #ff4655"
+                    : "1px solid rgba(236,232,225,0.16)",
+                  color: "#ece8e1",
+                  clipPath:
+                    "polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 5,
+                  transition: "border-color 0.14s ease, background 0.14s ease",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 800,
+                      fontFamily: "ui-monospace, monospace",
+                      color: active ? "#ff4655" : "#768079",
+                    }}
+                  >
+                    {machine.slot} //
+                  </span>
+                  {ready ? (
+                    <span
+                      style={{
+                        fontSize: 9.5,
+                        fontWeight: 800,
+                        letterSpacing: "0.08em",
+                        color: "#2ee59d",
+                      }}
+                    >
+                      READY
+                    </span>
+                  ) : (
+                    <Lock size={11} color="#768079" />
+                  )}
+                </div>
+
+                <div
                   style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "12px 22px",
-                    borderRadius: 10,
-                    border: "none",
-                    background: "linear-gradient(135deg, #f97316, #ea580c)",
-                    color: "#ffffff",
-                    fontSize: 14,
+                    fontSize: 13.5,
                     fontWeight: 800,
-                    letterSpacing: "0.03em",
-                    cursor: "pointer",
-                    boxShadow: "0 10px 28px rgba(249,115,22,0.4)",
+                    letterSpacing: "0.05em",
+                    textTransform: "uppercase",
+                    color: ready || active ? "#ece8e1" : "#8b978f",
                   }}
                 >
-                  <Play size={16} fill="currentColor" /> LAUNCH 3D MODEL <ArrowRight size={16} />
-                </motion.button>
-              ) : (
-                <button
-                  type="button"
-                  disabled
+                  {machine.shortName}
+                </div>
+
+                <div
                   style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "12px 20px",
-                    borderRadius: 10,
-                    border: "1px solid rgba(148,163,184,0.25)",
-                    background: "rgba(30,41,59,0.65)",
-                    color: "#94a3b8",
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: "not-allowed",
+                    fontSize: 10,
+                    letterSpacing: "0.08em",
+                    color: "#768079",
+                    textTransform: "uppercase",
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
                   }}
                 >
-                  <Lock size={15} /> MODEL IN DEVELOPMENT
-                </button>
-              )}
-            </div>
-          </motion.div>
-        </AnimatePresence>
-      </div>
+                  {machine.role}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </footer>
     </div>
   );
 }
