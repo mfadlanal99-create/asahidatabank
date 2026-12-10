@@ -724,7 +724,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                fontSize: "clamp(110px, 17vw, 220px)",
+                fontSize: "clamp(92px, 13.5vw, 180px)",
                 fontWeight: 900,
                 letterSpacing: "0.05em",
                 color: "rgba(236,232,225,0.03)",
@@ -735,7 +735,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                 whiteSpace: "nowrap",
               }}
             >
-              PROTOCOL // 3D
+              ASAHI 3D WORLD
             </div>
 
             {/* LEFT HERO COMMAND STACK */}
