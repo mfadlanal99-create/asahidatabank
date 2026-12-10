@@ -12,7 +12,7 @@ import {
   Sliders,
   Zap,
 } from "lucide-react";
-import { ChaoticMetalSculpture } from "./ChaoticMetalSculpture";
+import { ChaoticFerrofluid } from "./ChaoticFerrofluid";
 
 interface SubsystemAbility {
   key: string;
@@ -693,7 +693,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
 
       <AnimatePresence mode="wait">
         {stage === "welcome" ? (
-          /* STAGE 1: VALORANT LOBBY WELCOME SCREEN WITH MOVING 3D CHAOTIC METAL STRUCTURE */
+          /* STAGE 1: VALORANT LOBBY WELCOME SCREEN WITH INTERACTIVE 3D CHAOTIC FERROFLUID */
           <motion.main
             key="welcome-stage"
             initial={{ opacity: 0, y: 8 }}
@@ -940,7 +940,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
               </div>
             </div>
 
-            {/* RIGHT CENTERPIECE: MOVING 3D CHAOTIC METAL STRUCTURE (NO WINDOW BOX) */}
+            {/* RIGHT CENTERPIECE: INTERACTIVE 3D CHAOTIC FERROFLUID (ATTRACTED TO CURSOR) */}
             <div
               style={{
                 position: "relative",
@@ -953,7 +953,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                 justifyContent: "center",
               }}
             >
-              {/* Soft Ambient Red Backglow Behind Sculpture */}
+              {/* Soft Ambient Red Backglow Behind Ferrofluid */}
               <div
                 aria-hidden="true"
                 style={{
@@ -961,12 +961,12 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                   width: 340,
                   height: 340,
                   borderRadius: "50%",
-                  background: "radial-gradient(circle, rgba(255,70,85,0.2) 0%, transparent 70%)",
+                  background: "radial-gradient(circle, rgba(255,70,85,0.22) 0%, transparent 70%)",
                   filter: "blur(24px)",
                   pointerEvents: "none",
                 }}
               />
-              <ChaoticMetalSculpture />
+              <ChaoticFerrofluid />
             </div>
           </motion.main>
         ) : (
