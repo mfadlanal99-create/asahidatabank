@@ -34,6 +34,7 @@ import { HandoversView } from "./components/HandoversView";
 import { LoginPage } from "./components/LoginPage";
 import { NotificationPanel } from "./components/NotificationPanel";
 import { PortalSelector } from "./components/PortalSelector";
+import { TekaMachineHub } from "./components/TekaMachineHub";
 import { PartsView } from "./components/PartsView";
 import { PermitsView } from "./components/PermitsView";
 import { PurchaseOrdersView } from "./components/PurchaseOrdersView";
@@ -365,74 +366,10 @@ export default function App() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.22 }}
-          style={{ width: "100vw", height: "100vh", position: "relative", overflow: "hidden", background: "#14171c" }}
         >
-          <div
-            style={{
-              position: "fixed",
-              top: 56,
-              left: 16,
-              zIndex: 90,
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "4px 6px",
-              borderRadius: 6,
-              background: "#181c22",
-              border: "1px solid #2a303a",
-              boxShadow: "0 6px 20px rgba(0, 0, 0, 0.45)",
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setPlatform("portal")}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 5,
-                height: 24,
-                padding: "0 9px",
-                borderRadius: 4,
-                border: "1px solid #3a4250",
-                background: "#222730",
-                color: "#f1f5f9",
-                fontSize: 11,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              <LayoutGrid size={12} /> Portal
-            </button>
-            <button
-              type="button"
-              onClick={() => setPlatform("databank")}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                height: 24,
-                padding: "0 9px",
-                borderRadius: 4,
-                border: "none",
-                background: "#e05e12",
-                color: "#ffffff",
-                fontSize: 11,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              Data Bank
-            </button>
-          </div>
-          <iframe
-            src={
-              window.location.pathname.startsWith("/asahidatabank")
-                ? "/asahidatabank/teka/"
-                : window.location.port === "5180"
-                  ? `${window.location.protocol}//${window.location.hostname}:5175/`
-                  : "/teka/"
-            }
-            title="TEKA THZ 4500 A 3D Trainer"
-            style={{ width: "100%", height: "100%", border: "none", display: "block" }}
+          <TekaMachineHub
+            onBackPortal={() => setPlatform("portal")}
+            onGoDatabank={() => setPlatform("databank")}
           />
         </motion.div>
       ) : (
