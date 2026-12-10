@@ -767,7 +767,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                     textTransform: "uppercase",
                   }}
                 >
-                  <Crosshair size={13} /> ENGINEERING WORKSPACE
+                  <Crosshair size={13} /> MAINT. FLOAT RMBP WORKSPACE
                 </span>
               </div>
 
