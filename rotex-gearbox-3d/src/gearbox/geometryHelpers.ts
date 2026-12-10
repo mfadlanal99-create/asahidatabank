@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export function makeLatheFromPoints(
   pts: Array<[number, number]>,
-  segments = 48
+  segments = 56
 ): THREE.LatheGeometry {
   const vecs = pts.map(([r, y]) => new THREE.Vector2(r, y));
   const geo = new THREE.LatheGeometry(vecs, segments);
@@ -14,7 +14,8 @@ export function makeAnnularRing(
   outerR: number,
   innerR: number,
   height: number,
-  segments = 48
+  segments = 56,
+  bevel = 0.008
 ): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
   shape.absarc(0, 0, outerR, 0, Math.PI * 2, false);
@@ -25,15 +26,105 @@ export function makeAnnularRing(
   }
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: height,
-    bevelEnabled: true,
-    bevelThickness: 0.012,
-    bevelSize: 0.01,
+    bevelEnabled: bevel > 0,
+    bevelThickness: bevel,
+    bevelSize: bevel,
     bevelSegments: 2,
     curveSegments: segments
   });
   geo.rotateX(-Math.PI / 2);
   geo.computeVertexNormals();
   return geo;
+}
+
+/**
+ * Watertight C-shaped cylindrical shell segment spanning [startAngle..endAngle] (CCW in XZ plane,
+ * where angle 0 = +X). Used for the Pulley Box cylindrical wall with open belt-entry cutout window.
+ */
+export function makeAnnularArc(
+  outerR: number,
+  innerR: number,
+  height: number,
+  startAngle: number,
+  endAngle: number,
+  segments = 56
+): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(Math.cos(startAngle) * outerR, Math.sin(startAngle) * outerR);
+  shape.absarc(0, 0, outerR, startAngle, endAngle, false);
+  shape.lineTo(Math.cos(endAngle) * innerR, Math.sin(endAngle) * innerR);
+  shape.absarc(0, 0, innerR, endAngle, startAngle, true);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: false,
+    curveSegments: segments
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Coaxial cylindrical outer casing with an eccentrically offset internal circular bore
+ * (exact geometry of Rotex Eccentric Coupling-1, Eccentric Coupling-2, and Pivot Rotex cover!).
+ */
+export function makeEccentricBoreCylinder(
+  outerR: number,
+  boreR: number,
+  boreOffsetX: number,
+  height: number,
+  segments = 56,
+  bevel = 0.008
+): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, outerR, 0, Math.PI * 2, false);
+  if (boreR > 0.002) {
+    const hole = new THREE.Path();
+    hole.absarc(boreOffsetX, 0, boreR, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+  }
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: bevel > 0,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 2,
+    curveSegments: segments
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Builds a planar 2D cross-section cut-face polygon lying on Z = zOffset (Section A-A plane)
+ * so sliced housing walls appear solid hatched steel rather than hollow shells.
+ */
+export function makeSectionCapPolygon(
+  ptsXY: Array<[number, number]>,
+  material: THREE.Material,
+  zOffset = -0.002
+): THREE.Mesh {
+  const shape = new THREE.Shape();
+  ptsXY.forEach(([x, y], idx) => {
+    if (idx === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  });
+  shape.closePath();
+  const geo = new THREE.ShapeGeometry(shape);
+  // Normalize UVs to world units so 45-degree hatch scale is uniform across all parts
+  const pos = geo.attributes.position;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uvs[i * 2] = pos.getX(i) * 0.85;
+    uvs[i * 2 + 1] = pos.getY(i) * 0.85;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.position.z = zOffset;
+  return mesh;
 }
 
 export function addHexBoltCircle(
@@ -46,14 +137,27 @@ export function addHexBoltCircle(
   material: THREE.Material,
   washerMat?: THREE.Material,
   angleOffset = 0,
-  socketCap = false
+  socketCap = true,
+  pointDown = false
 ): THREE.Group {
   const grp = new THREE.Group();
   const headGeo = socketCap
     ? new THREE.CylinderGeometry(headRadius, headRadius, headHeight, 20)
     : new THREE.CylinderGeometry(headRadius, headRadius, headHeight, 6);
-  const washerGeo = new THREE.CylinderGeometry(headRadius * 1.45, headRadius * 1.45, headHeight * 0.28, 20);
-  const socketHoleGeo = new THREE.CylinderGeometry(headRadius * 0.56, headRadius * 0.56, headHeight * 0.45, 6);
+  const washerGeo = new THREE.CylinderGeometry(
+    headRadius * 1.38,
+    headRadius * 1.38,
+    headHeight * 0.24,
+    20
+  );
+  const socketHoleGeo = new THREE.CylinderGeometry(
+    headRadius * 0.54,
+    headRadius * 0.54,
+    headHeight * 0.35,
+    6
+  );
+
+  const dir = pointDown ? -1 : 1;
 
   for (let i = 0; i < count; i++) {
     const a = angleOffset + (i / count) * Math.PI * 2;
@@ -62,20 +166,24 @@ export function addHexBoltCircle(
 
     if (washerMat) {
       const w = new THREE.Mesh(washerGeo, washerMat);
-      w.position.set(bx, y + headHeight * 0.14, bz);
+      w.position.set(bx, y + dir * headHeight * 0.12, bz);
       w.castShadow = true;
       grp.add(w);
     }
 
     const head = new THREE.Mesh(headGeo, material);
-    head.position.set(bx, y + headHeight * 0.5 + (washerMat ? headHeight * 0.28 : 0), bz);
+    head.position.set(
+      bx,
+      y + dir * (headHeight * 0.5 + (washerMat ? headHeight * 0.24 : 0)),
+      bz
+    );
     head.rotation.y = a;
     head.castShadow = true;
     grp.add(head);
 
     if (socketCap) {
       const hex = new THREE.Mesh(socketHoleGeo, material);
-      hex.position.set(bx, head.position.y + headHeight * 0.34, bz);
+      hex.position.set(bx, head.position.y + dir * headHeight * 0.35, bz);
       grp.add(hex);
     }
   }
@@ -86,6 +194,7 @@ export function addHexBoltCircle(
 export interface BearingBuildResult {
   group: THREE.Group;
   cageGroup: THREE.Group;
+  outerMesh: THREE.Mesh;
 }
 
 export function buildPrecisionBearing(opts: {
@@ -104,56 +213,52 @@ export function buildPrecisionBearing(opts: {
   const halfW = width * 0.5;
   const pitchR = (boreR + outerR) * 0.5;
 
-  // Inner race (chamfered)
   const innerWall = Math.max(0.045, (outerR - boreR) * 0.24);
   const innerOuterR = boreR + innerWall;
   const innerPts: Array<[number, number]> = [
-    [boreR, -halfW + 0.015],
-    [boreR + 0.015, -halfW],
+    [boreR, -halfW + 0.012],
+    [boreR + 0.012, -halfW],
     [innerOuterR - 0.01, -halfW],
-    [innerOuterR, -halfW + 0.015],
-    [innerOuterR, halfW - 0.015],
+    [innerOuterR, -halfW + 0.012],
+    [innerOuterR, halfW - 0.012],
     [innerOuterR - 0.01, halfW],
-    [boreR + 0.015, halfW],
-    [boreR, halfW - 0.015],
-    [boreR, -halfW + 0.015]
+    [boreR + 0.012, halfW],
+    [boreR, halfW - 0.012],
+    [boreR, -halfW + 0.012]
   ];
   const innerMesh = new THREE.Mesh(makeLatheFromPoints(innerPts, 48), innerRaceMat);
   innerMesh.castShadow = true;
   group.add(innerMesh);
 
-  // Outer race (marked as shell/housing cuttable for Section A-A)
   const outerWall = Math.max(0.05, (outerR - boreR) * 0.26);
   const outerInnerR = outerR - outerWall;
   const outerPts: Array<[number, number]> = [
-    [outerInnerR, -halfW + 0.015],
-    [outerInnerR + 0.012, -halfW],
-    [outerR - 0.015, -halfW],
-    [outerR, -halfW + 0.015],
-    [outerR, halfW - 0.015],
-    [outerR - 0.015, halfW],
-    [outerInnerR + 0.012, halfW],
-    [outerInnerR, halfW - 0.015],
-    [outerInnerR, -halfW + 0.015]
+    [outerInnerR, -halfW + 0.012],
+    [outerInnerR + 0.01, -halfW],
+    [outerR - 0.012, -halfW],
+    [outerR, -halfW + 0.012],
+    [outerR, halfW - 0.012],
+    [outerR - 0.012, halfW],
+    [outerInnerR + 0.01, halfW],
+    [outerInnerR, halfW - 0.012],
+    [outerInnerR, -halfW + 0.012]
   ];
   const outerMesh = new THREE.Mesh(makeLatheFromPoints(outerPts, 48), outerRaceMat);
   outerMesh.castShadow = true;
   group.add(outerMesh);
 
-  // Optional single-side or double Z-shield
   if (kind === '6410z_ball' || kind === '1310z_self_aligning') {
-    const shieldGeo = makeAnnularRing(outerInnerR + 0.01, innerOuterR + 0.012, 0.014, 42);
+    const shieldGeo = makeAnnularRing(outerInnerR + 0.008, innerOuterR + 0.01, 0.012, 42, 0);
     const topShield = new THREE.Mesh(shieldGeo, shieldMat);
-    topShield.position.y = halfW - 0.022;
+    topShield.position.y = halfW - 0.018;
     group.add(topShield);
   }
 
-  // Rolling elements + machined cage inside cageGroup
   const radialClearance = (outerInnerR - innerOuterR) * 0.92;
   if (kind === 'nf410_roller') {
     const count = 12;
     const rollerR = radialClearance * 0.46;
-    const rollerH = width * 0.62;
+    const rollerH = width * 0.64;
     const rollerGeo = new THREE.CylinderGeometry(rollerR, rollerR, rollerH, 18);
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2;
@@ -161,11 +266,11 @@ export function buildPrecisionBearing(opts: {
       roller.position.set(Math.cos(a) * pitchR, 0, Math.sin(a) * pitchR);
       cageGroup.add(roller);
     }
-    const cageRingGeo = makeAnnularRing(pitchR + 0.035, pitchR - 0.035, 0.028, 36);
+    const cageRingGeo = makeAnnularRing(pitchR + 0.032, pitchR - 0.032, 0.024, 36, 0);
     const cageTop = new THREE.Mesh(cageRingGeo, cageMat);
     cageTop.position.y = halfW * 0.62;
     const cageBot = new THREE.Mesh(cageRingGeo, cageMat);
-    cageBot.position.y = -halfW * 0.62 - 0.028;
+    cageBot.position.y = -halfW * 0.62 - 0.024;
     cageGroup.add(cageTop, cageBot);
   } else if (kind === '6410z_ball') {
     const count = 10;
@@ -174,22 +279,21 @@ export function buildPrecisionBearing(opts: {
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2;
       const ball = new THREE.Mesh(ballGeo, innerRaceMat);
-      ball.position.set(Math.cos(a) * pitchR, -0.01, Math.sin(a) * pitchR);
+      ball.position.set(Math.cos(a) * pitchR, -0.008, Math.sin(a) * pitchR);
       cageGroup.add(ball);
     }
     const cageRing = new THREE.Mesh(
-      new THREE.TorusGeometry(pitchR, ballR * 0.42, 10, 36),
+      new THREE.TorusGeometry(pitchR, ballR * 0.4, 10, 36),
       cageMat
     );
     cageRing.rotation.x = Math.PI / 2;
     cageGroup.add(cageRing);
   } else {
-    // 1310Z Double-row staggered self-aligning balls
     const count = 12;
     const ballR = radialClearance * 0.36;
     const ballGeo = new THREE.SphereGeometry(ballR, 16, 12);
     for (let row = 0; row < 2; row++) {
-      const yOff = row === 0 ? -width * 0.2 : width * 0.16;
+      const yOff = row === 0 ? -width * 0.19 : width * 0.16;
       const rowAngle = row === 0 ? 0 : Math.PI / count;
       for (let i = 0; i < count; i++) {
         const a = rowAngle + (i / count) * Math.PI * 2;
@@ -199,7 +303,7 @@ export function buildPrecisionBearing(opts: {
       }
     }
     const cageRibbon = new THREE.Mesh(
-      new THREE.TorusGeometry(pitchR, ballR * 0.38, 10, 36),
+      new THREE.TorusGeometry(pitchR, ballR * 0.36, 10, 36),
       cageMat
     );
     cageRibbon.rotation.x = Math.PI / 2;
@@ -207,7 +311,7 @@ export function buildPrecisionBearing(opts: {
   }
 
   group.add(cageGroup);
-  return { group, cageGroup };
+  return { group, cageGroup, outerMesh };
 }
 
 export function buildHelicalThread(
@@ -226,12 +330,22 @@ export function buildHelicalThread(
     pts.push(new THREE.Vector3(Math.cos(angle) * radius, t * height, Math.sin(angle) * radius));
   }
   const curve = new THREE.CatmullRomCurve3(pts);
-  const tubeGeo = new THREE.TubeGeometry(curve, totalSteps, Math.min(0.016, height / (turns * 3.1)), 6, false);
+  const tubeGeo = new THREE.TubeGeometry(
+    curve,
+    totalSteps,
+    Math.min(0.013, height / (turns * 3.2)),
+    6,
+    false
+  );
   const mesh = new THREE.Mesh(tubeGeo, material);
   mesh.castShadow = true;
   return mesh;
 }
 
+/**
+ * Precision KM10 slotted locknut with 4 recessed C-spanner notches cut into its OD (no protruding blocks)
+ * + MB tab lock washer underneath.
+ */
 export function buildSlottedLockNut(
   innerR: number,
   outerR: number,
@@ -241,29 +355,50 @@ export function buildSlottedLockNut(
 ): THREE.Group {
   const grp = new THREE.Group();
 
-  // Tab lock washer below nut
-  const washer = new THREE.Mesh(makeAnnularRing(outerR * 1.12, innerR * 0.98, 0.022, 36), washerMat);
+  const washer = new THREE.Mesh(
+    makeAnnularRing(outerR * 1.05, innerR * 0.99, 0.018, 40, 0.003),
+    washerMat
+  );
   grp.add(washer);
 
-  // Main slotted nut body
-  const nutBody = new THREE.Mesh(makeAnnularRing(outerR, innerR, height, 40), material);
-  nutBody.position.y = 0.022;
-  grp.add(nutBody);
-
-  // 4 KM spanner lugs around perimeter so slots are unmistakably readable in 3D
-  const lugGeo = new THREE.BoxGeometry(outerR * 0.24, height * 0.85, 0.045);
+  // Build slotted circular perimeter (4 cut-in radial slots around circumference)
+  const shape = new THREE.Shape();
+  const notchHalfAngle = 0.13;
+  const notchR = outerR * 0.87;
   for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2 + Math.PI / 4;
-    const lug = new THREE.Mesh(lugGeo, material);
-    lug.position.set(
-      Math.cos(a) * (outerR + 0.02),
-      0.022 + height * 0.45,
-      Math.sin(a) * (outerR + 0.02)
-    );
-    lug.rotation.y = -a;
-    lug.castShadow = true;
-    grp.add(lug);
+    const centerA = (i * Math.PI) / 2;
+    const prevEnd = centerA - Math.PI / 2 + notchHalfAngle;
+    const notchStart = centerA - notchHalfAngle;
+    const notchEnd = centerA + notchHalfAngle;
+    if (i === 0) {
+      shape.moveTo(Math.cos(prevEnd) * outerR, Math.sin(prevEnd) * outerR);
+    }
+    shape.absarc(0, 0, outerR, prevEnd, notchStart, false);
+    shape.lineTo(Math.cos(notchStart) * notchR, Math.sin(notchStart) * notchR);
+    shape.absarc(0, 0, notchR, notchStart, notchEnd, false);
+    shape.lineTo(Math.cos(notchEnd) * outerR, Math.sin(notchEnd) * outerR);
   }
+  shape.closePath();
+
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, innerR, 0, Math.PI * 2, true);
+  shape.holes.push(hole);
+
+  const nutGeo = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: true,
+    bevelThickness: 0.006,
+    bevelSize: 0.006,
+    bevelSegments: 2,
+    curveSegments: 48
+  });
+  nutGeo.rotateX(-Math.PI / 2);
+  nutGeo.computeVertexNormals();
+
+  const nutMesh = new THREE.Mesh(nutGeo, material);
+  nutMesh.position.y = 0.02;
+  nutMesh.castShadow = true;
+  grp.add(nutMesh);
 
   return grp;
 }

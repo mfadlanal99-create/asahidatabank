@@ -46,7 +46,7 @@ function createLatheTurnedBumpTexture(): THREE.CanvasTexture {
   };
 
   for (let y = 0; y < 256; y += 2) {
-    const shade = Math.round(108 + rand() * 42);
+    const shade = Math.round(112 + rand() * 34);
     ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
     ctx.fillRect(0, y, 256, 1 + Math.round(rand()));
   }
@@ -54,12 +54,12 @@ function createLatheTurnedBumpTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 5);
+  tex.repeat.set(3, 6);
   return tex;
 }
 
 function createCastSteelBump(repeat = 4): THREE.CanvasTexture {
-  const canvas = createNoiseCanvas(192, 128, 128, 128, 48, 2273);
+  const canvas = createNoiseCanvas(192, 128, 128, 128, 42, 2273);
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
@@ -67,76 +67,81 @@ function createCastSteelBump(repeat = 4): THREE.CanvasTexture {
   return tex;
 }
 
-function createAsahiNameplateTexture(): THREE.CanvasTexture {
+function createSectionHatchTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
+  canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#adb8c4';
+  ctx.fillRect(0, 0, 256, 256);
 
-  ctx.fillStyle = '#151b23';
-  ctx.fillRect(0, 0, 512, 256);
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(8, 8, 496, 240);
-
-  ctx.fillStyle = '#d93829';
-  ctx.fillRect(14, 14, 484, 52);
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 26px sans-serif';
-  ctx.fillText('PT. ASAHIMAS FLAT GLASS, Tbk', 26, 49);
-
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = 'bold 20px monospace';
-  ctx.fillText('UNIT: ROTEX GEARBOX MODIF', 26, 98);
-  ctx.fillStyle = '#f59e0b';
-  ctx.fillText('SS41', 428, 98);
-
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '16px monospace';
-  const rows = [
-    'DWG REF  : 2D Assy Rotex / Section A-A',
-    'DRAWN BY : ISYROF M.      DATE: 17/01/2013',
-    'BEARINGS : NF410 / SKF 6410Z / SKF 1310Z',
-    'STOPPER  : ULIR KIRI (LEFT-HAND THREAD)'
-  ];
-  rows.forEach((line, idx) => {
-    ctx.fillText(line, 26, 134 + idx * 26);
-  });
-
-  // 4 corner brass rivet heads painted onto corners
-  for (const [rx, ry] of [
-    [24, 24],
-    [488, 24],
-    [24, 232],
-    [488, 232]
-  ]) {
-    ctx.fillStyle = '#eab308';
+  // Subtle 45-degree ISO engineering section hatch lines on machined steel cut plane
+  ctx.strokeStyle = '#6c7785';
+  ctx.lineWidth = 3;
+  const step = 18;
+  for (let i = -256; i < 512; i += step) {
     ctx.beginPath();
-    ctx.arc(rx, ry, 5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 256, 256);
+    ctx.stroke();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1.6, 1.6);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function createLeftHandThreadWarningTexture(): THREE.CanvasTexture {
+function createAsahiNameplateTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 96;
+  canvas.width = 512;
+  canvas.height = 224;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#eab308';
-  ctx.fillRect(0, 0, 256, 96);
-  ctx.strokeStyle = '#111827';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(4, 4, 248, 88);
-  ctx.fillStyle = '#111827';
-  ctx.font = 'bold 22px monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('ULIR KIRI (LH)', 128, 42);
-  ctx.font = 'bold 16px monospace';
-  ctx.fillText('STOPPER THREAD', 128, 72);
+
+  ctx.fillStyle = '#151b23';
+  ctx.fillRect(0, 0, 512, 224);
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(7, 7, 498, 210);
+
+  ctx.fillStyle = '#c93326';
+  ctx.fillRect(12, 12, 488, 44);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 24px sans-serif';
+  ctx.fillText('PT. ASAHIMAS FLAT GLASS, Tbk', 24, 42);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 19px monospace';
+  ctx.fillText('ASSY: ROTEX GEARBOX MODIF', 24, 86);
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillText('SS41', 428, 86);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '15px monospace';
+  const rows = [
+    'DWG : 2D Assy Rotex · Section A-A (1:5)',
+    'BY  : ISYROF M.          DATE: 17/01/2013',
+    'BRG : NF410 / SKF 6410Z / SKF 1310Z',
+    'NOTE: ULIR KIRI (LH STOPPER THREAD)'
+  ];
+  rows.forEach((line, idx) => {
+    ctx.fillText(line, 24, 118 + idx * 24);
+  });
+
+  for (const [rx, ry] of [
+    [22, 22],
+    [490, 22],
+    [22, 202],
+    [490, 202]
+  ]) {
+    ctx.fillStyle = '#d4a448';
+    ctx.beginPath();
+    ctx.arc(rx, ry, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -155,8 +160,7 @@ export class MaterialLibrary {
   public readonly oxideBolt: THREE.MeshStandardMaterial;
   public readonly rubberBelt: THREE.MeshStandardMaterial;
   public readonly nameplateMat: THREE.MeshStandardMaterial;
-  public readonly lhWarningMat: THREE.MeshStandardMaterial;
-  public readonly sectionCapMat: THREE.MeshStandardMaterial;
+  public readonly sectionHatchMat: THREE.MeshStandardMaterial;
   public readonly xrayGhostMat: THREE.MeshPhysicalMaterial;
 
   public readonly allStandardMats: THREE.Material[] = [];
@@ -167,57 +171,58 @@ export class MaterialLibrary {
     const castBump = createCastSteelBump(4);
     const fineBump = createCastSteelBump(6);
 
+    // Authentic machined & protective-coated SS41 industrial steel casing
     this.housingPaint = new THREE.MeshPhysicalMaterial({
-      color: 0x3b4d5e,
-      metalness: 0.42,
-      roughness: 0.44,
-      clearcoat: 0.25,
-      clearcoatRoughness: 0.35,
+      color: 0x455668,
+      metalness: 0.52,
+      roughness: 0.38,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.34,
       bumpMap: castBump,
-      bumpScale: 0.008,
-      envMapIntensity: 1.0
+      bumpScale: 0.006,
+      envMapIntensity: 1.08
     });
 
     this.baseSteelPaint = new THREE.MeshStandardMaterial({
-      color: 0x26313d,
-      metalness: 0.55,
-      roughness: 0.48,
+      color: 0x2e3a46,
+      metalness: 0.62,
+      roughness: 0.42,
       bumpMap: castBump,
-      bumpScale: 0.009,
-      envMapIntensity: 0.95
+      bumpScale: 0.007,
+      envMapIntensity: 1.0
     });
 
     this.pulleyCastIron = new THREE.MeshStandardMaterial({
-      color: 0x363b42,
-      metalness: 0.72,
-      roughness: 0.38,
-      bumpMap: fineBump,
-      bumpScale: 0.006,
-      envMapIntensity: 1.05
+      color: 0x5c6672,
+      metalness: 0.8,
+      roughness: 0.3,
+      bumpMap: latheBump,
+      bumpScale: 0.005,
+      envMapIntensity: 1.15
     });
 
     this.machinedSteel = new THREE.MeshStandardMaterial({
-      color: 0xb6c0cb,
+      color: 0xb9c3ce,
       metalness: 0.88,
-      roughness: 0.24,
+      roughness: 0.23,
       bumpMap: latheBump,
-      bumpScale: 0.004,
-      envMapIntensity: 1.2
+      bumpScale: 0.0035,
+      envMapIntensity: 1.22
     });
 
     this.hardenedShaft = new THREE.MeshPhysicalMaterial({
-      color: 0xd0d7df,
-      metalness: 0.94,
-      roughness: 0.14,
+      color: 0xd4dbe3,
+      metalness: 0.95,
+      roughness: 0.13,
       clearcoat: 0.35,
-      clearcoatRoughness: 0.15,
+      clearcoatRoughness: 0.14,
       bumpMap: latheBump,
-      bumpScale: 0.0025,
-      envMapIntensity: 1.35
+      bumpScale: 0.002,
+      envMapIntensity: 1.38
     });
 
     this.chromeBearing = new THREE.MeshPhysicalMaterial({
-      color: 0xe2e8f0,
+      color: 0xe5ebf2,
       metalness: 0.98,
       roughness: 0.07,
       clearcoat: 0.4,
@@ -240,18 +245,18 @@ export class MaterialLibrary {
     });
 
     this.eccentricSteel = new THREE.MeshStandardMaterial({
-      color: 0x7b8896,
-      metalness: 0.82,
-      roughness: 0.28,
+      color: 0x8d99a6,
+      metalness: 0.85,
+      roughness: 0.26,
       bumpMap: latheBump,
-      bumpScale: 0.004,
-      envMapIntensity: 1.15
+      bumpScale: 0.0035,
+      envMapIntensity: 1.18
     });
 
     this.oxideBolt = new THREE.MeshStandardMaterial({
-      color: 0x1e242c,
-      metalness: 0.82,
-      roughness: 0.32,
+      color: 0x1c222a,
+      metalness: 0.84,
+      roughness: 0.3,
       envMapIntensity: 1.05
     });
 
@@ -270,16 +275,10 @@ export class MaterialLibrary {
       roughness: 0.32
     });
 
-    this.lhWarningMat = new THREE.MeshStandardMaterial({
-      map: createLeftHandThreadWarningTexture(),
-      metalness: 0.25,
-      roughness: 0.45
-    });
-
-    this.sectionCapMat = new THREE.MeshStandardMaterial({
-      color: 0x94a3b8,
-      metalness: 0.6,
-      roughness: 0.4,
+    this.sectionHatchMat = new THREE.MeshStandardMaterial({
+      map: createSectionHatchTexture(),
+      metalness: 0.72,
+      roughness: 0.28,
       side: THREE.DoubleSide
     });
 
@@ -288,7 +287,7 @@ export class MaterialLibrary {
       metalness: 0.15,
       roughness: 0.2,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.15,
       depthWrite: false,
       side: THREE.DoubleSide
     });
@@ -306,10 +305,9 @@ export class MaterialLibrary {
       this.oxideBolt,
       this.rubberBelt,
       this.nameplateMat,
-      this.lhWarningMat
+      this.sectionHatchMat
     ];
 
-    // Clippable shell/housing materials sliced cleanly in Section A-A
     this.sectionClippedMats = [
       this.housingPaint,
       this.baseSteelPaint,
@@ -323,21 +321,21 @@ export class MaterialLibrary {
 
   public setTheme(theme: FinishTheme): void {
     if (theme === 'industrial_slate') {
-      this.housingPaint.color.setHex(0x3b4d5e);
-      this.baseSteelPaint.color.setHex(0x26313d);
-      this.housingPaint.metalness = 0.42;
-      this.housingPaint.roughness = 0.44;
+      this.housingPaint.color.setHex(0x455668);
+      this.baseSteelPaint.color.setHex(0x2e3a46);
+      this.housingPaint.metalness = 0.52;
+      this.housingPaint.roughness = 0.38;
     } else if (theme === 'asahi_teal') {
       this.housingPaint.color.setHex(0x1f5f68);
       this.baseSteelPaint.color.setHex(0x183c42);
-      this.housingPaint.metalness = 0.36;
-      this.housingPaint.roughness = 0.42;
+      this.housingPaint.metalness = 0.38;
+      this.housingPaint.roughness = 0.4;
     } else {
-      // Machined raw SS41 steel look
-      this.housingPaint.color.setHex(0x7c8691);
-      this.baseSteelPaint.color.setHex(0x56606b);
-      this.housingPaint.metalness = 0.78;
-      this.housingPaint.roughness = 0.32;
+      // Raw machined SS41 steel appearance matching CAD drawing aesthetic
+      this.housingPaint.color.setHex(0x8e99a6);
+      this.baseSteelPaint.color.setHex(0x6e7885);
+      this.housingPaint.metalness = 0.82;
+      this.housingPaint.roughness = 0.28;
     }
   }
 }

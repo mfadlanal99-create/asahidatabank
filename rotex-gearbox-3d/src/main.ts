@@ -27,37 +27,36 @@ if (isSelectEmbed) {
     gearbox.state.running = true;
 
     if (focus === 'drive') {
-      // Lower Pulley Driven & Louvered Pulley Box
-      gearbox.setViewMode('section_aa');
+      // Frame the open 85 mm side cutout window of the cylindrical Pulley Box & spinning 7-groove sheave
+      gearbox.setViewMode('solid');
       gearbox.setSelectedPart('pulley_driven');
       studio.controls.autoRotate = false;
-      studio.flyTo([0.2, 1.5, 4.35], [0, 1.3, 0]);
+      studio.flyTo([3.65, 1.35, 1.25], [0.25, 0.95, 0]);
     } else if (focus === 'gear') {
-      // Eccentric Couplings 1 & 2 + Pivot Bearing 1310Z in live Section A-A
+      // Live Section A-A across internal Flange Modifikasi (NF410), Housing 2 (6410Z), and Eccentric Turret (1310Z)
       gearbox.setViewMode('section_aa');
       gearbox.setSelectedPart('eccentric_coupling_2');
       studio.controls.autoRotate = false;
-      studio.flyTo([0.35, 3.85, 3.35], [0.1, 3.65, 0]);
+      studio.flyTo([0.1, 2.55, 5.15], [0, 2.35, 0]);
     } else if (focus === 'gate') {
-      // Upper Taper Shaft + KM10 Special Nut + Gyratory Throw
+      // Coaxial upper eccentric turret, 4-slot KM10 Special Nut, and conical Taper Shaft
       gearbox.setViewMode('solid');
       gearbox.setSelectedPart('taper_shaft');
       studio.controls.autoRotate = true;
-      studio.controls.autoRotateSpeed = 0.7;
-      studio.flyTo([2.45, 5.05, 2.75], [0.1, 4.35, 0]);
+      studio.controls.autoRotateSpeed = 0.75;
+      studio.flyTo([2.25, 4.45, 2.45], [0.1, 3.85, 0]);
     } else if (focus === 'safety') {
-      // Bottom Stopper Pulley & Left-Hand Ulir Kiri Thread
-      gearbox.setViewMode('section_aa');
+      // Underside Isometric (Drawing 2 Iso A5): rectangular Dudukan cutout + 4-bolt Stopper Pulley & Ulir Kiri
+      gearbox.setViewMode('solid');
       gearbox.setSelectedPart('stopper_pulley');
       studio.controls.autoRotate = false;
-      studio.flyTo([1.95, 0.35, 3.15], [0, 0.75, 0]);
+      studio.flyTo([2.15, -1.55, 2.35], [0, 0.45, 0]);
     } else {
-      // Full overview
       gearbox.setViewMode('solid');
       gearbox.setSelectedPart(null);
       studio.controls.autoRotate = true;
-      studio.controls.autoRotateSpeed = 1.1;
-      studio.flyTo([5.1, 3.65, 5.75], [0, 2.35, 0]);
+      studio.controls.autoRotateSpeed = 1.05;
+      studio.flyTo([4.65, 3.3, 5.05], [0, 2.25, 0]);
     }
     gearbox.applyVisibilityToggles();
   };
@@ -73,9 +72,9 @@ if (isSelectEmbed) {
       gearbox.setViewMode(mode);
       if (mode === 'section_aa') {
         studio.controls.autoRotate = false;
-        studio.flyTo([0.2, 2.85, 5.9], [0, 2.4, 0]);
+        studio.flyTo([0.05, 2.55, 5.65], [0, 2.35, 0]);
       } else if (mode === 'xray') {
-        studio.flyTo([4.6, 3.4, 5.2], [0, 2.35, 0]);
+        studio.flyTo([4.45, 3.2, 4.85], [0, 2.25, 0]);
       }
       gearbox.applyVisibilityToggles();
     } else if (data.type === 'rotex-preview-explode') {

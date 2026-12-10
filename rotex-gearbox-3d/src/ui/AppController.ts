@@ -17,7 +17,7 @@ export class AppController {
 
   private wbTab: WorkbenchTab = 'parts';
   private catFilter: 'all' | PartCategory = 'all';
-  private selectedId: PartId | null = 'taper_shaft';
+  private selectedId: PartId | null = 'dudukan_housing';
   private isolatedId: PartId | null = null;
   private searchTerm = '';
   private pinsVisible = true;
@@ -35,7 +35,7 @@ export class AppController {
     this.studio = studio;
     this.renderShell();
     this.bindEvents();
-    this.selectPart('taper_shaft', false);
+    this.selectPart('dudukan_housing', false);
   }
 
   private renderShell(): void {
@@ -43,7 +43,7 @@ export class AppController {
       { id: 'all', label: 'All (15)' },
       { id: 'upper_eccentric', label: 'Taper & Eccentric' },
       { id: 'bearings', label: 'Bearings' },
-      { id: 'housing', label: 'Housing' },
+      { id: 'housing', label: 'Casing' },
       { id: 'lower_drive', label: 'Drive & Stopper' }
     ];
 
@@ -53,7 +53,7 @@ export class AppController {
           <div class="ab-brand">
             <span class="brand-mark">ASAHI MODIF</span>
             <span class="brand-title">ROTEX GEARBOX 2D ASSY</span>
-            <span class="brand-sub">SS41 · Ø316×344 mm · e = 19 mm</span>
+            <span class="brand-sub">SS41 · Ø316 OD / Ø277.62 ID · Sec A-A</span>
           </div>
 
           <div class="ab-center">
@@ -95,7 +95,7 @@ export class AppController {
           </div>
 
           <div class="cb-group">
-            <span class="cb-label">Exploded Assembly</span>
+            <span class="cb-label">Exploded View</span>
             <div class="cb-row">
               <label class="dock-slider">
                 <input type="range" id="rng-explode" min="0" max="100" value="0" />
@@ -109,16 +109,17 @@ export class AppController {
             <div class="cb-row">
               <select id="sel-theme" style="background:#171c24;color:#f1f5f9;border:1px solid #2a303a;padding:4px 8px;border-radius:3px;font-size:11px;">
                 <option value="industrial_slate">Industrial Slate</option>
-                <option value="asahi_teal">Asahi Plant Teal</option>
                 <option value="machined_raw">Machined SS41</option>
+                <option value="asahi_teal">Asahi Plant Teal</option>
               </select>
             </div>
           </div>
 
           <div class="cb-group">
-            <span class="cb-label">Gyratory Orbit</span>
+            <span class="cb-label">Overlays</span>
             <div class="cb-row">
-              <button type="button" id="btn-orbit" class="ab-btn active">Throw Ring ON</button>
+              <button type="button" id="btn-orbit" class="ab-btn active">Orbit Ring</button>
+              <button type="button" id="btn-belts" class="ab-btn">V-Belts</button>
             </div>
           </div>
         </div>
@@ -144,21 +145,21 @@ export class AppController {
           <div class="wb-body" id="wb-display-pane" style="display:none;">
             <div class="inspector-card">
               <div class="insp-ref">PT. ASAHIMAS FLAT GLASS, Tbk · 17/01/2013</div>
-              <div class="insp-title">2D Assy Rotex & Section A-A Reference</div>
+              <div class="insp-title">2D Assy Rotex & Section A-A Architecture</div>
               <p class="insp-summary">
-                Full 1:1 parametric CAD reconstruction built directly from the Asahimas Section A-A modification drawing (SS41 material) and 2D Assy Rotex assembly blueprint (Items 1–15).
+                Exact 1:1 cylindrical outer casing & internal eccentric bearing assembly reconstructed from Section A-A (Scale 1:5, SS41) and 2D Assy Rotex (Items 1–15).
               </p>
               <div class="spec-grid">
-                <div class="spec-cell"><small>Drum Housing</small><strong>Ø316 OD / 277.62 ID</strong></div>
-                <div class="spec-cell"><small>Overall Stack</small><strong>344.0 mm Box</strong></div>
-                <div class="spec-cell"><small>Taper Shaft</small><strong>Ø50 / 36.84 Neck</strong></div>
-                <div class="spec-cell"><small>Eccentric Throw</small><strong>e = 19 mm (38 mm)</strong></div>
-                <div class="spec-cell"><small>Lower Bearing</small><strong>NF410 / SKF 6410</strong></div>
-                <div class="spec-cell"><small>Upper Bearings</small><strong>SKF 6410Z + 1310Z</strong></div>
+                <div class="spec-cell"><small>Pulley Box</small><strong>Ø316 OD / 277.62 ID</strong></div>
+                <div class="spec-cell"><small>Belt Window</small><strong>85 mm (47 mm Base)</strong></div>
+                <div class="spec-cell"><small>Upper Turret</small><strong>R90 (Ø180) Housing 2</strong></div>
+                <div class="spec-cell"><small>Taper Spindle</small><strong>Ø50 → 36.84 mm</strong></div>
+                <div class="spec-cell"><small>Internal Brg</small><strong>NF410 (68–72 Drop)</strong></div>
+                <div class="spec-cell"><small>Turret Brgs</small><strong>SKF 6410Z + 1310Z</strong></div>
               </div>
               <div class="safety-box">
-                <strong>Left-Hand Stopper Thread ("Ulir Kiri"):</strong><br/>
-                Item #15 (Stopper Pulley) secures the 4-groove driven pulley against rotational loosening via an inverse left-hand thread on Shaft #10.
+                <strong>Underside Access & Ulir Kiri:</strong><br/>
+                Orbit underneath ("Under / LH") to view the rectangular access cutout in Dudukan Housing Modif (#13) and the 4-bolt Stopper Pulley (#15) with left-hand locking thread.
               </div>
             </div>
           </div>
@@ -191,7 +192,7 @@ export class AppController {
         return;
       }
       const p = this.gearbox.getPartSpec(id);
-      this.tooltipEl.textContent = `${p.calloutNumber}. ${p.name}`;
+      this.tooltipEl.textContent = p.name;
       this.tooltipEl.style.left = `${x + 14}px`;
       this.tooltipEl.style.top = `${y - 12}px`;
       this.tooltipEl.style.display = 'block';
@@ -206,6 +207,8 @@ export class AppController {
         btn.classList.add('active');
         if (presetId === 'section') {
           this.setViewMode('section_aa');
+        } else if (this.gearbox.state.viewMode === 'section_aa' && presetId !== 'taper') {
+          this.setViewMode('solid');
         }
         this.studio.flyTo(p.pos, p.target);
       });
@@ -273,9 +276,13 @@ export class AppController {
     btnOrbit.addEventListener('click', () => {
       this.gearbox.state.orbitRingVisible = !this.gearbox.state.orbitRingVisible;
       btnOrbit.classList.toggle('active', this.gearbox.state.orbitRingVisible);
-      btnOrbit.textContent = this.gearbox.state.orbitRingVisible
-        ? 'Throw Ring ON'
-        : 'Throw Ring OFF';
+      this.gearbox.applyVisibilityToggles();
+    });
+
+    const btnBelts = document.getElementById('btn-belts')!;
+    btnBelts.addEventListener('click', () => {
+      this.gearbox.state.beltsVisible = !this.gearbox.state.beltsVisible;
+      btnBelts.classList.toggle('active', this.gearbox.state.beltsVisible);
       this.gearbox.applyVisibilityToggles();
     });
 
@@ -332,6 +339,12 @@ export class AppController {
 
   private selectPart(id: PartId | null, fly: boolean): void {
     this.selectedId = id;
+    if (fly && id) {
+      const p = this.gearbox.getPartSpec(id);
+      if (p.requiresSection && this.gearbox.state.viewMode === 'solid') {
+        this.setViewMode('section_aa');
+      }
+    }
     this.gearbox.setSelectedPart(id);
     this.studio.setSelectedPart(id);
     this.renderPartList();

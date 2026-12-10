@@ -97,43 +97,43 @@ const MACHINES: MachineModelSpec[] = [
     role: "GYRATORY DRIVE",
     status: "ready",
     summary:
-      "Authentic SS41 2D-to-3D CAD twin from PT. Asahimas Section A-A & 2D Assy Rotex. Inspect the 4-groove V-sheave, eccentric couplings, NF410/6410Z/1310Z bearings & LH stopper.",
+      "Authentic SS41 2D-to-3D CAD twin from PT. Asahimas Section A-A & 2D Assy Rotex. Smooth Ø316 cylindrical casing with 85 mm side belt window, internal NF410 pedestal, R90 turret & LH stopper.",
     specs: [
-      { label: "THROW", value: "38 MM ORBIT" },
-      { label: "HOUSING", value: "Ø316×344 MM" },
+      { label: "DRUM", value: "Ø316 / 277.62" },
+      { label: "STACK", value: "344 MM ASSY" },
       { label: "PARTS", value: "15 UNITS" },
     ],
     abilities: [
       {
         key: "Q",
         focusKey: "drive",
-        name: "4-GROOVE PULLEY",
-        spec: "Ø277.62 Box",
-        detail: "4-groove driven V-sheave keyed onto modified driving shaft inside louvered Pulley Box.",
+        name: "V-GROOVE PULLEY",
+        spec: "85 mm Side Window",
+        detail: "Multi-groove driven V-sheave visible directly through the 85 mm cylindrical Pulley Box cutout.",
         icon: "drive",
       },
       {
         key: "E",
         focusKey: "gear",
-        name: "ECCENTRIC & BEARINGS",
+        name: "SECTION A-A BEARINGS",
         spec: "NF410 · 6410Z · 1310Z",
-        detail: "Section A-A cutaway across Eccentric Couplings 1 & 2, bearing housings, and steel rollers.",
+        detail: "True hatched Section A-A across internal Flange Modifikasi, R90 Housing 2 & eccentric turret.",
         icon: "gear",
       },
       {
         key: "C",
         focusKey: "gate",
         name: "TAPER SHAFT + NUT",
-        spec: "Ø50 / 36.84 mm",
-        detail: "Conical orbital taper spindle locked by slotted KM10 Special Nut and dust seal collar.",
+        spec: "Ø50 → 36.84 mm",
+        detail: "Conical orbital taper spindle locked by 4-slot KM10 Special Nut and Ø60 seal collar.",
         icon: "gate",
       },
       {
         key: "X",
         focusKey: "safety",
         name: "ULIR KIRI STOPPER",
-        spec: "Left-Hand Thread",
-        detail: "Inverse left-hand threaded stopper plate & bolt retaining the bottom driven V-sheave.",
+        spec: "Bottom Cutout Access",
+        detail: "Underside view through Dudukan rectangular cutout to the 4-bolt Stopper Plate & LH thread.",
         icon: "safety",
       },
     ],
@@ -396,7 +396,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
       if (selected.id === "teka-thz-4500a") {
         setPreviewView(ab.focusKey === "gear" ? "open_hood" : "solid");
       } else if (selected.id === "rotex-gearbox") {
-        setPreviewView(ab.focusKey === "gate" ? "solid" : "section_aa");
+        setPreviewView(ab.focusKey === "gear" ? "section_aa" : "solid");
       }
       setPreviewExplode(false);
       sendPreviewMessage(selected.id, "focus", { focus: ab.focusKey });

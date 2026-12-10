@@ -13,12 +13,11 @@ export interface CameraPreset {
 }
 
 export const CAMERA_PRESETS: CameraPreset[] = [
-  { id: 'overview', label: 'Overview', pos: [4.85, 3.65, 5.45], target: [0, 2.35, 0] },
-  { id: 'section', label: 'Sec A-A', pos: [0.15, 2.85, 6.2], target: [0, 2.5, 0] },
-  { id: 'taper', label: 'Taper Head', pos: [2.1, 4.75, 2.45], target: [0.12, 3.95, 0] },
-  { id: 'bearings', label: 'Bearings', pos: [-2.75, 3.25, 3.05], target: [0, 2.8, 0] },
-  { id: 'pulley', label: 'Pulley Box', pos: [-3.55, 1.55, 3.85], target: [0, 1.35, 0] },
-  { id: 'underside', label: 'Under / LH', pos: [2.35, 0.15, 3.1], target: [0, 0.72, 0] }
+  { id: 'overview', label: 'Iso View', pos: [4.45, 3.25, 4.75], target: [0, 2.25, 0] },
+  { id: 'front', label: 'Belt Window', pos: [5.45, 2.15, 0.05], target: [0, 1.95, 0] },
+  { id: 'section', label: 'Sec A-A', pos: [0.05, 2.55, 5.85], target: [0, 2.35, 0] },
+  { id: 'taper', label: 'Taper Turret', pos: [2.05, 4.45, 2.35], target: [0.1, 3.82, 0] },
+  { id: 'underside', label: 'Under / LH', pos: [2.25, -1.65, 2.4], target: [0, 0.45, 0] }
 ];
 
 export class StudioScene {
@@ -75,11 +74,11 @@ export class StudioScene {
     this.scene.background = new THREE.Color(bgHex);
     this.scene.fog = new THREE.Fog(bgHex, 14, 28);
 
-    this.camera = new THREE.PerspectiveCamera(this.embedSelect ? 36 : 38, w / h, 0.1, 60);
+    this.camera = new THREE.PerspectiveCamera(this.embedSelect ? 35 : 37, w / h, 0.1, 60);
     if (this.embedSelect) {
-      this.camera.position.set(5.1, 3.65, 5.75);
+      this.camera.position.set(4.65, 3.3, 5.05);
     } else {
-      this.camera.position.set(4.85, 3.65, 5.45);
+      this.camera.position.set(4.45, 3.25, 4.75);
     }
 
     this.renderer = new THREE.WebGLRenderer({
@@ -108,16 +107,17 @@ export class StudioScene {
     container.appendChild(this.labelRenderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(0, 2.35, 0);
+    this.controls.target.set(0, 2.25, 0);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 1.6;
+    this.controls.minDistance = 1.5;
     this.controls.maxDistance = 12.0;
-    this.controls.maxPolarAngle = Math.PI * 0.85;
+    // Allow full underside inspection (matching Drawing 2 Underside Iso A5 & Bottom View B6)
+    this.controls.maxPolarAngle = Math.PI * 0.96;
 
     if (this.embedSelect) {
       this.controls.autoRotate = true;
-      this.controls.autoRotateSpeed = 1.1;
+      this.controls.autoRotateSpeed = 1.05;
     }
 
     this.setupLighting();
@@ -132,11 +132,11 @@ export class StudioScene {
   }
 
   private setupLighting(): void {
-    const hemi = new THREE.HemisphereLight(0xdce7f5, 0x1a222b, 0.72);
+    const hemi = new THREE.HemisphereLight(0xdce7f5, 0x1e2732, 0.78);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff5e8, 2.35);
-    key.position.set(6.5, 9.5, 6.0);
+    const key = new THREE.DirectionalLight(0xfff6ea, 2.35);
+    key.position.set(6.5, 9.0, 5.8);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.camera.near = 1;
@@ -148,42 +148,48 @@ export class StudioScene {
     key.shadow.bias = -0.0005;
     this.scene.add(key);
 
-    const fill = new THREE.DirectionalLight(0x88b4e6, 0.95);
-    fill.position.set(-6.0, 4.0, 3.5);
+    const fill = new THREE.DirectionalLight(0x88b4e6, 0.98);
+    fill.position.set(-5.8, 3.8, 3.6);
     this.scene.add(fill);
 
-    const rim = new THREE.DirectionalLight(0xff5a3c, 0.75);
-    rim.position.set(-4.0, 5.5, -6.5);
+    const rim = new THREE.DirectionalLight(0xff5a3c, 0.68);
+    rim.position.set(-4.0, 5.2, -6.2);
     this.scene.add(rim);
 
-    const underFill = new THREE.PointLight(0xe2e8f0, 0.95, 10);
-    underFill.position.set(1.5, -1.2, 2.4);
+    // Underside inspection light so the bottom cutout & Stopper Pulley (#15) are clearly lit
+    const underFill = new THREE.PointLight(0xe2e8f0, 1.4, 9);
+    underFill.position.set(0.6, -1.8, 1.4);
     this.scene.add(underFill);
   }
 
   private setupFloorDatum(): void {
-    const floorGeo = new THREE.CircleGeometry(6.5, 64);
+    // Annular outer floor ring (leaves center r < 1.85 open so underside inspection through
+    // the Dudukan Housing rectangular cutout is completely unobstructed!)
+    const floorGeo = new THREE.RingGeometry(1.85, 6.8, 64);
     const floorMat = new THREE.MeshStandardMaterial({
       color: this.embedSelect ? 0x0b131c : 0x12161c,
       metalness: 0.35,
-      roughness: 0.78
+      roughness: 0.78,
+      side: THREE.DoubleSide
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.02;
+    floor.position.y = -0.015;
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    const grid = new THREE.PolarGridHelper(
-      4.2,
-      12,
-      5,
-      64,
-      this.embedSelect ? 0xff4655 : 0x3b4958,
-      this.embedSelect ? 0x1e2c3a : 0x222933
+    const accentRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.83, 1.86, 64),
+      new THREE.MeshBasicMaterial({
+        color: this.embedSelect ? 0xff4655 : 0x3b4958,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide
+      })
     );
-    grid.position.y = -0.015;
-    this.scene.add(grid);
+    accentRing.rotation.x = -Math.PI / 2;
+    accentRing.position.y = -0.012;
+    this.scene.add(accentRing);
   }
 
   private createPartPins(): void {
@@ -192,7 +198,7 @@ export class StudioScene {
       btn.type = 'button';
       btn.className = 'pin-marker';
       btn.textContent = String(part.calloutNumber);
-      btn.title = `${part.calloutNumber}. ${part.name}`;
+      btn.title = part.name;
       btn.addEventListener('pointerdown', (e) => e.stopPropagation());
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
