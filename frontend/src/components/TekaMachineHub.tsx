@@ -12,6 +12,7 @@ import {
   Sliders,
   Zap,
 } from "lucide-react";
+import { ChaoticMetalSculpture } from "./ChaoticMetalSculpture";
 
 interface SubsystemAbility {
   key: string;
@@ -265,7 +266,7 @@ function AbilityIcon({ kind }: { kind: SubsystemAbility["icon"] }) {
 }
 
 function ValorantCornerBrackets({ color = "rgba(236,232,225,0.34)" }: { color?: string }) {
-  const size = 10;
+  const size = 11;
   const weight = "1.5px solid";
   return (
     <>
@@ -280,6 +281,7 @@ function ValorantCornerBrackets({ color = "rgba(236,232,225,0.34)" }: { color?: 
           borderTop: `${weight} ${color}`,
           borderLeft: `${weight} ${color}`,
           pointerEvents: "none",
+          zIndex: 8,
         }}
       />
       <span
@@ -293,6 +295,7 @@ function ValorantCornerBrackets({ color = "rgba(236,232,225,0.34)" }: { color?: 
           borderTop: `${weight} ${color}`,
           borderRight: `${weight} ${color}`,
           pointerEvents: "none",
+          zIndex: 8,
         }}
       />
       <span
@@ -306,6 +309,7 @@ function ValorantCornerBrackets({ color = "rgba(236,232,225,0.34)" }: { color?: 
           borderBottom: `${weight} ${color}`,
           borderLeft: `${weight} ${color}`,
           pointerEvents: "none",
+          zIndex: 8,
         }}
       />
       <span
@@ -319,202 +323,10 @@ function ValorantCornerBrackets({ color = "rgba(236,232,225,0.34)" }: { color?: 
           borderBottom: `${weight} ${color}`,
           borderRight: `${weight} ${color}`,
           pointerEvents: "none",
+          zIndex: 8,
         }}
       />
     </>
-  );
-}
-
-function ValorantTacticalReticle() {
-  return (
-    <div
-      style={{
-        position: "relative",
-        width: "100%",
-        maxWidth: 460,
-        padding: 26,
-        background: "linear-gradient(155deg, rgba(22,34,46,0.92), rgba(11,18,26,0.96))",
-        border: "1px solid rgba(236,232,225,0.16)",
-        clipPath: "polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px))",
-        boxShadow: "0 28px 70px rgba(0, 0, 0, 0.55)",
-      }}
-    >
-      <ValorantCornerBrackets color="#ff4655" />
-
-      {/* Top Briefing Header */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingBottom: 14,
-          borderBottom: "1px solid rgba(236,232,225,0.12)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span
-            style={{
-              width: 8,
-              height: 8,
-              background: "#ff4655",
-              transform: "rotate(45deg)",
-              display: "inline-block",
-            }}
-          />
-          <span
-            style={{
-              fontFamily: MONO_FONT,
-              fontSize: 10.5,
-              fontWeight: 700,
-              letterSpacing: "0.2em",
-              color: "#ece8e1",
-            }}
-          >
-            SYSTEM BRIEFING // 03
-          </span>
-        </div>
-        <span
-          style={{
-            fontFamily: MONO_FONT,
-            fontSize: 10,
-            letterSpacing: "0.14em",
-            color: "#2ee59d",
-            fontWeight: 700,
-          }}
-        >
-          WEBGL2 ONLINE
-        </span>
-      </div>
-
-      {/* Geometric Valorant Azimuth Radar Graphic (Pure HUD — No Machine Image) */}
-      <div
-        style={{
-          position: "relative",
-          height: 170,
-          margin: "16px 0",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background:
-            "radial-gradient(circle at center, rgba(255,70,85,0.14) 0%, rgba(15,25,35,0.6) 58%, transparent 75%)",
-          border: "1px solid rgba(236,232,225,0.08)",
-          overflow: "hidden",
-        }}
-      >
-        <motion.svg
-          viewBox="0 0 260 170"
-          style={{ width: "100%", height: "100%" }}
-          initial={{ opacity: 0.85 }}
-          animate={{ opacity: [0.82, 1, 0.82] }}
-          transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-        >
-          {/* Precision horizontal & vertical crosshairs */}
-          <line x1="12" y1="85" x2="248" y2="85" stroke="rgba(236,232,225,0.14)" strokeWidth="1" />
-          <line x1="130" y1="10" x2="130" y2="160" stroke="rgba(236,232,225,0.14)" strokeWidth="1" />
-
-          {/* Concentric calibration rings */}
-          <circle cx="130" cy="85" r="64" fill="none" stroke="rgba(236,232,225,0.16)" strokeWidth="1" strokeDasharray="3 5" />
-          <circle cx="130" cy="85" r="46" fill="none" stroke="rgba(255,70,85,0.48)" strokeWidth="1.2" />
-          <circle cx="130" cy="85" r="24" fill="none" stroke="rgba(236,232,225,0.22)" strokeWidth="1" />
-
-          {/* Valorant V-chevron center emblem */}
-          <polygon points="130,69 144,85 130,101 116,85" fill="rgba(255,70,85,0.2)" stroke="#ff4655" strokeWidth="1.5" />
-          <circle cx="130" cy="85" r="3.2" fill="#ece8e1" />
-
-          {/* Corner HUD coordinate callouts */}
-          <text x="16" y="24" fill="#768079" fontSize="8.5" fontFamily="monospace" letterSpacing="1.5">
-            AZM // 000°
-          </text>
-          <text x="192" y="24" fill="#ff4655" fontSize="8.5" fontFamily="monospace" letterSpacing="1.5">
-            SCALE 1:1
-          </text>
-          <text x="16" y="156" fill="#768079" fontSize="8.5" fontFamily="monospace" letterSpacing="1.5">
-            RENDER // PBR
-          </text>
-          <text x="184" y="156" fill="#ece8e1" fontSize="8.5" fontFamily="monospace" letterSpacing="1.5">
-            LOCK // READY
-          </text>
-        </motion.svg>
-
-        {/* Rotating outer targeting ring overlay */}
-        <motion.div
-          animate={{ rotate: 360 }}
-          transition={{ duration: 28, repeat: Infinity, ease: "linear" }}
-          style={{
-            position: "absolute",
-            width: 128,
-            height: 128,
-            borderRadius: "50%",
-            borderTop: "2px solid #ff4655",
-            borderRight: "1px solid transparent",
-            borderBottom: "2px solid rgba(236,232,225,0.35)",
-            borderLeft: "1px solid transparent",
-            pointerEvents: "none",
-          }}
-        />
-      </div>
-
-      {/* 3 Clean Protocol Pillars */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {[
-          {
-            idx: "01",
-            title: "LIVE 3D MACHINE MODELS",
-            desc: "Inspect real multi-part mechanical assemblies directly inside the browser.",
-          },
-          {
-            idx: "02",
-            title: "KINEMATIC CUTAWAYS",
-            desc: "Open hoods, cycle discharge gates, explode subassemblies, and trace drives.",
-          },
-          {
-            idx: "03",
-            title: "MODULAR PLANT FLEET",
-            desc: "Expandable multi-machine roster engineered for maintenance and safety checks.",
-          },
-        ].map((row) => (
-          <div
-            key={row.idx}
-            style={{
-              display: "grid",
-              gridTemplateColumns: "34px 1fr",
-              gap: 10,
-              alignItems: "start",
-              padding: "9px 11px",
-              background: "rgba(15,25,35,0.78)",
-              borderLeft: "2px solid #ff4655",
-            }}
-          >
-            <span
-              style={{
-                fontFamily: MONO_FONT,
-                fontSize: 11,
-                fontWeight: 700,
-                color: "#ff4655",
-                paddingTop: 1,
-              }}
-            >
-              {row.idx} //
-            </span>
-            <div>
-              <div
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: 800,
-                  letterSpacing: "0.1em",
-                  color: "#ece8e1",
-                }}
-              >
-                {row.title}
-              </div>
-              <div style={{ fontSize: 11.5, color: "#9ba6a0", marginTop: 2, lineHeight: 1.4 }}>
-                {row.desc}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -566,7 +378,6 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
     sendPreviewMessage({ type: "teka-preview-focus", focus: "overview" });
   };
 
-  // Support Valorant-style keyboard shortcuts Q / E / C / X while in Machine Select
   useEffect(() => {
     if (stage !== "select") return;
     const onKey = (e: KeyboardEvent) => {
@@ -689,7 +500,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
         width: "100%",
         backgroundColor: "#0f1923",
         backgroundImage:
-          "radial-gradient(circle at 68% 36%, rgba(30,48,66,0.58) 0%, rgba(15,25,35,0.94) 56%, #091017 100%), linear-gradient(rgba(236,232,225,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(236,232,225,0.03) 1px, transparent 1px)",
+          "radial-gradient(circle at 68% 42%, rgba(30,48,66,0.52) 0%, rgba(15,25,35,0.95) 56%, #080e15 100%), linear-gradient(rgba(236,232,225,0.028) 1px, transparent 1px), linear-gradient(90deg, rgba(236,232,225,0.028) 1px, transparent 1px)",
         backgroundSize: "100% 100%, 56px 56px, 56px 56px",
         color: "#ece8e1",
         display: "flex",
@@ -700,7 +511,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
         fontFamily: "'Inter', 'Segoe UI', system-ui, sans-serif",
       }}
     >
-      {/* Valorant Architectural Geometric Diagonal Shards */}
+      {/* Valorant Architectural Diagonal Shards */}
       <div
         aria-hidden="true"
         style={{
@@ -722,20 +533,8 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
           left: -100,
           width: 480,
           height: 480,
-          background: "linear-gradient(45deg, rgba(255,70,85,0.1), transparent 64%)",
+          background: "linear-gradient(45deg, rgba(255,70,85,0.09), transparent 64%)",
           clipPath: "polygon(0 20%, 82% 0, 100% 80%, 18% 100%)",
-          pointerEvents: "none",
-        }}
-      />
-      <div
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          top: 52,
-          left: 0,
-          right: 0,
-          height: 1,
-          background: "linear-gradient(90deg, transparent, rgba(255,70,85,0.45), transparent)",
           pointerEvents: "none",
         }}
       />
@@ -747,12 +546,12 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
           zIndex: 20,
           height: 52,
           flexShrink: 0,
-          display: "flex",
+          display: "grid",
+          gridTemplateColumns: "1fr auto 1fr",
           alignItems: "center",
-          justifyContent: "space-between",
           padding: "0 28px",
           borderBottom: "1px solid rgba(236,232,225,0.14)",
-          background: "rgba(11,18,26,0.92)",
+          background: "rgba(10,16,23,0.94)",
           backdropFilter: "blur(8px)",
         }}
       >
@@ -824,13 +623,13 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
         </div>
 
         {/* Center Valorant Mode Tabs */}
-        <div style={{ display: "flex", alignItems: "center", gap: 28, height: "100%" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 32, height: 52 }}>
           <button
             type="button"
             onClick={() => setStage("welcome")}
             style={{
               height: "100%",
-              padding: "0 6px",
+              padding: "0 8px",
               background: "transparent",
               border: "none",
               borderBottom: stage === "welcome" ? "2.5px solid #ff4655" : "2.5px solid transparent",
@@ -850,7 +649,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
             onClick={() => setStage("select")}
             style={{
               height: "100%",
-              padding: "0 6px",
+              padding: "0 8px",
               background: "transparent",
               border: "none",
               borderBottom: stage === "select" ? "2.5px solid #ff4655" : "2.5px solid transparent",
@@ -871,6 +670,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
           style={{
             display: "flex",
             alignItems: "center",
+            justifyContent: "flex-end",
             gap: 8,
             fontFamily: MONO_FONT,
             fontSize: 11,
@@ -893,7 +693,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
 
       <AnimatePresence mode="wait">
         {stage === "welcome" ? (
-          /* STAGE 1: HIGH-CRAFT VALORANT LOBBY WELCOME SCREEN (NO MIXER IMAGE, NO QUIZ) */
+          /* STAGE 1: VALORANT LOBBY WELCOME SCREEN WITH MOVING 3D CHAOTIC METAL STRUCTURE */
           <motion.main
             key="welcome-stage"
             initial={{ opacity: 0, y: 8 }}
@@ -905,13 +705,13 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
               zIndex: 5,
               flex: 1,
               minHeight: 0,
-              maxWidth: 1280,
+              maxWidth: 1320,
               width: "100%",
               margin: "0 auto",
-              padding: "20px 36px",
+              padding: "16px 36px",
               display: "grid",
-              gridTemplateColumns: "minmax(340px, 1.15fr) minmax(300px, 0.85fr)",
-              gap: 44,
+              gridTemplateColumns: "minmax(340px, 1.05fr) minmax(360px, 0.95fr)",
+              gap: 28,
               alignItems: "center",
             }}
           >
@@ -927,7 +727,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                 fontSize: "clamp(110px, 17vw, 220px)",
                 fontWeight: 900,
                 letterSpacing: "0.05em",
-                color: "rgba(236,232,225,0.032)",
+                color: "rgba(236,232,225,0.03)",
                 textTransform: "uppercase",
                 userSelect: "none",
                 pointerEvents: "none",
@@ -938,7 +738,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
               PROTOCOL // 3D
             </div>
 
-            {/* LEFT HERO STACK */}
+            {/* LEFT HERO COMMAND STACK */}
             <div style={{ position: "relative", zIndex: 2, display: "flex", flexDirection: "column", gap: 20 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <span
@@ -1140,13 +940,37 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
               </div>
             </div>
 
-            {/* RIGHT TACTICAL VALORANT HUD DOSSIER (NO MIXER IMAGE) */}
-            <div style={{ position: "relative", zIndex: 2, display: "flex", justifyContent: "flex-end" }}>
-              <ValorantTacticalReticle />
+            {/* RIGHT CENTERPIECE: MOVING 3D CHAOTIC METAL STRUCTURE (NO WINDOW BOX) */}
+            <div
+              style={{
+                position: "relative",
+                zIndex: 2,
+                width: "100%",
+                height: "100%",
+                minHeight: 440,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              {/* Soft Ambient Red Backglow Behind Sculpture */}
+              <div
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  width: 340,
+                  height: 340,
+                  borderRadius: "50%",
+                  background: "radial-gradient(circle, rgba(255,70,85,0.2) 0%, transparent 70%)",
+                  filter: "blur(24px)",
+                  pointerEvents: "none",
+                }}
+              />
+              <ChaoticMetalSculpture />
             </div>
           </motion.main>
         ) : (
-          /* STAGE 2: VALORANT AGENT-SELECT WITH LIVE 3D TEKA MODEL INSIDE */
+          /* STAGE 2: STUNNING & ALIGNED VALORANT AGENT SELECT (LOCK IN BUTTON ON LEFT SIDE + LIVE 3D TEKA MODEL) */
           <motion.div
             key="select-stage"
             initial={{ opacity: 0, y: 8 }}
@@ -1167,256 +991,355 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                 zIndex: 5,
                 flex: 1,
                 minHeight: 0,
-                maxWidth: 1380,
+                maxWidth: 1400,
                 width: "100%",
                 margin: "0 auto",
-                padding: "12px 28px 6px",
+                padding: "16px 28px 12px",
                 display: "grid",
-                gridTemplateColumns: "minmax(310px, 370px) minmax(0, 1fr)",
+                gridTemplateColumns: "392px minmax(0, 1fr)",
                 gap: 24,
                 alignItems: "stretch",
               }}
             >
-              {/* LEFT COLUMN: VALORANT AGENT-STYLE DOSSIER & SUBSYSTEM TRIGGERS */}
+              {/* LEFT SIDE: ALIGNED VALORANT DOSSIER + SUBSYSTEMS + LOCK-IN BUTTON */}
               <AnimatePresence mode="wait">
-                <motion.section
+                <motion.aside
                   key={selected.id}
-                  initial={{ opacity: 0, x: -10 }}
+                  initial={{ opacity: 0, x: -12 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 8 }}
                   transition={{ duration: 0.16 }}
                   style={{
+                    position: "relative",
                     display: "flex",
                     flexDirection: "column",
-                    justifyContent: "center",
-                    gap: 13,
+                    justifyContent: "space-between",
+                    padding: "20px 22px",
+                    background: "linear-gradient(180deg, rgba(11,18,26,0.92), rgba(11,18,26,0.78))",
+                    borderTop: "1px solid rgba(236,232,225,0.14)",
+                    borderRight: "1px solid rgba(236,232,225,0.1)",
+                    borderBottom: "1px solid rgba(236,232,225,0.14)",
+                    borderLeft: "3px solid #ff4655",
+                    clipPath: "polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%)",
                   }}
                 >
-                  <div>
-                    <div
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 8,
-                        fontFamily: MONO_FONT,
-                        fontSize: 10.5,
-                        fontWeight: 700,
-                        letterSpacing: "0.2em",
-                        color: "#ff4655",
-                        textTransform: "uppercase",
-                        marginBottom: 4,
-                      }}
-                    >
-                      <Crosshair size={13} /> {selected.code} // {selected.role}
-                    </div>
-
-                    <h1
-                      style={{
-                        margin: 0,
-                        fontSize: "clamp(42px, 4.6vw, 60px)",
-                        fontWeight: 900,
-                        lineHeight: 0.9,
-                        letterSpacing: "0.01em",
-                        textTransform: "uppercase",
-                        color: "#ece8e1",
-                        fontFamily: DISPLAY_FONT,
-                      }}
-                    >
-                      {selected.name}
-                    </h1>
-                  </div>
-
-                  <div
-                    style={{
-                      borderLeft: "2.5px solid #ff4655",
-                      paddingLeft: 13,
-                      fontSize: 13,
-                      lineHeight: 1.5,
-                      color: "#b7c0ba",
-                    }}
-                  >
-                    {selected.summary}
-                  </div>
-
-                  {/* Telemetry Spec Strip */}
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "repeat(3, 1fr)",
-                      background: "rgba(11,18,26,0.72)",
-                      borderTop: "1px solid rgba(236,232,225,0.14)",
-                      borderBottom: "1px solid rgba(236,232,225,0.14)",
-                    }}
-                  >
-                    {selected.specs.map((sp, idx) => (
-                      <div
-                        key={sp.label}
-                        style={{
-                          padding: "9px 10px",
-                          borderRight: idx < 2 ? "1px solid rgba(236,232,225,0.1)" : "none",
-                        }}
-                      >
-                        <div
-                          style={{
-                            fontFamily: MONO_FONT,
-                            fontSize: 9,
-                            letterSpacing: "0.14em",
-                            color: "#768079",
-                            fontWeight: 700,
-                          }}
-                        >
-                          {sp.label}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: 14,
-                            fontWeight: 800,
-                            color: "#ece8e1",
-                            marginTop: 2,
-                            fontFamily: MONO_FONT,
-                          }}
-                        >
-                          {sp.value}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Valorant [Q] [E] [C] [X] Subsystem Squares (Live 3D Focus!) */}
-                  <div>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        marginBottom: 7,
-                      }}
-                    >
+                  {/* Top Dossier Block */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                       <span
                         style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 7,
                           fontFamily: MONO_FONT,
-                          fontSize: 10,
-                          letterSpacing: "0.16em",
-                          color: "#8b978f",
+                          fontSize: 10.5,
                           fontWeight: 700,
+                          letterSpacing: "0.18em",
+                          color: "#ff4655",
                           textTransform: "uppercase",
                         }}
                       >
-                        Subsystems // Click to Inspect 3D
+                        <Crosshair size={13} /> {selected.code} // {selected.role}
                       </span>
-                      {selected.id === "teka-thz-4500a" && (
-                        <button
-                          type="button"
-                          onClick={handleResetCamera}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 4,
-                            padding: "2px 7px",
-                            background: "transparent",
-                            border: "1px solid rgba(236,232,225,0.22)",
-                            color: "#ece8e1",
-                            fontFamily: MONO_FONT,
-                            fontSize: 9.5,
-                            letterSpacing: "0.08em",
-                            cursor: "pointer",
-                          }}
-                        >
-                          <RotateCcw size={10} /> RESET VIEW
-                        </button>
-                      )}
+                      <span
+                        style={{
+                          fontFamily: MONO_FONT,
+                          fontSize: 9.5,
+                          fontWeight: 800,
+                          letterSpacing: "0.12em",
+                          padding: "2px 7px",
+                          background: isReady ? "rgba(46,229,157,0.14)" : "rgba(236,232,225,0.08)",
+                          color: isReady ? "#2ee59d" : "#8b978f",
+                          border: isReady
+                            ? "1px solid rgba(46,229,157,0.45)"
+                            : "1px solid rgba(236,232,225,0.18)",
+                        }}
+                      >
+                        {isReady ? "ONLINE" : "LOCKED"}
+                      </span>
                     </div>
 
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
-                      {selected.abilities.map((ab, idx) => {
-                        const active = idx === activeAbilityIdx;
-                        return (
-                          <button
-                            key={ab.key}
-                            type="button"
-                            onClick={() => handleSelectAbility(idx)}
-                            style={{
-                              cursor: "pointer",
-                              padding: "9px 6px",
-                              background: active ? "#ece8e1" : "rgba(18,28,38,0.86)",
-                              color: active ? "#0f1923" : "#ece8e1",
-                              border: active
-                                ? "1.5px solid #ece8e1"
-                                : "1px solid rgba(236,232,225,0.2)",
-                              display: "flex",
-                              flexDirection: "column",
-                              alignItems: "center",
-                              gap: 5,
-                              transition: "all 0.14s ease",
-                            }}
-                          >
-                            <span
-                              style={{
-                                fontSize: 9.5,
-                                fontWeight: 800,
-                                fontFamily: MONO_FONT,
-                                color: active ? "#ff4655" : "#8b978f",
-                              }}
-                            >
-                              [{ab.key}]
-                            </span>
-                            <AbilityIcon kind={ab.icon} />
-                          </button>
-                        );
-                      })}
+                    <div>
+                      <h1
+                        style={{
+                          margin: 0,
+                          fontSize: 52,
+                          fontWeight: 900,
+                          lineHeight: 0.9,
+                          letterSpacing: "0.01em",
+                          textTransform: "uppercase",
+                          color: "#ece8e1",
+                          fontFamily: DISPLAY_FONT,
+                        }}
+                      >
+                        {selected.name}
+                      </h1>
+                      <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                        <span style={{ width: 44, height: 2.5, background: "#ff4655" }} />
+                        <span style={{ width: 10, height: 2.5, background: "#ece8e1" }} />
+                      </div>
                     </div>
 
-                    <div
+                    <p
                       style={{
-                        position: "relative",
-                        marginTop: 9,
-                        padding: "10px 13px",
-                        background: "rgba(11,18,26,0.9)",
-                        border: "1px solid rgba(236,232,225,0.16)",
+                        margin: 0,
+                        fontSize: 12.5,
+                        lineHeight: 1.55,
+                        color: "#b7c0ba",
                       }}
                     >
-                      <ValorantCornerBrackets color="rgba(255,70,85,0.45)" />
+                      {selected.summary}
+                    </p>
+
+                    {/* Aligned 3-Column Spec Readout */}
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(3, 1fr)",
+                        background: "rgba(15,25,35,0.82)",
+                        border: "1px solid rgba(236,232,225,0.14)",
+                      }}
+                    >
+                      {selected.specs.map((sp, idx) => (
+                        <div
+                          key={sp.label}
+                          style={{
+                            padding: "9px 10px",
+                            borderRight: idx < 2 ? "1px solid rgba(236,232,225,0.12)" : "none",
+                          }}
+                        >
+                          <div
+                            style={{
+                              fontFamily: MONO_FONT,
+                              fontSize: 9,
+                              letterSpacing: "0.14em",
+                              color: "#768079",
+                              fontWeight: 700,
+                            }}
+                          >
+                            {sp.label}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 13.5,
+                              fontWeight: 800,
+                              color: "#ece8e1",
+                              marginTop: 2,
+                              fontFamily: MONO_FONT,
+                            }}
+                          >
+                            {sp.value}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Valorant [Q] [E] [C] [X] Subsystem Controls */}
+                    <div>
                       <div
                         style={{
                           display: "flex",
-                          justifyContent: "space-between",
                           alignItems: "center",
-                          marginBottom: 4,
+                          justifyContent: "space-between",
+                          marginBottom: 8,
                         }}
                       >
                         <span
                           style={{
-                            fontSize: 12,
-                            fontWeight: 800,
-                            letterSpacing: "0.08em",
-                            color: "#ff4655",
-                          }}
-                        >
-                          {activeAbility.name}
-                        </span>
-                        <span
-                          style={{
-                            fontSize: 10,
                             fontFamily: MONO_FONT,
+                            fontSize: 10,
+                            letterSpacing: "0.16em",
                             color: "#8b978f",
+                            fontWeight: 700,
+                            textTransform: "uppercase",
                           }}
                         >
-                          {activeAbility.spec}
+                          Subsystems // Inspect 3D
                         </span>
+                        {selected.id === "teka-thz-4500a" && (
+                          <button
+                            type="button"
+                            onClick={handleResetCamera}
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 4,
+                              padding: "2px 8px",
+                              background: "transparent",
+                              border: "1px solid rgba(236,232,225,0.24)",
+                              color: "#ece8e1",
+                              fontFamily: MONO_FONT,
+                              fontSize: 9.5,
+                              letterSpacing: "0.08em",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <RotateCcw size={10} /> RESET [R]
+                          </button>
+                        )}
                       </div>
-                      <div style={{ fontSize: 12, color: "#c4ccc7", lineHeight: 1.45 }}>
-                        {activeAbility.detail}
+
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+                        {selected.abilities.map((ab, idx) => {
+                          const active = idx === activeAbilityIdx;
+                          return (
+                            <button
+                              key={ab.key}
+                              type="button"
+                              onClick={() => handleSelectAbility(idx)}
+                              style={{
+                                cursor: "pointer",
+                                height: 56,
+                                background: active ? "#ece8e1" : "rgba(21,32,44,0.88)",
+                                color: active ? "#0f1923" : "#ece8e1",
+                                border: active
+                                  ? "1.5px solid #ece8e1"
+                                  : "1px solid rgba(236,232,225,0.18)",
+                                clipPath:
+                                  "polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%)",
+                                display: "flex",
+                                flexDirection: "column",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                gap: 4,
+                                transition: "all 0.14s ease",
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: 9.5,
+                                  fontWeight: 800,
+                                  fontFamily: MONO_FONT,
+                                  color: active ? "#ff4655" : "#8b978f",
+                                }}
+                              >
+                                [{ab.key}]
+                              </span>
+                              <AbilityIcon kind={ab.icon} />
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div
+                        style={{
+                          position: "relative",
+                          marginTop: 8,
+                          padding: "10px 12px",
+                          minHeight: 72,
+                          background: "rgba(15,25,35,0.92)",
+                          border: "1px solid rgba(236,232,225,0.14)",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            marginBottom: 4,
+                          }}
+                        >
+                          <span
+                            style={{
+                              fontSize: 11.5,
+                              fontWeight: 800,
+                              letterSpacing: "0.08em",
+                              color: "#ff4655",
+                            }}
+                          >
+                            {activeAbility.name}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontFamily: MONO_FONT,
+                              color: "#8b978f",
+                            }}
+                          >
+                            {activeAbility.spec}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11.5, color: "#c4ccc7", lineHeight: 1.42 }}>
+                          {activeAbility.detail}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </motion.section>
+
+                  {/* LOCK IN BUTTON POSITIONED ON THE LEFT SIDE */}
+                  <div style={{ paddingTop: 14 }}>
+                    <div
+                      style={{
+                        padding: 4,
+                        border: isReady
+                          ? "1px solid rgba(255,70,85,0.78)"
+                          : "1px solid rgba(236,232,225,0.2)",
+                      }}
+                    >
+                      {isReady ? (
+                        <motion.button
+                          type="button"
+                          whileHover={{ scale: 1.015, backgroundColor: "#ff5a67" }}
+                          whileTap={{ scale: 0.985 }}
+                          onClick={() => setStage("launched")}
+                          style={{
+                            cursor: "pointer",
+                            width: "100%",
+                            height: 48,
+                            padding: "0 24px",
+                            border: "none",
+                            background: "#ff4655",
+                            color: "#ece8e1",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 10,
+                            fontFamily: DISPLAY_FONT,
+                            fontSize: 20,
+                            fontWeight: 800,
+                            letterSpacing: "0.22em",
+                            textTransform: "uppercase",
+                            clipPath:
+                              "polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px)",
+                            boxShadow: "0 10px 28px rgba(255,70,85,0.34)",
+                          }}
+                        >
+                          LOCK IN // DEPLOY 3D
+                        </motion.button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          style={{
+                            cursor: "not-allowed",
+                            width: "100%",
+                            height: 48,
+                            padding: "0 24px",
+                            border: "none",
+                            background: "#1c2733",
+                            color: "#768079",
+                            fontFamily: DISPLAY_FONT,
+                            fontSize: 18,
+                            fontWeight: 800,
+                            letterSpacing: "0.18em",
+                            textTransform: "uppercase",
+                            clipPath:
+                              "polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px)",
+                          }}
+                        >
+                          LOCKED // COMING SOON
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </motion.aside>
               </AnimatePresence>
 
-              {/* CENTER STAGE: REAL 3D MODEL SHOWCASE FROM TEKA 3D APP */}
+              {/* RIGHT / CENTER SEAMLESS 3D MODEL STAGE (USES REAL 3D MODEL INSIDE) */}
               <section
                 style={{
                   position: "relative",
-                  minHeight: 340,
+                  minHeight: 380,
                   display: "flex",
                   flexDirection: "column",
                   alignItems: "center",
@@ -1424,7 +1347,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                   overflow: "hidden",
                 }}
               >
-                {/* Giant Background Valorant Stencil Watermark */}
+                {/* Giant Stencil Background Title */}
                 <div
                   aria-hidden="true"
                   style={{
@@ -1433,10 +1356,10 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    fontSize: "clamp(78px, 11vw, 154px)",
+                    fontSize: "clamp(90px, 12vw, 176px)",
                     fontWeight: 900,
                     letterSpacing: "0.04em",
-                    color: "rgba(236,232,225,0.038)",
+                    color: "rgba(236,232,225,0.036)",
                     textTransform: "uppercase",
                     userSelect: "none",
                     pointerEvents: "none",
@@ -1454,27 +1377,29 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                       position: "relative",
                       width: "100%",
                       height: "100%",
-                      minHeight: 340,
+                      minHeight: 380,
                       zIndex: 2,
-                      border: "1px solid rgba(236,232,225,0.12)",
                       background: "#0f1923",
                     }}
                   >
-                    <ValorantCornerBrackets color="#ff4655" />
+                    <ValorantCornerBrackets color="rgba(255,70,85,0.75)" />
 
-                    {/* Top-Left Live 3D Indicator */}
+                    {/* Top-Left Live 3D Model Telemetry Tag */}
                     <div
                       style={{
                         position: "absolute",
-                        top: 12,
-                        left: 14,
-                        zIndex: 6,
+                        top: 14,
+                        left: 16,
+                        zIndex: 7,
                         display: "flex",
                         alignItems: "center",
                         gap: 8,
-                        padding: "5px 10px",
-                        background: "rgba(11,18,26,0.82)",
-                        border: "1px solid rgba(255,70,85,0.45)",
+                        padding: "6px 12px",
+                        background: "rgba(10,16,23,0.84)",
+                        borderLeft: "2.5px solid #ff4655",
+                        borderTop: "1px solid rgba(236,232,225,0.12)",
+                        borderRight: "1px solid rgba(236,232,225,0.12)",
+                        borderBottom: "1px solid rgba(236,232,225,0.12)",
                         pointerEvents: "none",
                       }}
                     >
@@ -1500,18 +1425,18 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                       </span>
                     </div>
 
-                    {/* Top-Right Quick Cutaway & X-Ray Stage Controls */}
+                    {/* Top-Right Quick Cutaway & X-Ray Controls */}
                     <div
                       style={{
                         position: "absolute",
-                        top: 12,
-                        right: 14,
-                        zIndex: 6,
+                        top: 14,
+                        right: 16,
+                        zIndex: 7,
                         display: "flex",
                         alignItems: "center",
                         gap: 4,
-                        padding: 3,
-                        background: "rgba(11,18,26,0.86)",
+                        padding: 4,
+                        background: "rgba(10,16,23,0.88)",
                         border: "1px solid rgba(236,232,225,0.18)",
                       }}
                     >
@@ -1530,14 +1455,14 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                             onClick={() => handlePreviewView(mode.id)}
                             style={{
                               cursor: "pointer",
-                              padding: "4px 9px",
+                              padding: "5px 11px",
                               border: "none",
                               background: active ? "#ff4655" : "transparent",
                               color: active ? "#ece8e1" : "#9ba6a0",
                               fontFamily: MONO_FONT,
                               fontSize: 10,
                               fontWeight: 700,
-                              letterSpacing: "0.08em",
+                              letterSpacing: "0.1em",
                             }}
                           >
                             {mode.label}
@@ -1549,22 +1474,34 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                         onClick={handleToggleExplode}
                         style={{
                           cursor: "pointer",
-                          padding: "4px 9px",
+                          padding: "5px 11px",
                           border: "none",
-                          borderLeft: "1px solid rgba(236,232,225,0.14)",
+                          borderLeft: "1px solid rgba(236,232,225,0.16)",
                           background: previewExplode ? "#ece8e1" : "transparent",
                           color: previewExplode ? "#0f1923" : "#9ba6a0",
                           fontFamily: MONO_FONT,
                           fontSize: 10,
                           fontWeight: 700,
-                          letterSpacing: "0.08em",
+                          letterSpacing: "0.1em",
                         }}
                       >
                         EXPLODE
                       </button>
                     </div>
 
-                    {/* REAL THREE.JS TEKA THZ 4500 A 3D SCENE */}
+                    {/* Subtle Edge Vignette Blending 3D Viewport Seamlessly Into Obsidian Backdrop */}
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        boxShadow: "inset 0 0 56px 14px #0f1923",
+                        pointerEvents: "none",
+                        zIndex: 5,
+                      }}
+                    />
+
+                    {/* ACTUAL LIVE 3D TEKA THZ 4500 A SCENE */}
                     <iframe
                       ref={previewIframeRef}
                       src={getTekaIframeUrl(true)}
@@ -1589,8 +1526,8 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                       justifyContent: "center",
                       gap: 14,
                       padding: "48px 32px",
-                      border: "1px solid rgba(236,232,225,0.14)",
-                      background: "rgba(11,18,26,0.74)",
+                      border: "1px solid rgba(236,232,225,0.12)",
+                      background: "rgba(11,18,26,0.72)",
                       width: "100%",
                       height: "100%",
                     }}
@@ -1632,88 +1569,25 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
               </section>
             </main>
 
-            {/* BOTTOM VALORANT LOCK-IN CTA & 4-SLOT MACHINE ROSTER STRIP */}
+            {/* ALIGNED BOTTOM MACHINE ROSTER DOCK */}
             <footer
               style={{
                 position: "relative",
                 zIndex: 10,
                 flexShrink: 0,
-                padding: "8px 28px 16px",
-                background: "linear-gradient(180deg, transparent, rgba(8,13,19,0.97) 36%)",
+                padding: "10px 28px 16px",
+                borderTop: "1px solid rgba(236,232,225,0.1)",
+                background: "linear-gradient(180deg, rgba(11,18,26,0.82), rgba(8,13,19,0.98))",
                 display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: 11,
+                justifyContent: "center",
               }}
             >
               <div
                 style={{
-                  padding: 4,
-                  border: isReady
-                    ? "1px solid rgba(255,70,85,0.72)"
-                    : "1px solid rgba(236,232,225,0.18)",
-                }}
-              >
-                {isReady ? (
-                  <motion.button
-                    type="button"
-                    whileHover={{ scale: 1.02, backgroundColor: "#ff5a67" }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={() => setStage("launched")}
-                    style={{
-                      cursor: "pointer",
-                      minWidth: 260,
-                      height: 44,
-                      padding: "0 36px",
-                      border: "none",
-                      background: "#ff4655",
-                      color: "#ece8e1",
-                      fontFamily: DISPLAY_FONT,
-                      fontSize: 19,
-                      fontWeight: 800,
-                      letterSpacing: "0.22em",
-                      textTransform: "uppercase",
-                      clipPath:
-                        "polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px)",
-                      boxShadow: "0 8px 26px rgba(255,70,85,0.35)",
-                    }}
-                  >
-                    LOCK IN // DEPLOY 3D
-                  </motion.button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled
-                    style={{
-                      cursor: "not-allowed",
-                      minWidth: 260,
-                      height: 44,
-                      padding: "0 36px",
-                      border: "none",
-                      background: "#1c2733",
-                      color: "#768079",
-                      fontFamily: DISPLAY_FONT,
-                      fontSize: 17,
-                      fontWeight: 800,
-                      letterSpacing: "0.18em",
-                      textTransform: "uppercase",
-                      clipPath:
-                        "polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px)",
-                    }}
-                  >
-                    LOCKED // COMING SOON
-                  </button>
-                )}
-              </div>
-
-              <div
-                style={{
-                  display: "flex",
+                  display: "grid",
+                  gridTemplateColumns: "repeat(4, minmax(150px, 210px))",
+                  gap: 12,
                   justifyContent: "center",
-                  flexWrap: "wrap",
-                  gap: 10,
-                  maxWidth: 1040,
-                  width: "100%",
                 }}
               >
                 {MACHINES.map((machine) => {
@@ -1730,11 +1604,11 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                       style={{
                         position: "relative",
                         cursor: "pointer",
-                        width: 185,
-                        padding: "9px 12px",
+                        height: 68,
+                        padding: "9px 13px",
                         textAlign: "left",
                         background: active
-                          ? "rgba(255,70,85,0.16)"
+                          ? "linear-gradient(135deg, rgba(255,70,85,0.2), rgba(20,30,42,0.95))"
                           : "rgba(15,25,35,0.9)",
                         border: active
                           ? "1.5px solid #ff4655"
@@ -1744,7 +1618,8 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                           "polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)",
                         display: "flex",
                         flexDirection: "column",
-                        gap: 4,
+                        justifyContent: "space-between",
+                        transition: "border-color 0.14s ease, background 0.14s ease",
                       }}
                     >
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -1775,33 +1650,35 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                         )}
                       </div>
 
-                      <div
-                        style={{
-                          fontFamily: DISPLAY_FONT,
-                          fontSize: 18,
-                          fontWeight: 800,
-                          letterSpacing: "0.06em",
-                          textTransform: "uppercase",
-                          lineHeight: 1.05,
-                          color: ready || active ? "#ece8e1" : "#8b978f",
-                        }}
-                      >
-                        {machine.shortName}
-                      </div>
-
-                      <div
-                        style={{
-                          fontFamily: MONO_FONT,
-                          fontSize: 9.5,
-                          letterSpacing: "0.08em",
-                          color: "#768079",
-                          textTransform: "uppercase",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {machine.role}
+                      <div>
+                        <div
+                          style={{
+                            fontFamily: DISPLAY_FONT,
+                            fontSize: 18,
+                            fontWeight: 800,
+                            letterSpacing: "0.06em",
+                            textTransform: "uppercase",
+                            lineHeight: 1.02,
+                            color: ready || active ? "#ece8e1" : "#8b978f",
+                          }}
+                        >
+                          {machine.shortName}
+                        </div>
+                        <div
+                          style={{
+                            fontFamily: MONO_FONT,
+                            fontSize: 9,
+                            letterSpacing: "0.08em",
+                            color: "#768079",
+                            textTransform: "uppercase",
+                            marginTop: 2,
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
+                          {machine.role}
+                        </div>
                       </div>
                     </button>
                   );
