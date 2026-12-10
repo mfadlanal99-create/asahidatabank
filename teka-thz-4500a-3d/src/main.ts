@@ -96,7 +96,19 @@ if (isSelectEmbed) {
     }
   });
 
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    const upper = e.key.toUpperCase();
+    if (['Q', 'E', 'C', 'X', 'R', 'ARROWLEFT', 'ARROWRIGHT', '1', '2', '3', '4', 'ENTER'].includes(upper)) {
+      window.parent?.postMessage({ type: 'teka-preview-keydown', key: e.key }, '*');
+    }
+  });
+
   studio.start();
+  requestAnimationFrame(() => {
+    window.parent?.postMessage({ type: 'teka-preview-ready' }, '*');
+  });
 } else {
   const studio = new StudioScene(canvasHost, mixer);
   new AppController(hudHost, mixer, studio);

@@ -13,6 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { ChaoticFerrofluid } from "./ChaoticFerrofluid";
+import { LockedMachinePreview } from "./LockedMachinePreview";
 
 interface SubsystemAbility {
   key: string;
@@ -336,8 +337,10 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
   const [activeAbilityIdx, setActiveAbilityIdx] = useState<number>(0);
   const [previewView, setPreviewView] = useState<"solid" | "open_hood" | "xray">("solid");
   const [previewExplode, setPreviewExplode] = useState<boolean>(false);
+  const [isPreviewReady, setIsPreviewReady] = useState<boolean>(false);
 
   const previewIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const shortcutHandlerRef = useRef<(rawKey: string) => void>(() => {});
 
   const selected = MACHINES.find((m) => m.id === selectedId) ?? MACHINES[0];
   const activeAbility = selected.abilities[activeAbilityIdx] ?? selected.abilities[0];
@@ -378,21 +381,62 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
     sendPreviewMessage({ type: "teka-preview-focus", focus: "overview" });
   };
 
+  shortcutHandlerRef.current = (rawKey: string) => {
+    const k = rawKey.toUpperCase();
+    const idx = selected.abilities.findIndex((a) => a.key === k);
+    if (idx >= 0) {
+      handleSelectAbility(idx);
+      return;
+    }
+    if (k === "R") {
+      handleResetCamera();
+      return;
+    }
+    if (k === "ARROWLEFT" || k === "ARROWRIGHT") {
+      const curIdx = MACHINES.findIndex((m) => m.id === selected.id);
+      const step = k === "ARROWRIGHT" ? 1 : -1;
+      const nextIdx = (curIdx + step + MACHINES.length) % MACHINES.length;
+      setSelectedId(MACHINES[nextIdx].id);
+      setActiveAbilityIdx(0);
+      return;
+    }
+    if (k >= "1" && k <= String(MACHINES.length)) {
+      const slotIdx = Number(k) - 1;
+      setSelectedId(MACHINES[slotIdx].id);
+      setActiveAbilityIdx(0);
+      return;
+    }
+    if (k === "ENTER" && isReady) {
+      setStage("launched");
+    }
+  };
+
   useEffect(() => {
-    if (stage !== "select") return;
+    if (stage !== "select") {
+      setIsPreviewReady(false);
+      return;
+    }
     const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      const k = e.key.toUpperCase();
-      const idx = selected.abilities.findIndex((a) => a.key === k);
-      if (idx >= 0) {
-        handleSelectAbility(idx);
-      } else if (k === "R") {
-        handleResetCamera();
+      shortcutHandlerRef.current(e.key);
+    };
+    const onMessage = (ev: MessageEvent) => {
+      const data = ev.data;
+      if (!data || typeof data !== "object") return;
+      if (data.type === "teka-preview-ready") {
+        setIsPreviewReady(true);
+      } else if (data.type === "teka-preview-keydown" && typeof data.key === "string") {
+        shortcutHandlerRef.current(data.key);
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [stage, selected]);
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("message", onMessage);
+    };
+  }, [stage]);
 
   if (stage === "launched") {
     return (
@@ -494,6 +538,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
 
   return (
     <div
+      className="teka-hub-root"
       style={{
         minHeight: "100vh",
         height: "100vh",
@@ -511,6 +556,50 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
         fontFamily: "'Inter', 'Segoe UI', system-ui, sans-serif",
       }}
     >
+      <style>{`
+        @keyframes tekaScanSweep {
+          0% { transform: translateY(-20%); opacity: 0; }
+          15% { opacity: 0.9; }
+          85% { opacity: 0.9; }
+          100% { transform: translateY(420%); opacity: 0; }
+        }
+        @media (max-height: 820px) {
+          .teka-select-aside {
+            overflow-y: auto !important;
+            padding: 14px 18px !important;
+          }
+          .teka-select-title {
+            font-size: 40px !important;
+          }
+          .teka-roster-footer {
+            padding: 8px 20px 12px !important;
+          }
+          .teka-roster-card {
+            height: 60px !important;
+            padding: 7px 11px !important;
+          }
+        }
+        @media (max-width: 960px) {
+          .teka-hub-root {
+            height: auto !important;
+            min-height: 100vh !important;
+            overflow-y: auto !important;
+          }
+          .teka-welcome-main,
+          .teka-select-main {
+            grid-template-columns: 1fr !important;
+            padding: 16px 18px !important;
+          }
+          .teka-select-stage {
+            min-height: 360px !important;
+            height: 400px !important;
+          }
+          .teka-roster-grid {
+            grid-template-columns: repeat(2, minmax(140px, 1fr)) !important;
+            width: 100%;
+          }
+        }
+      `}</style>
       {/* Valorant Architectural Diagonal Shards */}
       <div
         aria-hidden="true"
@@ -696,6 +785,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
           /* STAGE 1: VALORANT LOBBY WELCOME SCREEN WITH INTERACTIVE 3D CHAOTIC FERROFLUID */
           <motion.main
             key="welcome-stage"
+            className="teka-welcome-main"
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
@@ -993,6 +1083,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
             }}
           >
             <main
+              className="teka-select-main"
               style={{
                 position: "relative",
                 zIndex: 5,
@@ -1012,6 +1103,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
               <AnimatePresence mode="wait">
                 <motion.aside
                   key={selected.id}
+                  className="teka-select-aside"
                   initial={{ opacity: 0, x: -12 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 8 }}
@@ -1068,6 +1160,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
 
                     <div>
                       <h1
+                        className="teka-select-title"
                         style={{
                           margin: 0,
                           fontSize: 52,
@@ -1342,8 +1435,9 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                 </motion.aside>
               </AnimatePresence>
 
-              {/* RIGHT / CENTER SEAMLESS 3D MODEL STAGE (USES REAL 3D MODEL INSIDE) */}
+              {/* RIGHT / CENTER SEAMLESS 3D MODEL STAGE (PRE-LOADED LIVE 3D + HOLOGRAM WIREFRAMES FOR LOCKED SLOTS) */}
               <section
+                className="teka-select-stage"
                 style={{
                   position: "relative",
                   minHeight: 380,
@@ -1378,198 +1472,305 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                   {selected.shortName}
                 </div>
 
-                {selected.id === "teka-thz-4500a" ? (
+                {/* PERSISTENT PRE-LOADED LIVE 3D TEKA THZ 4500 A STAGE */}
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    width: "100%",
+                    height: "100%",
+                    zIndex: selected.id === "teka-thz-4500a" ? 4 : 0,
+                    opacity: selected.id === "teka-thz-4500a" ? 1 : 0,
+                    pointerEvents: selected.id === "teka-thz-4500a" ? "auto" : "none",
+                    transition: "opacity 0.2s ease",
+                    background: "#0f1923",
+                  }}
+                >
+                  <ValorantCornerBrackets color="rgba(255,70,85,0.75)" />
+
+                  {/* Top-Left Live 3D Model Telemetry Tag */}
                   <div
                     style={{
-                      position: "relative",
-                      width: "100%",
-                      height: "100%",
-                      minHeight: 380,
-                      zIndex: 2,
-                      background: "#0f1923",
-                    }}
-                  >
-                    <ValorantCornerBrackets color="rgba(255,70,85,0.75)" />
-
-                    {/* Top-Left Live 3D Model Telemetry Tag */}
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: 14,
-                        left: 16,
-                        zIndex: 7,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 8,
-                        padding: "6px 12px",
-                        background: "rgba(10,16,23,0.84)",
-                        borderLeft: "2.5px solid #ff4655",
-                        borderTop: "1px solid rgba(236,232,225,0.12)",
-                        borderRight: "1px solid rgba(236,232,225,0.12)",
-                        borderBottom: "1px solid rgba(236,232,225,0.12)",
-                        pointerEvents: "none",
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: 7,
-                          height: 7,
-                          borderRadius: "50%",
-                          background: "#ff4655",
-                          boxShadow: "0 0 8px #ff4655",
-                        }}
-                      />
-                      <span
-                        style={{
-                          fontFamily: MONO_FONT,
-                          fontSize: 10,
-                          fontWeight: 700,
-                          letterSpacing: "0.14em",
-                          color: "#ece8e1",
-                        }}
-                      >
-                        LIVE 3D MODEL // DRAG TO ORBIT · SCROLL TO ZOOM
-                      </span>
-                    </div>
-
-                    {/* Top-Right Quick Cutaway & X-Ray Controls */}
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: 14,
-                        right: 16,
-                        zIndex: 7,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4,
-                        padding: 4,
-                        background: "rgba(10,16,23,0.88)",
-                        border: "1px solid rgba(236,232,225,0.18)",
-                      }}
-                    >
-                      {(
-                        [
-                          { id: "solid", label: "SOLID" },
-                          { id: "open_hood", label: "OPEN HOOD" },
-                          { id: "xray", label: "X-RAY" },
-                        ] as const
-                      ).map((mode) => {
-                        const active = previewView === mode.id;
-                        return (
-                          <button
-                            key={mode.id}
-                            type="button"
-                            onClick={() => handlePreviewView(mode.id)}
-                            style={{
-                              cursor: "pointer",
-                              padding: "5px 11px",
-                              border: "none",
-                              background: active ? "#ff4655" : "transparent",
-                              color: active ? "#ece8e1" : "#9ba6a0",
-                              fontFamily: MONO_FONT,
-                              fontSize: 10,
-                              fontWeight: 700,
-                              letterSpacing: "0.1em",
-                            }}
-                          >
-                            {mode.label}
-                          </button>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        onClick={handleToggleExplode}
-                        style={{
-                          cursor: "pointer",
-                          padding: "5px 11px",
-                          border: "none",
-                          borderLeft: "1px solid rgba(236,232,225,0.16)",
-                          background: previewExplode ? "#ece8e1" : "transparent",
-                          color: previewExplode ? "#0f1923" : "#9ba6a0",
-                          fontFamily: MONO_FONT,
-                          fontSize: 10,
-                          fontWeight: 700,
-                          letterSpacing: "0.1em",
-                        }}
-                      >
-                        EXPLODE
-                      </button>
-                    </div>
-
-                    {/* Subtle Edge Vignette Blending 3D Viewport Seamlessly Into Obsidian Backdrop */}
-                    <div
-                      aria-hidden="true"
-                      style={{
-                        position: "absolute",
-                        inset: 0,
-                        boxShadow: "inset 0 0 56px 14px #0f1923",
-                        pointerEvents: "none",
-                        zIndex: 5,
-                      }}
-                    />
-
-                    {/* ACTUAL LIVE 3D TEKA THZ 4500 A SCENE */}
-                    <iframe
-                      ref={previewIframeRef}
-                      src={getTekaIframeUrl(true)}
-                      title="TEKA THZ 4500 A Live 3D Showcase"
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        border: "none",
-                        display: "block",
-                        background: "#0f1923",
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <div
-                    style={{
-                      position: "relative",
-                      zIndex: 2,
+                      position: "absolute",
+                      top: 14,
+                      left: 16,
+                      zIndex: 7,
                       display: "flex",
-                      flexDirection: "column",
                       alignItems: "center",
-                      justifyContent: "center",
-                      gap: 14,
-                      padding: "48px 32px",
-                      border: "1px solid rgba(236,232,225,0.12)",
-                      background: "rgba(11,18,26,0.72)",
-                      width: "100%",
-                      height: "100%",
+                      gap: 8,
+                      padding: "6px 12px",
+                      background: "rgba(10,16,23,0.84)",
+                      borderLeft: "2.5px solid #ff4655",
+                      borderTop: "1px solid rgba(236,232,225,0.12)",
+                      borderRight: "1px solid rgba(236,232,225,0.12)",
+                      borderBottom: "1px solid rgba(236,232,225,0.12)",
+                      pointerEvents: "none",
                     }}
                   >
-                    <ValorantCornerBrackets color="rgba(236,232,225,0.28)" />
-                    <div
+                    <span
                       style={{
-                        width: 96,
-                        height: 96,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        border: "1px solid rgba(236,232,225,0.28)",
-                        background: "rgba(15,25,35,0.85)",
-                        clipPath:
-                          "polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px)",
+                        width: 7,
+                        height: 7,
+                        borderRadius: "50%",
+                        background: isPreviewReady ? "#2ee59d" : "#ff4655",
+                        boxShadow: isPreviewReady ? "0 0 8px #2ee59d" : "0 0 8px #ff4655",
+                      }}
+                    />
+                    <span
+                      style={{
+                        fontFamily: MONO_FONT,
+                        fontSize: 10,
+                        fontWeight: 700,
+                        letterSpacing: "0.14em",
                         color: "#ece8e1",
                       }}
                     >
-                      <Lock size={32} strokeWidth={1.6} />
-                    </div>
-                    <div
+                      {isPreviewReady
+                        ? "LIVE 3D MODEL // DRAG TO ORBIT · SCROLL TO ZOOM"
+                        : "INITIALIZING 3D CAD SCENE..."}
+                    </span>
+                  </div>
+
+                  {/* Top-Right Quick Cutaway & X-Ray Controls */}
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: 14,
+                      right: 16,
+                      zIndex: 7,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 4,
+                      padding: 4,
+                      background: "rgba(10,16,23,0.88)",
+                      border: "1px solid rgba(236,232,225,0.18)",
+                    }}
+                  >
+                    {(
+                      [
+                        { id: "solid", label: "SOLID" },
+                        { id: "open_hood", label: "OPEN HOOD" },
+                        { id: "xray", label: "X-RAY" },
+                      ] as const
+                    ).map((mode) => {
+                      const active = previewView === mode.id;
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => handlePreviewView(mode.id)}
+                          style={{
+                            cursor: "pointer",
+                            padding: "5px 11px",
+                            border: "none",
+                            background: active ? "#ff4655" : "transparent",
+                            color: active ? "#ece8e1" : "#9ba6a0",
+                            fontFamily: MONO_FONT,
+                            fontSize: 10,
+                            fontWeight: 700,
+                            letterSpacing: "0.1em",
+                          }}
+                        >
+                          {mode.label}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={handleToggleExplode}
                       style={{
+                        cursor: "pointer",
+                        padding: "5px 11px",
+                        border: "none",
+                        borderLeft: "1px solid rgba(236,232,225,0.16)",
+                        background: previewExplode ? "#ece8e1" : "transparent",
+                        color: previewExplode ? "#0f1923" : "#9ba6a0",
                         fontFamily: MONO_FONT,
-                        fontSize: 12,
-                        letterSpacing: "0.2em",
-                        color: "#ff4655",
+                        fontSize: 10,
                         fontWeight: 700,
+                        letterSpacing: "0.1em",
                       }}
                     >
-                      MODEL LOCKED // IN DEVELOPMENT
+                      EXPLODE
+                    </button>
+                  </div>
+
+                  {/* Subtle Edge Vignette Blending 3D Viewport Seamlessly Into Obsidian Backdrop */}
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      boxShadow: "inset 0 0 56px 14px #0f1923",
+                      pointerEvents: "none",
+                      zIndex: 5,
+                    }}
+                  />
+
+                  {/* Tactical Scan-Line Loader Until First 3D Frame Renders */}
+                  <AnimatePresence>
+                    {!isPreviewReady && (
+                      <motion.div
+                        initial={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.28 }}
+                        style={{
+                          position: "absolute",
+                          inset: 0,
+                          zIndex: 6,
+                          background: "rgba(11,18,26,0.92)",
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 12,
+                          overflow: "hidden",
+                          pointerEvents: "none",
+                        }}
+                      >
+                        <div
+                          style={{
+                            position: "absolute",
+                            left: 0,
+                            right: 0,
+                            height: "24%",
+                            background:
+                              "linear-gradient(180deg, transparent, rgba(255,70,85,0.16), transparent)",
+                            animation: "tekaScanSweep 1.6s linear infinite",
+                          }}
+                        />
+                        <Crosshair size={28} color="#ff4655" />
+                        <span
+                          style={{
+                            fontFamily: MONO_FONT,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            letterSpacing: "0.2em",
+                            color: "#ece8e1",
+                          }}
+                        >
+                          SYNCING 3D CAD GEOMETRY // THZ 4500 A
+                        </span>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {/* ACTUAL LIVE 3D TEKA THZ 4500 A SCENE */}
+                  <iframe
+                    ref={previewIframeRef}
+                    src={getTekaIframeUrl(true)}
+                    title="TEKA THZ 4500 A Live 3D Showcase"
+                    onLoad={() => {
+                      window.setTimeout(() => setIsPreviewReady(true), 600);
+                    }}
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      border: "none",
+                      display: "block",
+                      background: "#0f1923",
+                    }}
+                  />
+                </div>
+
+                {/* HOLOGRAPHIC WIREFRAME CAD STAGE FOR LOCKED SLOTS 02-04 */}
+                {selected.id !== "teka-thz-4500a" && (
+                  <div
+                    style={{
+                      position: "relative",
+                      zIndex: 4,
+                      width: "100%",
+                      height: "100%",
+                      border: "1px solid rgba(236,232,225,0.12)",
+                      background: "rgba(11,18,26,0.72)",
+                      display: "flex",
+                      flexDirection: "column",
+                      justifyContent: "space-between",
+                      padding: 16,
+                    }}
+                  >
+                    <ValorantCornerBrackets color="rgba(236,232,225,0.28)" />
+                    <LockedMachinePreview machineId={selected.id} />
+
+                    <div
+                      style={{
+                        position: "relative",
+                        zIndex: 2,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 10,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 8,
+                          padding: "6px 12px",
+                          background: "rgba(10,16,23,0.84)",
+                          borderLeft: "2.5px solid #ff4655",
+                          borderTop: "1px solid rgba(236,232,225,0.12)",
+                          borderRight: "1px solid rgba(236,232,225,0.12)",
+                          borderBottom: "1px solid rgba(236,232,225,0.12)",
+                        }}
+                      >
+                        <Lock size={12} color="#ff4655" />
+                        <span
+                          style={{
+                            fontFamily: MONO_FONT,
+                            fontSize: 10,
+                            fontWeight: 700,
+                            letterSpacing: "0.14em",
+                            color: "#ece8e1",
+                          }}
+                        >
+                          WIREFRAME BLUEPRINT // {selected.code} RESERVED
+                        </span>
+                      </div>
+
+                      <span
+                        style={{
+                          padding: "5px 10px",
+                          background: "rgba(10,16,23,0.84)",
+                          border: "1px solid rgba(236,232,225,0.16)",
+                          fontFamily: MONO_FONT,
+                          fontSize: 9.5,
+                          letterSpacing: "0.14em",
+                          color: "#8b978f",
+                        }}
+                      >
+                        CAD TWIN IN PIPELINE
+                      </span>
                     </div>
-                    <div style={{ fontSize: 12.5, color: "#8b978f", textAlign: "center", maxWidth: 340 }}>
-                      Reserved slot for upcoming realistic 3D CAD twin. Select{" "}
-                      <strong style={{ color: "#ece8e1" }}>THZ 4500 A</strong> below to inspect and deploy.
+
+                    <div
+                      style={{
+                        position: "relative",
+                        zIndex: 2,
+                        alignSelf: "flex-start",
+                        padding: "10px 14px",
+                        background: "rgba(10,16,23,0.86)",
+                        border: "1px solid rgba(236,232,225,0.14)",
+                        maxWidth: 390,
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontFamily: MONO_FONT,
+                          fontSize: 10.5,
+                          letterSpacing: "0.16em",
+                          color: "#ff4655",
+                          fontWeight: 700,
+                          marginBottom: 4,
+                        }}
+                      >
+                        MODEL LOCKED // IN DEVELOPMENT
+                      </div>
+                      <div style={{ fontSize: 12, color: "#b7c0ba", lineHeight: 1.45 }}>
+                        Schematic CAD ghost active. Switch back to{" "}
+                        <strong style={{ color: "#ece8e1" }}>THZ 4500 A</strong> [1] to inspect live 3D assemblies or deploy.
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1578,6 +1779,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
 
             {/* ALIGNED BOTTOM MACHINE ROSTER DOCK */}
             <footer
+              className="teka-roster-footer"
               style={{
                 position: "relative",
                 zIndex: 10,
@@ -1590,6 +1792,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
               }}
             >
               <div
+                className="teka-roster-grid"
                 style={{
                   display: "grid",
                   gridTemplateColumns: "repeat(4, minmax(150px, 210px))",
@@ -1603,6 +1806,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                   return (
                     <button
                       key={machine.id}
+                      className="teka-roster-card"
                       type="button"
                       onClick={() => {
                         setSelectedId(machine.id);
