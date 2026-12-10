@@ -357,7 +357,7 @@ export function PortalSelector({
             <div>
               <h2 style={{ margin: "0 0 6px", fontSize: 21, fontWeight: 700 }}>TEKA THZ 4500 A</h2>
               <p style={{ margin: 0, fontSize: 13.5, color: "var(--text-secondary)", lineHeight: 1.55 }}>
-                Interactive 3D turbine pan mixer trainer: 110 kW drive motor, bevel-planetary gearbox, hydraulic gate, safety interlocks, and team quiz.
+                Interactive 3D turbine pan mixer trainer: 110 kW drive motor, bevel-planetary gearbox, hydraulic gate, and safety interlocks.
               </p>
             </div>
 
@@ -378,7 +378,7 @@ export function PortalSelector({
 
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
-                <Wrench size={14} /> 3D &amp; Quiz
+                <Wrench size={14} /> 3D Inspection
               </span>
               <span className="gm-btn gm-btn-aurora gm-btn-sm">
                 Open Mixer 3D <ArrowRight size={14} />

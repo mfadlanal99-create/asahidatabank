@@ -61,6 +61,7 @@ export class StudioScene {
   } | null = null;
 
   private pinsVisible = true;
+  private readonly embedSelect: boolean;
   private rafId = 0;
   private resizeObs?: ResizeObserver;
   private lastTimeMs = performance.now();
@@ -71,18 +72,24 @@ export class StudioScene {
   public onFrameTick?: (stats: { drawCalls: number; fps: number }) => void;
   public onCameraManualMove?: () => void;
 
-  constructor(container: HTMLElement, mixer: TekaMixerAssembly) {
+  constructor(container: HTMLElement, mixer: TekaMixerAssembly, options?: { embedSelect?: boolean }) {
     this.container = container;
     this.mixer = mixer;
+    this.embedSelect = Boolean(options?.embedSelect);
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
 
-    this.scene.background = new THREE.Color(0x14171c);
-    this.scene.fog = new THREE.Fog(0x14171c, 13, 25);
+    const bgHex = this.embedSelect ? 0x0f1923 : 0x14171c;
+    this.scene.background = new THREE.Color(bgHex);
+    this.scene.fog = new THREE.Fog(bgHex, 13, 25);
 
-    this.camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 60);
-    this.camera.position.set(-4.75, 3.15, 5.55);
+    this.camera = new THREE.PerspectiveCamera(this.embedSelect ? 36 : 40, w / h, 0.1, 60);
+    if (this.embedSelect) {
+      this.camera.position.set(-4.45, 2.75, 5.05);
+    } else {
+      this.camera.position.set(-4.75, 3.15, 5.55);
+    }
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -106,18 +113,23 @@ export class StudioScene {
     container.appendChild(this.labelRenderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(-0.2, 1.0, 0.15);
+    this.controls.target.set(this.embedSelect ? -0.1 : -0.2, 1.0, this.embedSelect ? 0.08 : 0.15);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 1.25;
+    this.controls.minDistance = 1.6;
     this.controls.maxDistance = 10.5;
-    this.controls.maxPolarAngle = Math.PI * 0.88;
+    this.controls.maxPolarAngle = Math.PI * 0.49;
+    this.controls.autoRotate = this.embedSelect;
+    this.controls.autoRotateSpeed = 1.15;
     this.controls.update();
 
     this.setupLighting();
     this.setupFloor();
     this.scene.add(this.mixer.root);
     this.buildCalloutPins();
+    if (this.embedSelect) {
+      this.setPinsVisible(false);
+    }
     this.setQuality('balanced');
     this.bindEvents();
   }
@@ -155,18 +167,55 @@ export class StudioScene {
   private setupFloor(): void {
     const floorGeo = new THREE.CircleGeometry(14, 48);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x16191e,
-      roughness: 0.9,
-      metalness: 0.1
+      color: this.embedSelect ? 0x0b131b : 0x16191e,
+      roughness: 0.88,
+      metalness: 0.14
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    const grid = new THREE.GridHelper(14, 28, 0x2a2f38, 0x1e2229);
+    const grid = new THREE.GridHelper(
+      14,
+      28,
+      this.embedSelect ? 0x263442 : 0x2a2f38,
+      this.embedSelect ? 0x15202b : 0x1e2229
+    );
     grid.position.y = 0.002;
     this.scene.add(grid);
+
+    if (this.embedSelect) {
+      const innerRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.28, 2.33, 64),
+        new THREE.MeshBasicMaterial({
+          color: 0xff4655,
+          transparent: true,
+          opacity: 0.72,
+          side: THREE.DoubleSide
+        })
+      );
+      innerRing.rotation.x = -Math.PI / 2;
+      innerRing.position.y = 0.004;
+      this.scene.add(innerRing);
+
+      const outerRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.65, 2.67, 64),
+        new THREE.MeshBasicMaterial({
+          color: 0xece8e1,
+          transparent: true,
+          opacity: 0.22,
+          side: THREE.DoubleSide
+        })
+      );
+      outerRing.rotation.x = -Math.PI / 2;
+      outerRing.position.y = 0.004;
+      this.scene.add(outerRing);
+
+      const rimLight = new THREE.DirectionalLight(0xff4655, 0.95);
+      rimLight.position.set(4.5, 2.6, -5.2);
+      this.scene.add(rimLight);
+    }
   }
 
   private buildCalloutPins(): void {

@@ -155,7 +155,6 @@ export class AppController {
             <div class="wb-tabs">
               <button type="button" class="wb-tab active" data-wbtab="parts">Parts <span class="wb-count">${MIXER_PARTS.length}</span></button>
               <button type="button" class="wb-tab" data-wbtab="display">Display</button>
-              <button type="button" class="wb-tab" data-wbtab="quiz">Team Quiz</button>
             </div>
           </div>
 

@@ -68,6 +68,17 @@ body.wb-collapsed #canvas-host {
   right: 0;
 }
 
+body.embed-select #canvas-host {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+}
+
+body.embed-select #hud-host {
+  display: none;
+}
+
 #hud-host {
   position: fixed;
   inset: 0;
