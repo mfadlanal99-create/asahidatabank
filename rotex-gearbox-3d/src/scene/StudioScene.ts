@@ -1,0 +1,334 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import { ROTEX_PARTS, type PartId } from '../data/partsData';
+import type { RotexGearboxAssembly } from '../gearbox/RotexGearboxAssembly';
+
+export interface CameraPreset {
+  id: string;
+  label: string;
+  pos: [number, number, number];
+  target: [number, number, number];
+}
+
+export const CAMERA_PRESETS: CameraPreset[] = [
+  { id: 'overview', label: 'Overview', pos: [4.85, 3.65, 5.45], target: [0, 2.35, 0] },
+  { id: 'section', label: 'Sec A-A', pos: [0.15, 2.85, 6.2], target: [0, 2.5, 0] },
+  { id: 'taper', label: 'Taper Head', pos: [2.1, 4.75, 2.45], target: [0.12, 3.95, 0] },
+  { id: 'bearings', label: 'Bearings', pos: [-2.75, 3.25, 3.05], target: [0, 2.8, 0] },
+  { id: 'pulley', label: 'Pulley Box', pos: [-3.55, 1.55, 3.85], target: [0, 1.35, 0] },
+  { id: 'underside', label: 'Under / LH', pos: [2.35, 0.15, 3.1], target: [0, 0.72, 0] }
+];
+
+export class StudioScene {
+  public readonly scene = new THREE.Scene();
+  public readonly camera: THREE.PerspectiveCamera;
+  public readonly renderer: THREE.WebGLRenderer;
+  public readonly labelRenderer: CSS2DRenderer;
+  public readonly controls: OrbitControls;
+
+  private readonly gearbox: RotexGearboxAssembly;
+  private readonly container: HTMLElement;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointer = new THREE.Vector2();
+  private readonly pinObjects = new Map<
+    PartId,
+    { obj: CSS2DObject; el: HTMLButtonElement; basePos: THREE.Vector3; offset: THREE.Vector3 }
+  >();
+
+  private selectedId: PartId | null = null;
+  private pointerDownPos = { x: 0, y: 0 };
+  private isDragging = false;
+  private pinsVisible = true;
+  private readonly embedSelect: boolean;
+  private rafId = 0;
+  private resizeObs?: ResizeObserver;
+  private lastTimeMs = performance.now();
+
+  private camAnim: {
+    active: boolean;
+    fromPos: THREE.Vector3;
+    toPos: THREE.Vector3;
+    fromTarget: THREE.Vector3;
+    toTarget: THREE.Vector3;
+    t: number;
+  } | null = null;
+
+  public onSelectPart?: (id: PartId | null) => void;
+  public onHoverPart?: (id: PartId | null, screenX: number, screenY: number) => void;
+  public onCameraManualMove?: () => void;
+
+  constructor(
+    container: HTMLElement,
+    gearbox: RotexGearboxAssembly,
+    options?: { embedSelect?: boolean }
+  ) {
+    this.container = container;
+    this.gearbox = gearbox;
+    this.embedSelect = Boolean(options?.embedSelect);
+
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+
+    const bgHex = this.embedSelect ? 0x0f1923 : 0x14171c;
+    this.scene.background = new THREE.Color(bgHex);
+    this.scene.fog = new THREE.Fog(bgHex, 14, 28);
+
+    this.camera = new THREE.PerspectiveCamera(this.embedSelect ? 36 : 38, w / h, 0.1, 60);
+    if (this.embedSelect) {
+      this.camera.position.set(5.1, 3.65, 5.75);
+    } else {
+      this.camera.position.set(4.85, 3.65, 5.45);
+    }
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(w, h);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.localClippingEnabled = true;
+    container.appendChild(this.renderer.domElement);
+
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    this.labelRenderer = new CSS2DRenderer();
+    this.labelRenderer.setSize(w, h);
+    this.labelRenderer.domElement.style.position = 'absolute';
+    this.labelRenderer.domElement.style.top = '0';
+    this.labelRenderer.domElement.style.left = '0';
+    this.labelRenderer.domElement.style.pointerEvents = 'none';
+    container.appendChild(this.labelRenderer.domElement);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.target.set(0, 2.35, 0);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.minDistance = 1.6;
+    this.controls.maxDistance = 12.0;
+    this.controls.maxPolarAngle = Math.PI * 0.85;
+
+    if (this.embedSelect) {
+      this.controls.autoRotate = true;
+      this.controls.autoRotateSpeed = 1.1;
+    }
+
+    this.setupLighting();
+    this.setupFloorDatum();
+
+    this.scene.add(this.gearbox.root);
+    if (!this.embedSelect) {
+      this.createPartPins();
+    }
+
+    this.bindEvents();
+  }
+
+  private setupLighting(): void {
+    const hemi = new THREE.HemisphereLight(0xdce7f5, 0x1a222b, 0.72);
+    this.scene.add(hemi);
+
+    const key = new THREE.DirectionalLight(0xfff5e8, 2.35);
+    key.position.set(6.5, 9.5, 6.0);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.camera.near = 1;
+    key.shadow.camera.far = 25;
+    key.shadow.camera.left = -4.5;
+    key.shadow.camera.right = 4.5;
+    key.shadow.camera.top = 7;
+    key.shadow.camera.bottom = -2;
+    key.shadow.bias = -0.0005;
+    this.scene.add(key);
+
+    const fill = new THREE.DirectionalLight(0x88b4e6, 0.95);
+    fill.position.set(-6.0, 4.0, 3.5);
+    this.scene.add(fill);
+
+    const rim = new THREE.DirectionalLight(0xff5a3c, 0.75);
+    rim.position.set(-4.0, 5.5, -6.5);
+    this.scene.add(rim);
+
+    const underFill = new THREE.PointLight(0xe2e8f0, 0.95, 10);
+    underFill.position.set(1.5, -1.2, 2.4);
+    this.scene.add(underFill);
+  }
+
+  private setupFloorDatum(): void {
+    const floorGeo = new THREE.CircleGeometry(6.5, 64);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: this.embedSelect ? 0x0b131c : 0x12161c,
+      metalness: 0.35,
+      roughness: 0.78
+    });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.02;
+    floor.receiveShadow = true;
+    this.scene.add(floor);
+
+    const grid = new THREE.PolarGridHelper(
+      4.2,
+      12,
+      5,
+      64,
+      this.embedSelect ? 0xff4655 : 0x3b4958,
+      this.embedSelect ? 0x1e2c3a : 0x222933
+    );
+    grid.position.y = -0.015;
+    this.scene.add(grid);
+  }
+
+  private createPartPins(): void {
+    for (const part of ROTEX_PARTS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pin-marker';
+      btn.textContent = String(part.calloutNumber);
+      btn.title = `${part.calloutNumber}. ${part.name}`;
+      btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.onSelectPart?.(part.id);
+      });
+
+      const obj = new CSS2DObject(btn);
+      const basePos = new THREE.Vector3(...part.pinAnchor);
+      const offset = new THREE.Vector3(...part.explodeOffset);
+      obj.position.copy(basePos);
+      this.scene.add(obj);
+      this.pinObjects.set(part.id, { obj, el: btn, basePos, offset });
+    }
+  }
+
+  public setPinsVisible(visible: boolean): void {
+    this.pinsVisible = visible;
+    for (const item of this.pinObjects.values()) {
+      item.el.style.display = visible ? 'inline-flex' : 'none';
+    }
+  }
+
+  public setSelectedPart(id: PartId | null): void {
+    this.selectedId = id;
+    for (const [pid, item] of this.pinObjects.entries()) {
+      item.el.classList.toggle('active', pid === id);
+    }
+  }
+
+  public flyTo(pos: [number, number, number], target: [number, number, number]): void {
+    this.camAnim = {
+      active: true,
+      fromPos: this.camera.position.clone(),
+      toPos: new THREE.Vector3(...pos),
+      fromTarget: this.controls.target.clone(),
+      toTarget: new THREE.Vector3(...target),
+      t: 0
+    };
+  }
+
+  private bindEvents(): void {
+    this.resizeObs = new ResizeObserver(() => this.handleResize());
+    this.resizeObs.observe(this.container);
+
+    const dom = this.renderer.domElement;
+    dom.addEventListener('pointerdown', (e) => {
+      this.pointerDownPos = { x: e.clientX, y: e.clientY };
+      this.isDragging = false;
+      this.camAnim = null;
+      this.onCameraManualMove?.();
+    });
+
+    dom.addEventListener('pointermove', (e) => {
+      const dx = e.clientX - this.pointerDownPos.x;
+      const dy = e.clientY - this.pointerDownPos.y;
+      if (dx * dx + dy * dy > 16) this.isDragging = true;
+
+      if (this.embedSelect || !this.onHoverPart) return;
+      const rect = dom.getBoundingClientRect();
+      this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hits = this.raycaster.intersectObjects(this.gearbox.getAllPickableMeshes(), false);
+      if (hits.length > 0 && hits[0].object.userData.partId) {
+        this.onHoverPart(hits[0].object.userData.partId as PartId, e.clientX, e.clientY);
+        dom.style.cursor = 'pointer';
+      } else {
+        this.onHoverPart(null, e.clientX, e.clientY);
+        dom.style.cursor = 'grab';
+      }
+    });
+
+    dom.addEventListener('pointerup', (e) => {
+      if (this.embedSelect || this.isDragging || e.button !== 0) return;
+      const rect = dom.getBoundingClientRect();
+      this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hits = this.raycaster.intersectObjects(this.gearbox.getAllPickableMeshes(), false);
+      if (hits.length > 0 && hits[0].object.userData.partId) {
+        this.onSelectPart?.(hits[0].object.userData.partId as PartId);
+      } else {
+        this.onSelectPart?.(null);
+      }
+    });
+  }
+
+  public handleResize(): void {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    if (w <= 0 || h <= 0) return;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+    this.labelRenderer.setSize(w, h);
+  }
+
+  public start(): void {
+    this.lastTimeMs = performance.now();
+    const tick = (now: number) => {
+      this.rafId = requestAnimationFrame(tick);
+      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTimeMs) / 1000));
+      this.lastTimeMs = now;
+
+      this.gearbox.update(dt);
+
+      if (this.camAnim?.active) {
+        this.camAnim.t = Math.min(1, this.camAnim.t + dt * 2.8);
+        const ease = 1 - Math.pow(1 - this.camAnim.t, 3);
+        this.camera.position.lerpVectors(this.camAnim.fromPos, this.camAnim.toPos, ease);
+        this.controls.target.lerpVectors(this.camAnim.fromTarget, this.camAnim.toTarget, ease);
+        if (this.camAnim.t >= 1) this.camAnim.active = false;
+      }
+
+      if (!this.embedSelect && this.pinsVisible) {
+        const exp = this.gearbox.state.explodeRatio;
+        for (const item of this.pinObjects.values()) {
+          item.obj.position.set(
+            item.basePos.x + item.offset.x * exp,
+            item.basePos.y + item.offset.y * exp,
+            item.basePos.z + item.offset.z * exp
+          );
+        }
+      }
+
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+      this.labelRenderer.render(this.scene, this.camera);
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  public dispose(): void {
+    cancelAnimationFrame(this.rafId);
+    this.resizeObs?.disconnect();
+    this.controls.dispose();
+    this.renderer.dispose();
+  }
+}

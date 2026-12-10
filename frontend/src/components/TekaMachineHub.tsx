@@ -89,51 +89,51 @@ const MACHINES: MachineModelSpec[] = [
     ],
   },
   {
-    id: "cullet-crusher",
+    id: "rotex-gearbox",
     slot: "02",
-    name: "CULLET CRUSHER",
-    shortName: "CRUSHER",
+    name: "ROTEX GEARBOX",
+    shortName: "ROTEX 2D-3D",
     code: "UNIT // 02",
-    role: "MATERIAL REDUCTION",
-    status: "locked",
+    role: "GYRATORY DRIVE",
+    status: "ready",
     summary:
-      "Upcoming realistic 3D machine model slot. Heavy jaw & rotor assembly with wear-liner inspection and lockout procedures.",
+      "Authentic SS41 2D-to-3D CAD twin from PT. Asahimas Section A-A & 2D Assy Rotex. Inspect the 4-groove V-sheave, eccentric couplings, NF410/6410Z/1310Z bearings & LH stopper.",
     specs: [
-      { label: "THROUGHPUT", value: "24 T/H" },
-      { label: "MOTOR", value: "75 kW" },
-      { label: "STATUS", value: "IN QUEUE" },
+      { label: "THROW", value: "38 MM ORBIT" },
+      { label: "HOUSING", value: "Ø316×344 MM" },
+      { label: "PARTS", value: "15 UNITS" },
     ],
     abilities: [
       {
         key: "Q",
         focusKey: "drive",
-        name: "ROTOR DRIVE",
-        spec: "75 kW Planned",
-        detail: "Twin-flywheel V-belt drive and eccentric shaft housing.",
+        name: "4-GROOVE PULLEY",
+        spec: "Ø277.62 Box",
+        detail: "4-groove driven V-sheave keyed onto modified driving shaft inside louvered Pulley Box.",
         icon: "drive",
       },
       {
         key: "E",
         focusKey: "gear",
-        name: "JAW LINERS",
-        spec: "Manganese Steel",
-        detail: "Replaceable corrugated crushing plates and gap adjustment.",
+        name: "ECCENTRIC & BEARINGS",
+        spec: "NF410 · 6410Z · 1310Z",
+        detail: "Section A-A cutaway across Eccentric Couplings 1 & 2, bearing housings, and steel rollers.",
         icon: "gear",
       },
       {
         key: "C",
         focusKey: "gate",
-        name: "CHUTE FEED",
-        spec: "Damped Hopper",
-        detail: "Acoustic-lined feed throat with tramp-iron bypass.",
+        name: "TAPER SHAFT + NUT",
+        spec: "Ø50 / 36.84 mm",
+        detail: "Conical orbital taper spindle locked by slotted KM10 Special Nut and dust seal collar.",
         icon: "gate",
       },
       {
         key: "X",
         focusKey: "safety",
-        name: "JAM LOTO",
-        spec: "Zero-Energy",
-        detail: "Step-by-step mechanical lockout & clearing procedure.",
+        name: "ULIR KIRI STOPPER",
+        spec: "Left-Hand Thread",
+        detail: "Inverse left-hand threaded stopper plate & bolt retaining the bottom driven V-sheave.",
         icon: "safety",
       },
     ],
@@ -248,15 +248,38 @@ interface TekaMachineHubProps {
   onGoDatabank: () => void;
 }
 
-function getTekaIframeUrl(embedSelect = false): string {
+interface MachinePreviewConfig {
+  folder: string;
+  devPort: number;
+  msgPrefix: string;
+  middleView: { id: "open_hood" | "section_aa"; label: string };
+}
+
+const MACHINE_PREVIEW_MAP: Record<string, MachinePreviewConfig> = {
+  "teka-thz-4500a": {
+    folder: "teka",
+    devPort: 5175,
+    msgPrefix: "teka-preview",
+    middleView: { id: "open_hood", label: "OPEN HOOD" },
+  },
+  "rotex-gearbox": {
+    folder: "rotex",
+    devPort: 5176,
+    msgPrefix: "rotex-preview",
+    middleView: { id: "section_aa", label: "SECTION A-A" },
+  },
+};
+
+function getMachineIframeUrl(machineId: string, embedSelect = false): string {
+  const cfg = MACHINE_PREVIEW_MAP[machineId] ?? MACHINE_PREVIEW_MAP["teka-thz-4500a"];
   const query = embedSelect ? "?embed=select" : "";
   if (window.location.pathname.startsWith("/asahidatabank")) {
-    return `/asahidatabank/teka/${query}`;
+    return `/asahidatabank/${cfg.folder}/${query}`;
   }
   if (window.location.port === "5180") {
-    return `${window.location.protocol}//${window.location.hostname}:5175/${query}`;
+    return `${window.location.protocol}//${window.location.hostname}:${cfg.devPort}/${query}`;
   }
-  return `/teka/${query}`;
+  return `/${cfg.folder}/${query}`;
 }
 
 function AbilityIcon({ kind }: { kind: SubsystemAbility["icon"] }) {
@@ -335,50 +358,67 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
   const [stage, setStage] = useState<"welcome" | "select" | "launched">("welcome");
   const [selectedId, setSelectedId] = useState<string>(MACHINES[0].id);
   const [activeAbilityIdx, setActiveAbilityIdx] = useState<number>(0);
-  const [previewView, setPreviewView] = useState<"solid" | "open_hood" | "xray">("solid");
+  const [previewView, setPreviewView] = useState<"solid" | "open_hood" | "section_aa" | "xray">("solid");
   const [previewExplode, setPreviewExplode] = useState<boolean>(false);
-  const [isPreviewReady, setIsPreviewReady] = useState<boolean>(false);
+  const [readyMachines, setReadyMachines] = useState<Record<string, boolean>>({});
 
-  const previewIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const previewRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
   const shortcutHandlerRef = useRef<(rawKey: string) => void>(() => {});
 
   const selected = MACHINES.find((m) => m.id === selectedId) ?? MACHINES[0];
   const activeAbility = selected.abilities[activeAbilityIdx] ?? selected.abilities[0];
   const isReady = selected.status === "ready";
+  const activePreviewCfg = MACHINE_PREVIEW_MAP[selected.id];
+  const isActivePreviewReady = Boolean(readyMachines[selected.id]);
 
-  const sendPreviewMessage = (payload: Record<string, unknown>) => {
-    const win = previewIframeRef.current?.contentWindow;
-    if (win) {
-      win.postMessage(payload, "*");
+  const sendPreviewMessage = (machineId: string, suffix: string, payload: Record<string, unknown> = {}) => {
+    const cfg = MACHINE_PREVIEW_MAP[machineId];
+    const win = previewRefs.current[machineId]?.contentWindow;
+    if (cfg && win) {
+      win.postMessage({ type: `${cfg.msgPrefix}-${suffix}`, ...payload }, "*");
+    }
+  };
+
+  const handleSelectMachine = (machineId: string) => {
+    setSelectedId(machineId);
+    setActiveAbilityIdx(0);
+    setPreviewView("solid");
+    setPreviewExplode(false);
+    if (MACHINE_PREVIEW_MAP[machineId]) {
+      sendPreviewMessage(machineId, "focus", { focus: "overview" });
     }
   };
 
   const handleSelectAbility = (idx: number) => {
     setActiveAbilityIdx(idx);
-    if (selected.id === "teka-thz-4500a") {
+    if (activePreviewCfg) {
       const ab = selected.abilities[idx];
-      setPreviewView(ab.focusKey === "gear" ? "open_hood" : "solid");
+      if (selected.id === "teka-thz-4500a") {
+        setPreviewView(ab.focusKey === "gear" ? "open_hood" : "solid");
+      } else if (selected.id === "rotex-gearbox") {
+        setPreviewView(ab.focusKey === "gate" ? "solid" : "section_aa");
+      }
       setPreviewExplode(false);
-      sendPreviewMessage({ type: "teka-preview-focus", focus: ab.focusKey });
+      sendPreviewMessage(selected.id, "focus", { focus: ab.focusKey });
     }
   };
 
-  const handlePreviewView = (view: "solid" | "open_hood" | "xray") => {
+  const handlePreviewView = (view: "solid" | "open_hood" | "section_aa" | "xray") => {
     setPreviewView(view);
-    sendPreviewMessage({ type: "teka-preview-view", view });
+    sendPreviewMessage(selected.id, "view", { view });
   };
 
   const handleToggleExplode = () => {
     const next = !previewExplode;
     setPreviewExplode(next);
-    sendPreviewMessage({ type: "teka-preview-explode", ratio: next ? 0.55 : 0 });
+    sendPreviewMessage(selected.id, "explode", { ratio: next ? 0.55 : 0 });
   };
 
   const handleResetCamera = () => {
     setPreviewView("solid");
     setPreviewExplode(false);
     setActiveAbilityIdx(0);
-    sendPreviewMessage({ type: "teka-preview-focus", focus: "overview" });
+    sendPreviewMessage(selected.id, "focus", { focus: "overview" });
   };
 
   shortcutHandlerRef.current = (rawKey: string) => {
@@ -396,14 +436,12 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
       const curIdx = MACHINES.findIndex((m) => m.id === selected.id);
       const step = k === "ARROWRIGHT" ? 1 : -1;
       const nextIdx = (curIdx + step + MACHINES.length) % MACHINES.length;
-      setSelectedId(MACHINES[nextIdx].id);
-      setActiveAbilityIdx(0);
+      handleSelectMachine(MACHINES[nextIdx].id);
       return;
     }
     if (k >= "1" && k <= String(MACHINES.length)) {
       const slotIdx = Number(k) - 1;
-      setSelectedId(MACHINES[slotIdx].id);
-      setActiveAbilityIdx(0);
+      handleSelectMachine(MACHINES[slotIdx].id);
       return;
     }
     if (k === "ENTER" && isReady) {
@@ -413,7 +451,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
 
   useEffect(() => {
     if (stage !== "select") {
-      setIsPreviewReady(false);
+      setReadyMachines({});
       return;
     }
     const onKey = (e: KeyboardEvent) => {
@@ -424,10 +462,15 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
     const onMessage = (ev: MessageEvent) => {
       const data = ev.data;
       if (!data || typeof data !== "object") return;
-      if (data.type === "teka-preview-ready") {
-        setIsPreviewReady(true);
-      } else if (data.type === "teka-preview-keydown" && typeof data.key === "string") {
-        shortcutHandlerRef.current(data.key);
+      for (const [mId, cfg] of Object.entries(MACHINE_PREVIEW_MAP)) {
+        if (data.type === `${cfg.msgPrefix}-ready`) {
+          setReadyMachines((prev) => ({ ...prev, [mId]: true }));
+          return;
+        }
+        if (data.type === `${cfg.msgPrefix}-keydown` && typeof data.key === "string") {
+          shortcutHandlerRef.current(data.key);
+          return;
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -528,8 +571,8 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
           </button>
         </div>
         <iframe
-          src={getTekaIframeUrl(false)}
-          title="TEKA THZ 4500 A 3D Trainer"
+          src={getMachineIframeUrl(selected.id, false)}
+          title={`${selected.name} 3D Trainer`}
           style={{ width: "100%", height: "100%", border: "none", display: "block" }}
         />
       </div>
@@ -1256,7 +1299,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                         >
                           Subsystems // Inspect 3D
                         </span>
-                        {selected.id === "teka-thz-4500a" && (
+                        {isReady && (
                           <button
                             type="button"
                             onClick={handleResetCamera}
@@ -1472,209 +1515,226 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                   {selected.shortName}
                 </div>
 
-                {/* PERSISTENT PRE-LOADED LIVE 3D TEKA THZ 4500 A STAGE */}
-                <div
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    width: "100%",
-                    height: "100%",
-                    zIndex: selected.id === "teka-thz-4500a" ? 4 : 0,
-                    opacity: selected.id === "teka-thz-4500a" ? 1 : 0,
-                    pointerEvents: selected.id === "teka-thz-4500a" ? "auto" : "none",
-                    transition: "opacity 0.2s ease",
-                    background: "#0f1923",
-                  }}
-                >
-                  <ValorantCornerBrackets color="rgba(255,70,85,0.75)" />
-
-                  {/* Top-Left Live 3D Model Telemetry Tag */}
+                {/* PERSISTENT PRE-LOADED LIVE 3D STAGES HUD OVERLAY FOR READY UNITS (TEKA + ROTEX) */}
+                {activePreviewCfg && (
                   <div
-                    style={{
-                      position: "absolute",
-                      top: 14,
-                      left: 16,
-                      zIndex: 7,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      padding: "6px 12px",
-                      background: "rgba(10,16,23,0.84)",
-                      borderLeft: "2.5px solid #ff4655",
-                      borderTop: "1px solid rgba(236,232,225,0.12)",
-                      borderRight: "1px solid rgba(236,232,225,0.12)",
-                      borderBottom: "1px solid rgba(236,232,225,0.12)",
-                      pointerEvents: "none",
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 7,
-                        height: 7,
-                        borderRadius: "50%",
-                        background: isPreviewReady ? "#2ee59d" : "#ff4655",
-                        boxShadow: isPreviewReady ? "0 0 8px #2ee59d" : "0 0 8px #ff4655",
-                      }}
-                    />
-                    <span
-                      style={{
-                        fontFamily: MONO_FONT,
-                        fontSize: 10,
-                        fontWeight: 700,
-                        letterSpacing: "0.14em",
-                        color: "#ece8e1",
-                      }}
-                    >
-                      {isPreviewReady
-                        ? "LIVE 3D MODEL // DRAG TO ORBIT · SCROLL TO ZOOM"
-                        : "INITIALIZING 3D CAD SCENE..."}
-                    </span>
-                  </div>
-
-                  {/* Top-Right Quick Cutaway & X-Ray Controls */}
-                  <div
-                    style={{
-                      position: "absolute",
-                      top: 14,
-                      right: 16,
-                      zIndex: 7,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 4,
-                      padding: 4,
-                      background: "rgba(10,16,23,0.88)",
-                      border: "1px solid rgba(236,232,225,0.18)",
-                    }}
-                  >
-                    {(
-                      [
-                        { id: "solid", label: "SOLID" },
-                        { id: "open_hood", label: "OPEN HOOD" },
-                        { id: "xray", label: "X-RAY" },
-                      ] as const
-                    ).map((mode) => {
-                      const active = previewView === mode.id;
-                      return (
-                        <button
-                          key={mode.id}
-                          type="button"
-                          onClick={() => handlePreviewView(mode.id)}
-                          style={{
-                            cursor: "pointer",
-                            padding: "5px 11px",
-                            border: "none",
-                            background: active ? "#ff4655" : "transparent",
-                            color: active ? "#ece8e1" : "#9ba6a0",
-                            fontFamily: MONO_FONT,
-                            fontSize: 10,
-                            fontWeight: 700,
-                            letterSpacing: "0.1em",
-                          }}
-                        >
-                          {mode.label}
-                        </button>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      onClick={handleToggleExplode}
-                      style={{
-                        cursor: "pointer",
-                        padding: "5px 11px",
-                        border: "none",
-                        borderLeft: "1px solid rgba(236,232,225,0.16)",
-                        background: previewExplode ? "#ece8e1" : "transparent",
-                        color: previewExplode ? "#0f1923" : "#9ba6a0",
-                        fontFamily: MONO_FONT,
-                        fontSize: 10,
-                        fontWeight: 700,
-                        letterSpacing: "0.1em",
-                      }}
-                    >
-                      EXPLODE
-                    </button>
-                  </div>
-
-                  {/* Subtle Edge Vignette Blending 3D Viewport Seamlessly Into Obsidian Backdrop */}
-                  <div
-                    aria-hidden="true"
                     style={{
                       position: "absolute",
                       inset: 0,
-                      boxShadow: "inset 0 0 56px 14px #0f1923",
-                      pointerEvents: "none",
-                      zIndex: 5,
-                    }}
-                  />
-
-                  {/* Tactical Scan-Line Loader Until First 3D Frame Renders */}
-                  <AnimatePresence>
-                    {!isPreviewReady && (
-                      <motion.div
-                        initial={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: 0.28 }}
-                        style={{
-                          position: "absolute",
-                          inset: 0,
-                          zIndex: 6,
-                          background: "rgba(11,18,26,0.92)",
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          gap: 12,
-                          overflow: "hidden",
-                          pointerEvents: "none",
-                        }}
-                      >
-                        <div
-                          style={{
-                            position: "absolute",
-                            left: 0,
-                            right: 0,
-                            height: "24%",
-                            background:
-                              "linear-gradient(180deg, transparent, rgba(255,70,85,0.16), transparent)",
-                            animation: "tekaScanSweep 1.6s linear infinite",
-                          }}
-                        />
-                        <Crosshair size={28} color="#ff4655" />
-                        <span
-                          style={{
-                            fontFamily: MONO_FONT,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            letterSpacing: "0.2em",
-                            color: "#ece8e1",
-                          }}
-                        >
-                          SYNCING 3D CAD GEOMETRY // THZ 4500 A
-                        </span>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-
-                  {/* ACTUAL LIVE 3D TEKA THZ 4500 A SCENE */}
-                  <iframe
-                    ref={previewIframeRef}
-                    src={getTekaIframeUrl(true)}
-                    title="TEKA THZ 4500 A Live 3D Showcase"
-                    onLoad={() => {
-                      window.setTimeout(() => setIsPreviewReady(true), 600);
-                    }}
-                    style={{
                       width: "100%",
                       height: "100%",
-                      border: "none",
-                      display: "block",
-                      background: "#0f1923",
+                      zIndex: 6,
+                      pointerEvents: "none",
                     }}
-                  />
-                </div>
+                  >
+                    <ValorantCornerBrackets color="rgba(255,70,85,0.75)" />
 
-                {/* HOLOGRAPHIC WIREFRAME CAD STAGE FOR LOCKED SLOTS 02-04 */}
-                {selected.id !== "teka-thz-4500a" && (
+                    {/* Top-Left Live 3D Model Telemetry Tag */}
+                    <div
+                      style={{
+                        position: "absolute",
+                        top: 14,
+                        left: 16,
+                        zIndex: 7,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        padding: "6px 12px",
+                        background: "rgba(10,16,23,0.84)",
+                        borderLeft: "2.5px solid #ff4655",
+                        borderTop: "1px solid rgba(236,232,225,0.12)",
+                        borderRight: "1px solid rgba(236,232,225,0.12)",
+                        borderBottom: "1px solid rgba(236,232,225,0.12)",
+                        pointerEvents: "none",
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: "50%",
+                          background: isActivePreviewReady ? "#2ee59d" : "#ff4655",
+                          boxShadow: isActivePreviewReady ? "0 0 8px #2ee59d" : "0 0 8px #ff4655",
+                        }}
+                      />
+                      <span
+                        style={{
+                          fontFamily: MONO_FONT,
+                          fontSize: 10,
+                          fontWeight: 700,
+                          letterSpacing: "0.14em",
+                          color: "#ece8e1",
+                        }}
+                      >
+                        {isActivePreviewReady
+                          ? "LIVE 3D MODEL // DRAG TO ORBIT · SCROLL TO ZOOM"
+                          : `INITIALIZING 3D CAD SCENE // ${selected.shortName}...`}
+                      </span>
+                    </div>
+
+                    {/* Top-Right Quick Cutaway & X-Ray Controls */}
+                    <div
+                      style={{
+                        position: "absolute",
+                        top: 14,
+                        right: 16,
+                        zIndex: 7,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 4,
+                        padding: 4,
+                        background: "rgba(10,16,23,0.88)",
+                        border: "1px solid rgba(236,232,225,0.18)",
+                        pointerEvents: "auto",
+                      }}
+                    >
+                      {(
+                        [
+                          { id: "solid", label: "SOLID" },
+                          activePreviewCfg.middleView,
+                          { id: "xray", label: "X-RAY" },
+                        ] as const
+                      ).map((mode) => {
+                        const active = previewView === mode.id;
+                        return (
+                          <button
+                            key={mode.id}
+                            type="button"
+                            onClick={() => handlePreviewView(mode.id)}
+                            style={{
+                              cursor: "pointer",
+                              padding: "5px 11px",
+                              border: "none",
+                              background: active ? "#ff4655" : "transparent",
+                              color: active ? "#ece8e1" : "#9ba6a0",
+                              fontFamily: MONO_FONT,
+                              fontSize: 10,
+                              fontWeight: 700,
+                              letterSpacing: "0.1em",
+                            }}
+                          >
+                            {mode.label}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={handleToggleExplode}
+                        style={{
+                          cursor: "pointer",
+                          padding: "5px 11px",
+                          border: "none",
+                          borderLeft: "1px solid rgba(236,232,225,0.16)",
+                          background: previewExplode ? "#ece8e1" : "transparent",
+                          color: previewExplode ? "#0f1923" : "#9ba6a0",
+                          fontFamily: MONO_FONT,
+                          fontSize: 10,
+                          fontWeight: 700,
+                          letterSpacing: "0.1em",
+                        }}
+                      >
+                        EXPLODE
+                      </button>
+                    </div>
+
+                    {/* Subtle Edge Vignette Blending 3D Viewport Seamlessly Into Obsidian Backdrop */}
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        boxShadow: "inset 0 0 56px 14px #0f1923",
+                        pointerEvents: "none",
+                        zIndex: 5,
+                      }}
+                    />
+
+                    {/* Tactical Scan-Line Loader Until First 3D Frame Renders */}
+                    <AnimatePresence>
+                      {!isActivePreviewReady && (
+                        <motion.div
+                          initial={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          transition={{ duration: 0.28 }}
+                          style={{
+                            position: "absolute",
+                            inset: 0,
+                            zIndex: 6,
+                            background: "rgba(11,18,26,0.92)",
+                            display: "flex",
+                            flexDirection: "column",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 12,
+                            overflow: "hidden",
+                            pointerEvents: "none",
+                          }}
+                        >
+                          <div
+                            style={{
+                              position: "absolute",
+                              left: 0,
+                              right: 0,
+                              height: "24%",
+                              background:
+                                "linear-gradient(180deg, transparent, rgba(255,70,85,0.16), transparent)",
+                              animation: "tekaScanSweep 1.6s linear infinite",
+                            }}
+                          />
+                          <Crosshair size={28} color="#ff4655" />
+                          <span
+                            style={{
+                              fontFamily: MONO_FONT,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              letterSpacing: "0.2em",
+                              color: "#ece8e1",
+                            }}
+                          >
+                            SYNCING 3D CAD GEOMETRY // {selected.shortName}
+                          </span>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                )}
+
+                {/* PRE-MOUNTED LIVE 3D SHOWCASE IFRAMES FOR ZERO-LATENCY SLOT SWITCHING */}
+                {Object.keys(MACHINE_PREVIEW_MAP).map((mId) => {
+                  const visible = selected.id === mId;
+                  return (
+                    <iframe
+                      key={mId}
+                      ref={(el) => {
+                        previewRefs.current[mId] = el;
+                      }}
+                      src={getMachineIframeUrl(mId, true)}
+                      title={`${mId} Live 3D Showcase`}
+                      onLoad={() => {
+                        window.setTimeout(
+                          () => setReadyMachines((prev) => ({ ...prev, [mId]: true })),
+                          600
+                        );
+                      }}
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        width: "100%",
+                        height: "100%",
+                        border: "none",
+                        display: "block",
+                        background: "#0f1923",
+                        zIndex: visible ? 3 : 0,
+                        opacity: visible ? 1 : 0,
+                        pointerEvents: visible ? "auto" : "none",
+                        transition: "opacity 0.18s ease",
+                      }}
+                    />
+                  );
+                })}
+
+                {/* HOLOGRAPHIC WIREFRAME CAD STAGE FOR LOCKED SLOTS 03-04 */}
+                {!isReady && (
                   <div
                     style={{
                       position: "relative",
@@ -1768,8 +1828,9 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                         MODEL LOCKED // IN DEVELOPMENT
                       </div>
                       <div style={{ fontSize: 12, color: "#b7c0ba", lineHeight: 1.45 }}>
-                        Schematic CAD ghost active. Switch back to{" "}
-                        <strong style={{ color: "#ece8e1" }}>THZ 4500 A</strong> [1] to inspect live 3D assemblies or deploy.
+                        Schematic CAD ghost active. Select{" "}
+                        <strong style={{ color: "#ece8e1" }}>THZ 4500 A</strong> [1] or{" "}
+                        <strong style={{ color: "#ece8e1" }}>ROTEX 2D-3D</strong> [2] to inspect live 3D assemblies or deploy.
                       </div>
                     </div>
                   </div>
@@ -1808,10 +1869,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                       key={machine.id}
                       className="teka-roster-card"
                       type="button"
-                      onClick={() => {
-                        setSelectedId(machine.id);
-                        setActiveAbilityIdx(0);
-                      }}
+                      onClick={() => handleSelectMachine(machine.id)}
                       style={{
                         position: "relative",
                         cursor: "pointer",

@@ -27,6 +27,11 @@ export default defineConfig({
         changeOrigin: true,
         ws: true,
       },
+      "/rotex": {
+        target: "http://127.0.0.1:5176",
+        changeOrigin: true,
+        ws: true,
+      },
     },
   },
 });
