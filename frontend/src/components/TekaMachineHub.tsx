@@ -940,33 +940,40 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
               </div>
             </div>
 
-            {/* RIGHT CENTERPIECE: INTERACTIVE 3D CHAOTIC FERROFLUID (ATTRACTED TO CURSOR) */}
+            {/* RIGHT CENTERPIECE: FULL-SHAPE ORBITING BLACK FERROFLUID (NO BOUNDARIES) */}
             <div
               style={{
                 position: "relative",
                 zIndex: 2,
                 width: "100%",
                 height: "100%",
-                minHeight: 440,
+                minHeight: 460,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
+                overflow: "visible",
               }}
             >
-              {/* Soft Ambient Red Backglow Behind Ferrofluid */}
+              {/* Diffuse Ambient Red Backglow (no sharp perimeter) */}
               <div
                 aria-hidden="true"
                 style={{
                   position: "absolute",
-                  width: 340,
-                  height: 340,
-                  borderRadius: "50%",
-                  background: "radial-gradient(circle, rgba(255,70,85,0.22) 0%, transparent 70%)",
-                  filter: "blur(24px)",
+                  width: 480,
+                  height: 480,
+                  background: "radial-gradient(circle, rgba(255,70,85,0.16) 0%, transparent 56%)",
                   pointerEvents: "none",
                 }}
               />
-              <ChaoticFerrofluid />
+              <div
+                style={{
+                  position: "absolute",
+                  inset: -44,
+                  overflow: "visible",
+                }}
+              >
+                <ChaoticFerrofluid />
+              </div>
             </div>
           </motion.main>
         ) : (

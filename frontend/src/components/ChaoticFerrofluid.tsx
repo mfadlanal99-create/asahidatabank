@@ -1,7 +1,20 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+
+interface OrbitDroplet {
+  mesh: THREE.Mesh;
+  baseSize: number;
+  orbitRadius: number;
+  orbitSpeed: number;
+  angle: number;
+  inclination: THREE.Euler;
+  phase: number;
+  pos: THREE.Vector3;
+  prevPos: THREE.Vector3;
+}
 
 const SIMPLEX_NOISE_3D = /* glsl */ `
 vec4 permute(vec4 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
@@ -80,31 +93,29 @@ vec3 evalFerrofluid(vec3 basePos) {
   vec3 cDir = normalize(uCursorDir);
 
   float align = dot(dir, cDir);
-  // Smooth magnetic attraction zone facing the cursor
   float magnetCone = smoothstep(0.08, 0.98, align);
-  float apexPull = pow(max(0.0, align), 3.6);
+  float apexPull = pow(max(0.0, align), 3.4);
 
-  // 1. Calm, slow viscous liquid swell (gentle heavy oil motion)
-  float slowWave = snoise(dir * 1.35 + vec3(uTime * 0.16, -uTime * 0.13, uTime * 0.11));
-  float surfaceUndulation = slowWave * 0.065;
+  // Calm, slow viscous liquid swell
+  float slowWave = snoise(dir * 1.4 + vec3(uTime * 0.16, -uTime * 0.13, uTime * 0.11));
+  float surfaceUndulation = slowWave * 0.048;
 
-  // 2. Smooth, orderly Rosensweig magnetic lobes concentrated under cursor magnet
-  vec3 spikeCoord = dir * 3.85 + vec3(uTime * 0.14, -uTime * 0.11, uTime * 0.15) - cDir * 0.35;
+  // Smooth rounded-base Rosensweig magnetic spikes
+  vec3 spikeCoord = dir * 3.8 + vec3(uTime * 0.14, -uTime * 0.11, uTime * 0.15) - cDir * 0.25;
   float lobeA = snoise(spikeCoord);
-  float lobeB = snoise(dir * 5.2 - vec3(uTime * 0.18, uTime * 0.12, -uTime * 0.14));
+  float lobeB = snoise(dir * 5.0 - vec3(uTime * 0.18, uTime * 0.12, -uTime * 0.14));
 
-  // Rounded-base smooth conical ferrofluid peaks (never harsh jagged noise)
-  float smoothPeaks = pow(clamp(lobeA * 0.5 + 0.5, 0.0, 1.0), 3.1) * 0.72
-                    + pow(clamp(lobeB * 0.5 + 0.5, 0.0, 1.0), 3.6) * 0.42;
+  float smoothPeaks = pow(clamp(lobeA * 0.5 + 0.5, 0.0, 1.0), 3.0) * 0.65
+                    + pow(clamp(lobeB * 0.5 + 0.5, 0.0, 1.0), 3.4) * 0.38;
 
-  float idlePresence = 0.085;
-  float spikeHeight = smoothPeaks * (idlePresence + magnetCone * (0.46 + uCursorEnergy * 0.18) * uCursorStrength);
+  float idlePresence = 0.065;
+  float spikeHeight = smoothPeaks * (idlePresence + magnetCone * (0.34 + uCursorEnergy * 0.14) * uCursorStrength);
 
-  // Smooth magnetic mound leaning gently toward the cursor position
-  float magneticPull = (magnetCone * 0.24 + apexPull * 0.32) * uCursorStrength;
+  // Smooth magnetic attraction bulge leaning cleanly toward cursor
+  float magneticPull = (magnetCone * 0.16 + apexPull * 0.22) * uCursorStrength;
 
   vec3 displaced = dir * (baseRadius + surfaceUndulation + spikeHeight);
-  displaced += cDir * (magneticPull + spikeHeight * magnetCone * 0.24 * uCursorStrength);
+  displaced += cDir * (magneticPull + spikeHeight * magnetCone * 0.2 * uCursorStrength);
   return displaced;
 }
 `;
@@ -116,13 +127,14 @@ export function ChaoticFerrofluid() {
     const container = hostRef.current;
     if (!container) return;
 
-    const width = container.clientWidth || 540;
-    const height = container.clientHeight || 520;
+    const width = container.clientWidth || 620;
+    const height = container.clientHeight || 560;
 
     const scene = new THREE.Scene();
 
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 60);
-    camera.position.set(0, 0.08, 7.2);
+    // Pulled-back camera + compact ferrofluid keeps the full silhouette well clear of all edges
+    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 80);
+    camera.position.set(0, 0.35, 9.2);
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -136,45 +148,52 @@ export function ChaoticFerrofluid() {
     renderer.setClearColor(0x000000, 0);
     container.appendChild(renderer.domElement);
 
-    // Subtle dark studio environment so glossy clearcoat highlights edge contours without turning silver
+    // Interactive drag-to-orbit + smooth automatic orbital camera motion
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.enablePan = false;
+    controls.enableZoom = false;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 1.05;
+
+    // Subtle dark studio environment for glossy contour reflections on jet-black ferrofluid
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    // Crisp rim lighting calibrated for pure jet-black glossy ferrofluid
-    const keyLight = new THREE.DirectionalLight(0xf1f5f9, 1.9);
-    keyLight.position.set(5.0, 5.8, 3.6);
+    const keyLight = new THREE.DirectionalLight(0xf1f5f9, 1.95);
+    keyLight.position.set(5.0, 5.8, 4.0);
     scene.add(keyLight);
 
-    const coolEdge = new THREE.DirectionalLight(0x94a3b8, 1.05);
-    coolEdge.position.set(-5.2, 2.6, -2.8);
+    const coolEdge = new THREE.DirectionalLight(0x94a3b8, 1.1);
+    coolEdge.position.set(-5.2, 2.8, -3.2);
     scene.add(coolEdge);
 
-    const underRim = new THREE.DirectionalLight(0x475569, 0.65);
+    const underRim = new THREE.DirectionalLight(0x475569, 0.7);
     underRim.position.set(0.0, -5.0, -2.5);
     scene.add(underRim);
 
-    // Soft crimson magnetic reflection following the cursor
-    const cursorGlossLight = new THREE.PointLight(0xff4655, 3.2, 9.5);
-    cursorGlossLight.position.set(1.4, 0.8, 3.4);
+    const cursorGlossLight = new THREE.PointLight(0xff4655, 2.8, 10.0);
+    cursorGlossLight.position.set(1.5, 0.8, 3.6);
     scene.add(cursorGlossLight);
 
     const ferroUniforms = {
       uTime: { value: 0 },
       uCursorDir: { value: new THREE.Vector3(0.4, 0.25, 0.88).normalize() },
-      uCursorStrength: { value: 0.22 },
+      uCursorStrength: { value: 0.24 },
       uCursorEnergy: { value: 0.0 },
     };
 
-    // Pure jet-black dielectric/obsidian liquid ferrofluid (glossy clearcoat, dark body)
+    // Pure jet-black dielectric/obsidian ferrofluid
     const ferroMaterial = new THREE.MeshPhysicalMaterial({
       color: 0x010102,
       metalness: 0.14,
-      roughness: 0.09,
+      roughness: 0.085,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.035,
+      clearcoatRoughness: 0.032,
       reflectivity: 0.92,
-      envMapIntensity: 0.45,
+      envMapIntensity: 0.46,
     });
 
     ferroMaterial.onBeforeCompile = (shader) => {
@@ -198,7 +217,7 @@ float _rLen = length(position);
 vec3 _upRef = abs(_nDir.y) < 0.985 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
 vec3 _t1 = normalize(cross(_upRef, _nDir));
 vec3 _t2 = cross(_nDir, _t1);
-float _eps = 0.022;
+float _eps = 0.02;
 vec3 _dp0 = evalFerrofluid(position);
 vec3 _dp1 = evalFerrofluid(normalize(position + _t1 * _eps) * _rLen);
 vec3 _dp2 = evalFerrofluid(normalize(position + _t2 * _eps) * _rLen);
@@ -214,27 +233,91 @@ transformed = _dp0;`
     const cluster = new THREE.Group();
     scene.add(cluster);
 
-    const rawCoreGeo = new THREE.IcosahedronGeometry(1.52, 42);
+    // Smaller core (radius 0.98) so full ferrofluid + orbiting satellites sit cleanly without clipping
+    const rawCoreGeo = new THREE.IcosahedronGeometry(0.98, 42);
     const coreGeo = mergeVertices(rawCoreGeo);
     rawCoreGeo.dispose();
 
     const ferroCore = new THREE.Mesh(coreGeo, ferroMaterial);
     cluster.add(ferroCore);
 
-    // Smooth cursor tracking state
-    const targetCursorLocal = new THREE.Vector3(0.9, 0.4, 2.2);
-    const currentCursorLocal = new THREE.Vector3(0.9, 0.4, 2.2);
+    // Calm glossy black orbiting ferrofluid droplets
+    const dropletGeo = new THREE.SphereGeometry(1, 18, 14);
+    const dropletMat = new THREE.MeshPhysicalMaterial({
+      color: 0x010102,
+      metalness: 0.14,
+      roughness: 0.075,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      reflectivity: 0.94,
+      envMapIntensity: 0.5,
+    });
+
+    const pseudoRand = (seed: number) => {
+      const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+
+    const droplets: OrbitDroplet[] = [];
+    const dropletCount = 12;
+    for (let i = 0; i < dropletCount; i++) {
+      const r1 = pseudoRand(i * 3 + 1);
+      const r2 = pseudoRand(i * 3 + 2);
+      const r3 = pseudoRand(i * 3 + 3);
+      const r4 = pseudoRand(i * 5 + 7);
+
+      const baseSize = 0.032 + r4 * 0.048;
+      const orbitRadius = 1.42 + r3 * 0.44;
+      const orbitSpeed = (0.28 + r2 * 0.34) * (i % 2 === 0 ? 1 : -1);
+      const inclination = new THREE.Euler(
+        (r1 - 0.5) * Math.PI * 1.15,
+        (r2 - 0.5) * Math.PI * 0.85,
+        (r3 - 0.5) * Math.PI * 1.15
+      );
+
+      const mesh = new THREE.Mesh(dropletGeo, dropletMat);
+      mesh.scale.setScalar(baseSize);
+      cluster.add(mesh);
+
+      droplets.push({
+        mesh,
+        baseSize,
+        orbitRadius,
+        orbitSpeed,
+        angle: r1 * Math.PI * 2,
+        inclination,
+        phase: r2 * Math.PI * 2,
+        pos: new THREE.Vector3(),
+        prevPos: new THREE.Vector3(),
+      });
+    }
+
+    // Cursor tracking mapped relative to camera view so attraction works at any orbit angle
+    const targetCursorDir = new THREE.Vector3(0.35, 0.2, 0.9).normalize();
+    const currentCursorDir = new THREE.Vector3(0.35, 0.2, 0.9).normalize();
     const prevCursorScreen = { x: 0, y: 0, initialized: false };
-    let cursorStrengthTarget = 0.22;
-    let cursorStrength = 0.22;
+    let cursorStrengthTarget = 0.24;
+    let cursorStrength = 0.24;
     let cursorEnergyTarget = 0.0;
     let cursorEnergy = 0.0;
     let pointerActiveRecently = 0;
+    let isDraggingOrbit = false;
 
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
-    const magnetPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -2.0);
+    const magnetPlane = new THREE.Plane();
+    const camDir = new THREE.Vector3();
+    const planePoint = new THREE.Vector3();
     const planeHit = new THREE.Vector3();
+
+    const onPointerDown = () => {
+      isDraggingOrbit = true;
+      container.style.cursor = "grabbing";
+    };
+    const onPointerUp = () => {
+      isDraggingOrbit = false;
+      container.style.cursor = "grab";
+    };
 
     const onPointerMove = (e: PointerEvent) => {
       const rect = container.getBoundingClientRect();
@@ -243,19 +326,23 @@ transformed = _dp0;`
       const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       const ny = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
 
-      pointerNdc.set(THREE.MathUtils.clamp(nx, -1.5, 1.35), THREE.MathUtils.clamp(ny, -1.35, 1.35));
+      pointerNdc.set(THREE.MathUtils.clamp(nx, -1.4, 1.25), THREE.MathUtils.clamp(ny, -1.25, 1.25));
       raycaster.setFromCamera(pointerNdc, camera);
+
+      // Build magnet plane facing the live orbited camera
+      camDir.copy(camera.position).normalize();
+      planePoint.copy(camDir).multiplyScalar(1.35);
+      magnetPlane.setFromNormalAndCoplanarPoint(camDir, planePoint);
+
       if (raycaster.ray.intersectPlane(magnetPlane, planeHit)) {
-        const clampedLen = Math.min(2.9, planeHit.length());
-        targetCursorLocal.copy(planeHit).normalize().multiplyScalar(Math.max(1.8, clampedLen));
-        targetCursorLocal.z = Math.max(1.0, targetCursorLocal.z);
+        targetCursorDir.copy(planeHit).normalize();
       }
 
-      if (prevCursorScreen.initialized) {
+      if (prevCursorScreen.initialized && !isDraggingOrbit) {
         const dx = e.clientX - prevCursorScreen.x;
         const dy = e.clientY - prevCursorScreen.y;
         const dist = Math.hypot(dx, dy);
-        cursorEnergyTarget = Math.min(0.85, cursorEnergyTarget + dist * 0.006);
+        cursorEnergyTarget = Math.min(0.8, cursorEnergyTarget + dist * 0.005);
       }
       prevCursorScreen.x = e.clientX;
       prevCursorScreen.y = e.clientY;
@@ -265,12 +352,14 @@ transformed = _dp0;`
       pointerActiveRecently = performance.now();
     };
 
+    container.addEventListener("pointerdown", onPointerDown, { passive: true });
+    window.addEventListener("pointerup", onPointerUp, { passive: true });
     window.addEventListener("pointermove", onPointerMove, { passive: true });
 
     const handleResize = () => {
       if (!container) return;
-      const w = container.clientWidth || 540;
-      const h = container.clientHeight || 520;
+      const w = container.clientWidth || 620;
+      const h = container.clientHeight || 560;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -282,7 +371,10 @@ transformed = _dp0;`
     let rafId = 0;
     const startMs = performance.now();
     let prevMs = startMs;
-    const tmpDirNorm = new THREE.Vector3();
+    const tmpOrbitPos = new THREE.Vector3();
+    const tmpEulerQuat = new THREE.Quaternion();
+    const tmpPullVec = new THREE.Vector3();
+    const tmpLookTarget = new THREE.Vector3();
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
@@ -291,42 +383,61 @@ transformed = _dp0;`
       prevMs = nowMs;
       const t = (nowMs - startMs) / 1000;
 
+      controls.update();
+
       const idleSeconds = (nowMs - pointerActiveRecently) / 1000;
       if (pointerActiveRecently === 0 || idleSeconds > 3.2) {
-        // Serene idle magnetic drift
-        targetCursorLocal.set(
-          Math.sin(t * 0.28) * 1.15,
-          Math.cos(t * 0.22) * 0.85,
-          2.05
-        );
-        cursorStrengthTarget = 0.24;
-      } else if (idleSeconds > 0.8) {
-        cursorStrengthTarget = 0.72;
+        targetCursorDir
+          .set(Math.sin(t * 0.35) * 0.85, Math.cos(t * 0.28) * 0.65, 1.15)
+          .normalize();
+        cursorStrengthTarget = 0.25;
+      } else if (idleSeconds > 0.85) {
+        cursorStrengthTarget = 0.7;
       }
 
-      // Viscous fluid damping so attraction feels silky and heavy, never twitchy
       cursorEnergyTarget = Math.max(0.0, cursorEnergyTarget * Math.pow(0.25, dt));
-      cursorEnergy += (cursorEnergyTarget - cursorEnergy) * Math.min(1, dt * 4.2);
+      cursorEnergy += (cursorEnergyTarget - cursorEnergy) * Math.min(1, dt * 4.0);
       cursorStrength += (cursorStrengthTarget - cursorStrength) * Math.min(1, dt * 3.4);
-      currentCursorLocal.lerp(targetCursorLocal, Math.min(1, dt * 4.5));
+      currentCursorDir.lerp(targetCursorDir, Math.min(1, dt * 4.5)).normalize();
 
-      // Gentle magnetic lean toward cursor
-      cluster.position.x += (currentCursorLocal.x * 0.065 - cluster.position.x) * Math.min(1, dt * 3.2);
+      // Gentle magnetic floating sway of the full ferrofluid core
+      cluster.position.x += (currentCursorDir.x * 0.08 - cluster.position.x) * Math.min(1, dt * 3.0);
       cluster.position.y +=
-        (currentCursorLocal.y * 0.065 + Math.sin(t * 0.75) * 0.035 - cluster.position.y) * Math.min(1, dt * 3.2);
+        (currentCursorDir.y * 0.08 + Math.sin(t * 0.8) * 0.04 - cluster.position.y) * Math.min(1, dt * 3.0);
 
-      tmpDirNorm.copy(currentCursorLocal).normalize();
       ferroUniforms.uTime.value = t;
-      ferroUniforms.uCursorDir.value.copy(tmpDirNorm);
+      ferroUniforms.uCursorDir.value.copy(currentCursorDir);
       ferroUniforms.uCursorStrength.value = cursorStrength;
       ferroUniforms.uCursorEnergy.value = cursorEnergy;
 
-      cursorGlossLight.position.set(
-        currentCursorLocal.x * 1.15,
-        currentCursorLocal.y * 1.15,
-        Math.max(2.6, currentCursorLocal.z + 1.4)
-      );
-      cursorGlossLight.intensity = 1.4 + cursorStrength * 2.2;
+      cursorGlossLight.position.copy(currentCursorDir).multiplyScalar(3.6);
+      cursorGlossLight.intensity = 1.4 + cursorStrength * 2.1;
+
+      // Update smoothly orbiting glossy black droplets around the core
+      for (const d of droplets) {
+        d.prevPos.copy(d.pos);
+        d.angle += d.orbitSpeed * dt;
+
+        tmpEulerQuat.setFromEuler(d.inclination);
+        const bob = Math.sin(t * 1.1 + d.phase) * 0.05;
+        tmpOrbitPos
+          .set(Math.cos(d.angle) * (d.orbitRadius + bob), 0, Math.sin(d.angle) * (d.orbitRadius + bob))
+          .applyQuaternion(tmpEulerQuat);
+
+        // Gentle magnetic lean toward cursor direction
+        tmpPullVec.copy(currentCursorDir).multiplyScalar(0.18 * cursorStrength);
+        tmpOrbitPos.add(tmpPullVec);
+
+        d.pos.copy(tmpOrbitPos);
+        d.mesh.position.copy(d.pos);
+
+        tmpLookTarget.subVectors(d.pos, d.prevPos);
+        if (tmpLookTarget.lengthSq() > 0.000001) {
+          tmpLookTarget.add(d.pos);
+          d.mesh.lookAt(tmpLookTarget);
+        }
+        d.mesh.scale.set(d.baseSize * 0.92, d.baseSize * 0.92, d.baseSize * 1.24);
+      }
 
       renderer.render(scene, camera);
     };
@@ -335,11 +446,16 @@ transformed = _dp0;`
 
     return () => {
       cancelAnimationFrame(rafId);
+      container.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointermove", onPointerMove);
       resizeObs?.disconnect();
+      controls.dispose();
       if (scene.environment) scene.environment.dispose();
       coreGeo.dispose();
       ferroMaterial.dispose();
+      dropletGeo.dispose();
+      dropletMat.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -353,11 +469,11 @@ transformed = _dp0;`
       style={{
         width: "100%",
         height: "100%",
-        minHeight: 440,
+        minHeight: 460,
         position: "relative",
-        cursor: "crosshair",
+        cursor: "grab",
       }}
-      aria-label="Calm black 3D ferrofluid attracted to cursor movement"
+      aria-label="Orbiting pure black 3D ferrofluid attracted to cursor movement"
     />
   );
 }
