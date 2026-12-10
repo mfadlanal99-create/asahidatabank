@@ -292,15 +292,14 @@ transformed = _dp0;`
       });
     }
 
-    // Cursor tracking mapped relative to camera view so attraction works at any orbit angle
+    // Cursor tracking mapped relative to camera view; activates only near the ferrofluid
     const targetCursorDir = new THREE.Vector3(0.35, 0.2, 0.9).normalize();
     const currentCursorDir = new THREE.Vector3(0.35, 0.2, 0.9).normalize();
     const prevCursorScreen = { x: 0, y: 0, initialized: false };
-    let cursorStrengthTarget = 0.24;
-    let cursorStrength = 0.24;
+    let cursorStrengthTarget = 0.0;
+    let cursorStrength = 0.0;
     let cursorEnergyTarget = 0.0;
     let cursorEnergy = 0.0;
-    let pointerActiveRecently = 0;
     let isDraggingOrbit = false;
 
     const raycaster = new THREE.Raycaster();
@@ -326,35 +325,46 @@ transformed = _dp0;`
       const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       const ny = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
 
-      pointerNdc.set(THREE.MathUtils.clamp(nx, -1.4, 1.25), THREE.MathUtils.clamp(ny, -1.25, 1.25));
+      pointerNdc.set(nx, ny);
       raycaster.setFromCamera(pointerNdc, camera);
 
-      // Build magnet plane facing the live orbited camera
-      camDir.copy(camera.position).normalize();
-      planePoint.copy(camDir).multiplyScalar(1.35);
-      magnetPlane.setFromNormalAndCoplanarPoint(camDir, planePoint);
+      // Measure 3D ray proximity to the ferrofluid core center so far cursors don't pull it
+      const rayDist = raycaster.ray.distanceToPoint(cluster.position);
+      const rawProx = THREE.MathUtils.clamp(1.0 - (rayDist - 1.05) / 1.95, 0.0, 1.0);
+      const smoothProx = rawProx * rawProx * (3.0 - 2.0 * rawProx);
 
-      if (raycaster.ray.intersectPlane(magnetPlane, planeHit)) {
-        targetCursorDir.copy(planeHit).normalize();
+      if (smoothProx > 0.01) {
+        camDir.copy(camera.position).normalize();
+        planePoint.copy(camDir).multiplyScalar(1.35);
+        magnetPlane.setFromNormalAndCoplanarPoint(camDir, planePoint);
+
+        if (raycaster.ray.intersectPlane(magnetPlane, planeHit)) {
+          targetCursorDir.copy(planeHit).normalize();
+        }
+
+        if (prevCursorScreen.initialized && !isDraggingOrbit) {
+          const dx = e.clientX - prevCursorScreen.x;
+          const dy = e.clientY - prevCursorScreen.y;
+          const dist = Math.hypot(dx, dy);
+          cursorEnergyTarget = Math.min(0.85, cursorEnergyTarget + dist * 0.006 * smoothProx);
+        }
       }
 
-      if (prevCursorScreen.initialized && !isDraggingOrbit) {
-        const dx = e.clientX - prevCursorScreen.x;
-        const dy = e.clientY - prevCursorScreen.y;
-        const dist = Math.hypot(dx, dy);
-        cursorEnergyTarget = Math.min(0.8, cursorEnergyTarget + dist * 0.005);
-      }
       prevCursorScreen.x = e.clientX;
       prevCursorScreen.y = e.clientY;
       prevCursorScreen.initialized = true;
 
-      cursorStrengthTarget = 1.0;
-      pointerActiveRecently = performance.now();
+      cursorStrengthTarget = smoothProx;
+    };
+
+    const onMouseLeaveWindow = () => {
+      cursorStrengthTarget = 0.0;
     };
 
     container.addEventListener("pointerdown", onPointerDown, { passive: true });
     window.addEventListener("pointerup", onPointerUp, { passive: true });
     window.addEventListener("pointermove", onPointerMove, { passive: true });
+    document.addEventListener("mouseleave", onMouseLeaveWindow, { passive: true });
 
     const handleResize = () => {
       if (!container) return;
@@ -385,25 +395,16 @@ transformed = _dp0;`
 
       controls.update();
 
-      const idleSeconds = (nowMs - pointerActiveRecently) / 1000;
-      if (pointerActiveRecently === 0 || idleSeconds > 3.2) {
-        targetCursorDir
-          .set(Math.sin(t * 0.35) * 0.85, Math.cos(t * 0.28) * 0.65, 1.15)
-          .normalize();
-        cursorStrengthTarget = 0.25;
-      } else if (idleSeconds > 0.85) {
-        cursorStrengthTarget = 0.7;
-      }
-
       cursorEnergyTarget = Math.max(0.0, cursorEnergyTarget * Math.pow(0.25, dt));
       cursorEnergy += (cursorEnergyTarget - cursorEnergy) * Math.min(1, dt * 4.0);
-      cursorStrength += (cursorStrengthTarget - cursorStrength) * Math.min(1, dt * 3.4);
-      currentCursorDir.lerp(targetCursorDir, Math.min(1, dt * 4.5)).normalize();
+      cursorStrength += (cursorStrengthTarget - cursorStrength) * Math.min(1, dt * 4.2);
+      currentCursorDir.lerp(targetCursorDir, Math.min(1, dt * 5.2)).normalize();
 
-      // Gentle magnetic floating sway of the full ferrofluid core
-      cluster.position.x += (currentCursorDir.x * 0.08 - cluster.position.x) * Math.min(1, dt * 3.0);
-      cluster.position.y +=
-        (currentCursorDir.y * 0.08 + Math.sin(t * 0.8) * 0.04 - cluster.position.y) * Math.min(1, dt * 3.0);
+      // Gentle magnetic floating sway only proportional to nearby cursor strength
+      const swayX = currentCursorDir.x * 0.1 * cursorStrength;
+      const swayY = currentCursorDir.y * 0.1 * cursorStrength + Math.sin(t * 0.8) * 0.04;
+      cluster.position.x += (swayX - cluster.position.x) * Math.min(1, dt * 3.4);
+      cluster.position.y += (swayY - cluster.position.y) * Math.min(1, dt * 3.4);
 
       ferroUniforms.uTime.value = t;
       ferroUniforms.uCursorDir.value.copy(currentCursorDir);
@@ -411,7 +412,7 @@ transformed = _dp0;`
       ferroUniforms.uCursorEnergy.value = cursorEnergy;
 
       cursorGlossLight.position.copy(currentCursorDir).multiplyScalar(3.6);
-      cursorGlossLight.intensity = 1.4 + cursorStrength * 2.1;
+      cursorGlossLight.intensity = 1.1 + cursorStrength * 2.4;
 
       // Update smoothly orbiting glossy black droplets around the core
       for (const d of droplets) {
@@ -449,6 +450,7 @@ transformed = _dp0;`
       container.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointermove", onPointerMove);
+      document.removeEventListener("mouseleave", onMouseLeaveWindow);
       resizeObs?.disconnect();
       controls.dispose();
       if (scene.environment) scene.environment.dispose();
