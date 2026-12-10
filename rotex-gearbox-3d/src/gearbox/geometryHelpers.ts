@@ -402,3 +402,212 @@ export function buildSlottedLockNut(
 
   return grp;
 }
+
+/**
+ * Circular plate/flange with 4 integrated rounded radial bolting ears at 45°, 135°, 225°, 315°
+ * (exact geometry of 8. Tutup Box in 2D Assy Rotex Top View D6 & Isometric A6).
+ */
+export function makeFourEarCircularLid(
+  outerR: number,
+  innerR: number,
+  earReachR: number,
+  earHalfWidth: number,
+  earHoleR: number,
+  height: number,
+  bevel = 0.005
+): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  const earAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
+  const deltaA = Math.asin(Math.min(0.95, earHalfWidth / outerR));
+  const tipCenterR = earReachR - earHalfWidth;
+
+  for (let i = 0; i < 4; i++) {
+    const a = earAngles[i];
+    const prevEnd = (i === 0 ? earAngles[3] - Math.PI * 2 : earAngles[i - 1]) + deltaA;
+    const earStart = a - deltaA;
+    const earEnd = a + deltaA;
+
+    if (i === 0) {
+      shape.moveTo(Math.cos(prevEnd) * outerR, Math.sin(prevEnd) * outerR);
+    }
+    shape.absarc(0, 0, outerR, prevEnd, earStart, false);
+
+    // Tangential straight sides out to rounded semi-circular ear tip
+    const cx = Math.cos(a) * tipCenterR;
+    const cy = Math.sin(a) * tipCenterR;
+    shape.absarc(cx, cy, earHalfWidth, a - Math.PI * 0.5, a + Math.PI * 0.5, false);
+    shape.lineTo(Math.cos(earEnd) * outerR, Math.sin(earEnd) * outerR);
+
+    if (earHoleR > 0.002) {
+      const eh = new THREE.Path();
+      eh.absarc(cx, cy, earHoleR, 0, Math.PI * 2, true);
+      shape.holes.push(eh);
+    }
+  }
+  shape.closePath();
+
+  if (innerR > 0.002) {
+    const centerHole = new THREE.Path();
+    centerHole.absarc(0, 0, innerR, 0, Math.PI * 2, true);
+    shape.holes.push(centerHole);
+  }
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: bevel > 0,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 2,
+    curveSegments: 56
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * U-shaped radial bolting lug block welded onto the upper exterior of Pulley Box at 45° diagonals
+ * (matching 2D Assy Rotex Top View D6, Front View C6, Top-Iso A6 & Bottom-Iso A5).
+ */
+export function makeWeldedCylinderEar(
+  cylOuterR: number,
+  earReachR: number,
+  earHalfWidth: number,
+  earHoleR: number,
+  height: number,
+  angle: number
+): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape();
+  const rootR = cylOuterR - 0.03;
+  const tipCenterR = earReachR - earHalfWidth;
+
+  // Build in local +X then rotate by angle
+  shape.moveTo(rootR, -earHalfWidth);
+  shape.lineTo(tipCenterR, -earHalfWidth);
+  shape.absarc(tipCenterR, 0, earHalfWidth, -Math.PI * 0.5, Math.PI * 0.5, false);
+  shape.lineTo(rootR, earHalfWidth);
+  shape.closePath();
+
+  if (earHoleR > 0.002) {
+    const hole = new THREE.Path();
+    hole.absarc(tipCenterR, 0, earHoleR, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+  }
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+    curveSegments: 24
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.rotateY(-angle);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * L-angle structural mounting skid (280 × 50 × 50 × 6 mm with R10 rounded bottom corners)
+ * welded underneath Dudukan Housing Modif (matching Section A-A bottom profile & Bottom Iso A5).
+ */
+export function buildLAngleMountingSkid(
+  lengthX: number,
+  depthY: number,
+  flangeZ: number,
+  thickness: number,
+  cornerR: number,
+  inwardSignZ: 1 | -1,
+  material: THREE.Material
+): THREE.Group {
+  const grp = new THREE.Group();
+  const halfL = lengthX * 0.5;
+
+  // Vertical web in XY with rounded bottom corners
+  const webShape = new THREE.Shape();
+  webShape.moveTo(-halfL, 0);
+  webShape.lineTo(halfL, 0);
+  webShape.lineTo(halfL, -depthY + cornerR);
+  webShape.absarc(halfL - cornerR, -depthY + cornerR, cornerR, 0, -Math.PI * 0.5, true);
+  webShape.lineTo(-halfL + cornerR, -depthY);
+  webShape.absarc(-halfL + cornerR, -depthY + cornerR, cornerR, -Math.PI * 0.5, -Math.PI, true);
+  webShape.lineTo(-halfL, 0);
+  webShape.closePath();
+
+  const webGeo = new THREE.ExtrudeGeometry(webShape, {
+    depth: thickness,
+    bevelEnabled: false,
+    curveSegments: 16
+  });
+  if (inwardSignZ < 0) {
+    webGeo.translate(0, 0, -thickness);
+  }
+  webGeo.computeVertexNormals();
+  const webMesh = new THREE.Mesh(webGeo, material);
+  webMesh.castShadow = true;
+  webMesh.receiveShadow = true;
+  grp.add(webMesh);
+
+  // Horizontal top flange welded against base plate underside (Y = -thickness .. 0)
+  const flangeGeo = new THREE.BoxGeometry(lengthX, thickness, flangeZ - thickness);
+  const flangeMesh = new THREE.Mesh(flangeGeo, material);
+  flangeMesh.position.set(
+    0,
+    -thickness * 0.5,
+    inwardSignZ * (thickness + (flangeZ - thickness) * 0.5)
+  );
+  flangeMesh.castShadow = true;
+  flangeMesh.receiveShadow = true;
+  grp.add(flangeMesh);
+
+  return grp;
+}
+
+/**
+ * Exact cylindrical shaft segment with a physical transverse drilled through-hole along Z
+ * (used for the Ø36.84 mm threaded top stud of 1. Taper Shaft with its cotter-pin cross-hole).
+ */
+export function makeCrossBoredCylinder(
+  radius: number,
+  height: number,
+  holeRadius: number,
+  segmentsX = 32
+): THREE.BufferGeometry {
+  const halfH = height * 0.5;
+  const shape = new THREE.Shape();
+  for (let i = 0; i <= segmentsX; i++) {
+    const x = -radius + (2 * radius * i) / segmentsX;
+    if (i === 0) shape.moveTo(x, -halfH);
+    else shape.lineTo(x, -halfH);
+  }
+  shape.lineTo(radius, halfH);
+  for (let i = segmentsX - 1; i >= 0; i--) {
+    const x = -radius + (2 * radius * i) / segmentsX;
+    shape.lineTo(x, halfH);
+  }
+  shape.closePath();
+
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, holeRadius, 0, Math.PI * 2, true);
+  shape.holes.push(hole);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: radius * 2,
+    steps: 1,
+    bevelEnabled: false,
+    curveSegments: 28
+  });
+  geo.translate(0, 0, -radius);
+
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const maxZ = Math.sqrt(Math.max(0, radius * radius - x * x));
+    const normZ = radius > 0 ? z / radius : 0;
+    pos.setZ(i, normZ * maxZ);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}

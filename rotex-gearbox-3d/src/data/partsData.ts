@@ -40,371 +40,371 @@ export interface PartSpec {
 export const CATEGORY_LABELS: Record<PartCategory, string> = {
   upper_eccentric: 'Taper & Eccentric Turret',
   bearings: 'Rolling Bearings',
-  housing: 'Cylindrical Casing & Covers',
-  lower_drive: 'Input Shaft, Pulley & Stopper'
+  housing: 'Cylindrical Box & Covers',
+  lower_drive: 'Shaft Modifikasi, Pulley & Stopper'
 };
 
-// Coordinate scale: 1 unit = 100 mm (e.g. Ø316 mm = 3.16 units, 344 mm = 3.44 units).
-// Base plate bottom at y = 0.00; primary input shaft axis at X = 0, Z = 0; eccentric throw e = 0.14 (14 mm).
+// Exact 1:1 CAD metric scale: 1 Three.js unit = 100.0 mm (0.01 unit = 1.0 mm).
+// Base plate bottom at Y = 0.00 (L-angle skids at Y = -0.50..0.00); top of Taper Shaft at Y = 6.88 (688 mm).
+// Main driving shaft axis at X = 0, Z = 0; eccentric upper turret offset at X = +0.2073 (+20.73 mm).
 export const ROTEX_PARTS: PartSpec[] = [
   {
     id: 'taper_shaft',
     calloutNumber: 1,
-    name: '1. Taper Shaft Simplified',
-    drawingLabel: 'shaft tapper (Ø50 → 36.84 taper)',
+    name: '1. Taper Shaft Simplified (shaft tapper)',
+    drawingLabel: 'shaft tapper · Ø50 journal → taper → Ø36.84 thread + pin hole',
     manualRef: '2D Assy Rotex #1 · Sec. A-A "shaft tapper"',
     category: 'upper_eccentric',
     summary:
-      'Precision-ground output conical taper spindle coupling the eccentric head to the Rotex gyratory screen frame. Seated off-center inside the 1310Z self-aligning pivot bearing.',
+      'Eccentrically offset (+20.73 mm) output gyratory spindle with spherical bottom foot, (39.38) mm lower locknut thread, Ø50.0 mm bearing journal, precision conical taper, and Ø36.84 mm externally threaded top stud with transverse cotter-pin through-hole.',
     specs: [
-      { label: 'Journal Ø', value: 'Ø50.00 mm (k6 fit)' },
-      { label: 'Conical Taper', value: 'Ø50 → 36.84 mm + Key' },
-      { label: 'Material', value: 'S45C / SCM440 Hardened' },
-      { label: 'Orbital Stroke', value: '28.0 mm Gyratory Circle' }
+      { label: 'Top Thread Stud', value: 'Ø36.84 mm + Cotter Hole' },
+      { label: 'Bearing Journal', value: 'Ø50.00 mm (in 1310Z)' },
+      { label: 'Lower Thread', value: '(39.38) mm (nut tapper)' },
+      { label: 'Eccentric Throw', value: '20.73 mm (41.46 mm Orbit)' }
     ],
     maintenance: [
-      'Inspect conical taper surface for fretting corrosion or galling before seating screen drive hub.',
-      'Check feather key fit and M50 fine locknut thread condition prior to torqueing Special Nut (#6).'
+      'Inspect conical taper surface for fretting before seating overhead Rotex screen drive yoke.',
+      'Always install a fresh split cotter pin through the Ø36.84 mm top threaded stud cross-hole.'
     ],
-    safetyNote: 'Support overhead screen yoke with hoist before unbolting Taper Shaft.',
-    explodeOffset: [0, 2.25, 0],
-    pinAnchor: [0.22, 4.48, 0.16],
-    cameraPose: { pos: [2.15, 4.55, 2.55], target: [0.14, 4.05, 0] }
+    safetyNote: 'Support screen drive head weight overhead before unthreading top castle nut.',
+    explodeOffset: [0, 2.55, 0],
+    pinAnchor: [0.39, 6.15, 0.14],
+    cameraPose: { pos: [2.75, 6.25, 3.15], target: [0.21, 5.75, 0] }
   },
   {
     id: 'eccentric_coupling_2',
     calloutNumber: 2,
-    name: '2. Eccentric Coupling-2',
-    drawingLabel: 'pulley eccentric atas (Ø110 bore / 39.38)',
+    name: '2. Eccentric Coupling-2 (pulley eccentric atas)',
+    drawingLabel: 'pulley eccentric atas · 138 mm step · Ø110 bore · (39.38)',
     manualRef: '2D Assy Rotex #2 · Sec. A-A "pulley eccentric atas"',
     category: 'upper_eccentric',
     summary:
-      'Upper coaxial cylindrical eccentric housing (39.38 mm height) with an internally offset Ø110 mm bore that seats Pivot Bearing (#4) while its asymmetric wall thickness acts as counterweight.',
+      'Upper stepped eccentric bearing housing centered on the +20.73 mm offset axis (Ø236 mm lower flange at 138 mm above Tutup Box stepping to Ø146 / Ø136 mm), enclosing the Ø110.0 mm 1310Z bearing pocket and (39.38) mm inner collar.',
     specs: [
-      { label: 'Outer / Bore Ø', value: 'Ø148 mm OD / Ø110 mm ID' },
-      { label: 'Stack Height', value: '39.38 mm (Drawing Ref)' },
-      { label: 'Material', value: 'SS41 Turned Billet' },
-      { label: 'Counterbalance', value: 'Eccentric thick-wall mass' }
+      { label: 'Shoulder Height', value: '138.0 mm above Tutup Box' },
+      { label: 'Bearing Pocket', value: 'Ø110.0 mm H7 (1310Z)' },
+      { label: 'Inner Neck Bore', value: '(39.38) mm Ref' },
+      { label: 'Flange OD', value: 'Ø236 mm (6× Cap Screws)' }
     ],
     maintenance: [
-      'Verify alignment dowels and coupling cap screw torque evenly to prevent unbalance vibration.',
-      'Keep mating faces between Coupling-1 and Coupling-2 clean and burr-free.'
+      'Verify mating spigot fit and torque all 6 counterbored coupling socket screws evenly.',
+      'Inspect Ø110 mm internal bore for fretting wear during 1310Z pivot bearing replacement.'
     ],
-    safetyNote: 'Match-mark angular phase relative to Eccentric Coupling-1 before disassembly.',
-    explodeOffset: [0, 1.45, 0],
-    pinAnchor: [0.76, 3.48, 0.2],
-    cameraPose: { pos: [2.35, 3.85, 2.7], target: [0.05, 3.45, 0] }
+    safetyNote: 'Match-mark angular alignment with Eccentric Coupling-1 prior to unbolting.',
+    explodeOffset: [0, 1.65, 0],
+    pinAnchor: [1.38, 4.65, 0.2],
+    cameraPose: { pos: [3.25, 5.05, 3.55], target: [0.21, 4.75, 0] }
   },
   {
     id: 'pivot_rotex',
     calloutNumber: 3,
-    name: '3. Pivot Rotex Simplified',
-    drawingLabel: 'tutup atas & pivot collar (Ø60 / Ø50)',
-    manualRef: '2D Assy Rotex #3 · Sec. A-A "tutup atas"',
+    name: '3. Pivot Rotex Simplified (tutup atas)',
+    drawingLabel: 'tutup atas · Ø60 seal collar / Ø50 bore',
+    manualRef: '2D Assy Rotex #3 · Sec. A-A "tutup atas" (Ø60 / Ø50)',
     category: 'upper_eccentric',
     summary:
-      'Bolted circular top retainer cover and Ø60 mm stepped labyrinth seal collar closing the upper Ø110 mm eccentric bearing pocket around the Taper Shaft.',
+      'Bolted circular upper retainer cap (Ø136 mm flange with 6× M8 socket cap screws) and raised Ø60.0 mm stepped labyrinth dust-seal collar closing the Ø110 mm 1310Z pivot bearing chamber around the Ø50 mm Taper Shaft.',
     specs: [
-      { label: 'Seal Collar Ø', value: 'Ø60.0 mm OD / Ø50.0 ID' },
-      { label: 'Fasteners', value: '6× M8 Socket Cap Screws' },
-      { label: 'Material', value: 'SS41 Turned Cover' }
+      { label: 'Seal Collar OD', value: 'Ø60.0 mm (around Ø50)' },
+      { label: 'Retainer Flange', value: 'Ø136.0 mm (6× M8 Bolts)' },
+      { label: 'Centerline', value: '+20.73 mm Eccentric Axis' }
     ],
     maintenance: [
-      'Inspect upper lip seal against Ø60/Ø50 collar step for grease weepage or dust ingress.',
-      'Tighten 6× M8 top retainer screws evenly in star sequence.'
+      'Inspect upper rotary lip seal inside the Ø60 mm collar for grease leakage or batch dust ingress.',
+      'Tighten 6× M8 retainer cap screws in a cross pattern.'
     ],
-    safetyNote: 'Replace elastomer lip seal every bearing overhaul.',
-    explodeOffset: [0, 1.85, 0],
-    pinAnchor: [-0.68, 3.72, 0.24],
-    cameraPose: { pos: [-2.15, 4.05, 2.45], target: [0.08, 3.68, 0] }
+    safetyNote: 'Renew dust lip seal on every scheduled bearing overhaul.',
+    explodeOffset: [0, 2.1, 0],
+    pinAnchor: [-0.45, 5.26, 0.22],
+    cameraPose: { pos: [-2.65, 5.55, 3.05], target: [0.21, 5.28, 0] }
   },
   {
     id: 'pivot_bearing',
     calloutNumber: 4,
-    name: '4. Pivot Bearing (SKF 1310Z / 6310)',
-    drawingLabel: 'bearing 1310Z / SKF 6310 tutup atas',
-    manualRef: '2D Assy Rotex #4 (SKF 6310) · Sec. A-A "bearing 1310Z"',
+    name: '4. Pivot Bearing (bearing 1310Z / SKF 6310)',
+    drawingLabel: 'bearing 1310Z tutup atas · Bearing SKF 6310 (Ø50 × Ø110)',
+    manualRef: '2D Assy Rotex #4 (SKF 6310) · Sec. A-A "bearing 1310Z tutup atas"',
     category: 'bearings',
     summary:
-      'Upper eccentric pivot bearing (50 × 110 × 27 mm) seated inside Eccentric Coupling-2. Double-row self-aligning 1310Z / shielded 6310 tolerates screen-frame angular deflection.',
+      'Upper eccentric pivot bearing (50 mm bore × 110 mm OD × 28 mm width) with upper Z dust shield ("tutup atas"), transmitting circular gyratory motion from Eccentric Coupling-2 into Taper Shaft.',
     specs: [
-      { label: 'Bearing Code', value: 'SKF 1310-Z / 6310-Z' },
-      { label: 'Bore × OD × W', value: '50 × 110 × 27 mm' },
-      { label: 'Shielding', value: 'Upper Z Dust Shield' },
-      { label: 'Grease', value: 'EP2 Lithium Complex' }
+      { label: 'Drawing Codes', value: '1310Z tutup atas / SKF 6310' },
+      { label: 'Bore × OD × W', value: 'Ø50 × Ø110 × 28 mm' },
+      { label: 'Shielding', value: 'Top Z Shield ("tutup atas")' }
     ],
     maintenance: [
-      'Monitor upper turret bearing temperature (< 75 °C) and ultrasonic noise trend.',
-      'Mount inner ring using induction heater (max 110 °C)—never hammer through balls.'
+      'Ensure the Z metal shield faces UPWARD ("tutup atas") during installation.',
+      'Monitor upper turret vibration and bearing temperature (< 75 °C).'
     ],
-    safetyNote: 'Replace if radial internal clearance exceeds 0.08 mm.',
-    explodeOffset: [0, 1.65, 0],
-    pinAnchor: [0.14, 3.48, -0.45],
-    cameraPose: { pos: [0.25, 3.65, 3.2], target: [0.1, 3.48, 0] },
+    safetyNote: 'Heat inner race via induction heater (max 110 °C); never press through rolling balls.',
+    explodeOffset: [0, 1.88, 0],
+    pinAnchor: [0.75, 5.04, -0.15],
+    cameraPose: { pos: [0.35, 5.15, 4.1], target: [0.21, 5.02, 0] },
     requiresSection: true
   },
   {
     id: 'eccentric_coupling_1',
     calloutNumber: 5,
-    name: '5. Eccentric Coupling-1',
-    drawingLabel: 'pulley eccentric bawah (36.53)',
+    name: '5. Eccentric Coupling-1 (pulley eccentric bawah)',
+    drawingLabel: 'pulley eccentric bawah · coaxial neck → +20.73 eccentric Ø235 flange',
     manualRef: '2D Assy Rotex #5 · Sec. A-A "pulley eccentric bawah"',
     category: 'upper_eccentric',
     summary:
-      'Lower coaxial cylindrical coupling flange keyed onto the top of Shaft Driving Rotex Modif (#10), transmitting rotary torque into the upper eccentric bearing carrier (#2).',
+      'Lower coaxial-to-eccentric transition coupling seated coaxially on the Ø36.53 mm upper drive shaft and nut shaft while offsetting its Ø235.1 mm bolted upper flange by +20.73 mm to carry Eccentric Coupling-2.',
     specs: [
-      { label: 'Outer Ø / Step', value: 'Ø152 mm / 36.53 mm ref' },
-      { label: 'Drive Interface', value: 'Keyed + Bolted Spigot' },
-      { label: 'Material', value: 'SS41 Machined Steel' }
+      { label: 'Flange OD', value: 'Ø235.1 mm (+20.73 Offset)' },
+      { label: 'Shaft Interface', value: 'Ø36.53 mm + nut shaft' },
+      { label: 'Top Elevation', value: '438 mm (124 + 314 datum)' }
     ],
     maintenance: [
-      'Check drive keyway and spigot face runout (< 0.03 mm TIR) during rebuild.',
-      'Torque coupling screws to specification with medium threadlocker.'
+      'Inspect interlocking outer spigot rim (Ø235 mm) and coaxial bore fit for runout.',
+      'Verify nut shaft locking torque inside lower hub pocket before bolting Coupling-2.'
     ],
-    safetyNote: 'Support eccentric turret weight before unbolting Coupling-1.',
-    explodeOffset: [0, 1.15, 0],
-    pinAnchor: [-0.76, 3.16, 0.22],
-    cameraPose: { pos: [-2.35, 3.45, 2.65], target: [0, 3.18, 0] }
+    safetyNote: 'Support eccentric upper head assembly before loosening coupling screws.',
+    explodeOffset: [0, 1.32, 0],
+    pinAnchor: [-0.96, 4.25, 0.22],
+    cameraPose: { pos: [-3.15, 4.65, 3.45], target: [0.1, 4.28, 0] }
   },
   {
     id: 'special_nut',
     calloutNumber: 6,
-    name: '6. Special Nut Simplified',
-    drawingLabel: 'nut tapper & nut shaft (KM10 Locknut)',
-    manualRef: '2D Assy Rotex #6 · Sec. A-A "nut tapper / nut shaft"',
+    name: '6. Special Nut Simplified (nut tapper)',
+    drawingLabel: 'nut tapper ((39.38) bore) · paired with nut shaft (36.53)',
+    manualRef: '2D Assy Rotex #6 · Sec. A-A "nut tapper"',
     category: 'upper_eccentric',
     summary:
-      'Precision 4-slot KM10 shaft locknut and tabbed lock washer clamping the Taper Shaft inner bearing shoulder inside Pivot Bearing 1310Z.',
+      'Slotted precision locknut ("nut tapper") recessed inside the underside pocket of Eccentric Coupling-2 beneath bearing 1310Z, clamping the (39.38) mm lower threaded journal of Taper Shaft.',
     specs: [
-      { label: 'Thread', value: 'M50 × 1.5 Metric Fine' },
-      { label: 'Profile', value: '4 Recessed Spanner Slots' },
-      { label: 'Material', value: 'S45C Carbon Steel' }
+      { label: 'Thread Bore', value: '(39.38) mm Taper Foot' },
+      { label: 'Location', value: 'Recessed under 1310Z' },
+      { label: 'Companion Nut', value: 'nut shaft on 36.53 thread' }
     ],
     maintenance: [
-      'Always bend a new MB washer tab firmly into one of the 4 radial KM slots.',
-      'Use proper C-hook spanner wrench; never strike slots with punch or chisel.'
+      'Tighten nut tapper with C-spanner before mating Eccentric Coupling-2 onto Coupling-1.',
+      'Engage lock washer tab cleanly into radial slot.'
     ],
-    safetyNote: 'Confirm lock-washer tang engagement before running drive.',
-    explodeOffset: [0, 2.05, 0],
-    pinAnchor: [0.46, 3.88, 0.14],
-    cameraPose: { pos: [1.75, 4.18, 2.05], target: [0.14, 3.86, 0] }
+    safetyNote: 'Confirm axial clamping of Taper Shaft inner race before closing eccentric coupling.',
+    explodeOffset: [0, 1.5, 0],
+    pinAnchor: [0.21, 4.72, -0.28],
+    cameraPose: { pos: [0.3, 4.78, 3.85], target: [0.21, 4.72, 0] },
+    requiresSection: true
   },
   {
     id: 'housing_2',
     calloutNumber: 7,
-    name: '7. Housing 2 & Bearing SKF 6410Z',
-    drawingLabel: 'housing 2 (R90) + bearing 6410Z tutup atas',
-    manualRef: '2D Assy Rotex #7 · Sec. A-A "bearing 6410Z" (R90 / 124)',
+    name: '7. Housing 2 & Bearing 6410Z',
+    drawingLabel: '7. Housing 2 (124 datum) + bearing 6410Z tutup atas',
+    manualRef: '2D Assy Rotex #7 · Sec. A-A "bearing 6410Z tutup atas" (124)',
     category: 'bearings',
     summary:
-      'Concentric upper cylindrical bearing turret (R90 = Ø180 mm barrel, Ø216 mm base flange) bolted onto Tutup Box, housing heavy-series deep-groove ball bearing SKF 6410Z (50 × 130 × 31 mm).',
+      'Concentric upper bearing housing bolted onto Tutup Box (Ø254 mm base flange, Ø177 mm barrel, lower pilot lip at 124 mm below shaft top), housing heavy-duty deep-groove ball bearing SKF 6410Z ("tutup atas").',
     specs: [
-      { label: 'Bearing Code', value: 'SKF 6410-Z (Heavy Series)' },
-      { label: 'Bore × OD × W', value: '50 × 130 × 31 mm' },
-      { label: 'Turret Barrel', value: 'Ø180.0 mm (R90 Drawing)' },
-      { label: 'Base Flange', value: '6× M10 Socket Cap Screws' }
+      { label: 'Bearing Code', value: 'SKF 6410-Z ("tutup atas")' },
+      { label: 'Journal / Bore', value: 'Ø38.81 shaft / Ø126 pocket' },
+      { label: 'Base Flange', value: 'Ø254.0 mm (6× Cap Bolts)' },
+      { label: 'Height Datum', value: '124.0 mm to shaft top' }
     ],
     maintenance: [
-      'Re-grease SKF 6410Z chamber every 4,000 operating hours with NLGI #2 lithium complex grease.',
-      'Inspect H7 housing bore for fretting marks when replacing bearing.'
+      'Install SKF 6410Z with metal Z dust shield facing UPWARD ("tutup atas") per Section A-A.',
+      'Lubricate with EP2 lithium complex grease every 4,000 operating hours.'
     ],
-    safetyNote: 'Verify Z-shield faces upward per Section A-A ("tutup atas").',
-    explodeOffset: [0, 0.72, 0],
-    pinAnchor: [0.92, 2.62, 0.28],
-    cameraPose: { pos: [2.65, 2.95, 2.95], target: [0, 2.62, 0] }
+    safetyNote: 'Check pilot spigot concentricity through Tutup Box bore during assembly.',
+    explodeOffset: [0, 0.82, 0],
+    pinAnchor: [1.18, 3.62, 0.28],
+    cameraPose: { pos: [3.45, 3.95, 3.75], target: [0, 3.65, 0] }
   },
   {
     id: 'tutup_box',
     calloutNumber: 8,
-    name: '8. Tutup Box (Upper Cylinder Lid)',
-    drawingLabel: 'tutup box circular flange cap (Ø330 / Ø316)',
-    manualRef: '2D Assy Rotex #8 · Sec. A-A top drum plate',
+    name: '8. Tutup Box (340 mm Top Drum Lid)',
+    drawingLabel: '8. Tutup Box · Ø459 mm plate + 4 diagonal bolting ears (340 H)',
+    manualRef: '2D Assy Rotex #8 · Sec. A-A top plate (340 mm elevation)',
     category: 'housing',
     summary:
-      'Circular SS41 top cover plate (Ø330 mm outer lip) piloting into the Ø277.62 mm Pulley Box bore, sealing the belt chamber and supporting Housing 2 above and House Bearing Modif below.',
+      'Circular SS41 top cover lid (Ø459 mm OD, top face at exact 340.0 mm above base bottom) with lower pilot ring seating inside the Ø435 mm Pulley Box ID and 4 diagonal 45° rounded bolting ears.',
     specs: [
-      { label: 'Flange OD', value: 'Ø330 mm (pilots Ø277.62)' },
-      { label: 'Elevation', value: '211–227 mm above base' },
-      { label: 'Perimeter Bolts', value: '8× M12 Socket Cap Screws' },
-      { label: 'Material', value: 'SS41 Steel Plate' }
+      { label: 'Top Elevation', value: '340.0 mm from base bottom' },
+      { label: 'Lid Diameter', value: 'Ø459.0 mm (pilots Ø435)' },
+      { label: 'Center Bore', value: 'Ø115.7 mm (for Housing 2)' },
+      { label: 'Perimeter Ears', value: '4× Diagonal 45° Bolted Lugs' }
     ],
     maintenance: [
-      'Check spigot fit into Pulley Box ID (277.62 mm) to maintain concentricity between upper and lower bearings.',
-      'Torque 8× M12 perimeter screws evenly in cross pattern.'
+      'Ensure underside locating ring seats flush into Pulley Box top rim before tightening the 4 diagonal ear bolts.',
+      'Keep upper mounting surface flat and clean under Housing 2 flange.'
     ],
-    safetyNote: 'Use lifting eye bolts in tapped jacking holes when hoisting Tutup Box.',
-    explodeOffset: [0, 0.42, 0],
-    pinAnchor: [-1.58, 2.2, 0.42],
-    cameraPose: { pos: [-3.35, 2.75, 3.45], target: [0, 2.15, 0] }
+    safetyNote: 'Lift level to avoid binding pilot ring against cylinder bore.',
+    explodeOffset: [0, 0.48, 0],
+    pinAnchor: [-2.28, 3.36, 0.45],
+    cameraPose: { pos: [-4.65, 3.95, 4.75], target: [0, 3.3, 0] }
   },
   {
     id: 'cover_top',
     calloutNumber: 9,
-    name: '9. Cover (Housing 2 Retainer)',
-    drawingLabel: 'cover bearing cap (124 mm elevation)',
-    manualRef: '2D Assy Rotex #9 · Sec. A-A "cover" (124)',
+    name: '9. Cover (Housing 2 Upper Retainer)',
+    drawingLabel: '9. Cover · upper 6410Z bearing retainer ring',
+    manualRef: '2D Assy Rotex #9 · Sec. A-A upper bearing cap',
     category: 'housing',
     summary:
-      'Bolted circular bearing retainer plate (Ø180 mm) clamping the outer race of SKF 6410Z inside Housing 2 at the 124 mm upper step.',
+      'Bolted circular bearing retainer ring (Ø158 mm OD, 6× socket cap screws) clamping the outer race of SKF 6410Z on top of Housing 2 directly beneath Eccentric Coupling-1.',
     specs: [
-      { label: 'Outer Diameter', value: 'Ø180.0 mm (matches R90)' },
-      { label: 'Fasteners', value: '6× M10 Socket Cap Screws' },
-      { label: 'Shaft Seal', value: 'Radial Oil/Dust Lip Seal' }
+      { label: 'Outer Diameter', value: 'Ø157.8 mm' },
+      { label: 'Fasteners', value: '6× Socket Cap Screws' },
+      { label: 'Role', value: 'Clamps 6410Z outer race' }
     ],
     maintenance: [
-      'Verify axial preload shim clearance on SKF 6410Z outer ring before final torque.',
-      'Inspect shaft seal lip riding on spacer collar.'
+      'Verify axial clamp clearance on 6410Z outer ring and inspect shaft seal lip.',
+      'Torque 6× retainer screws evenly.'
     ],
-    safetyNote: 'Protect seal lip from keyway burrs during installation.',
-    explodeOffset: [0, 0.94, 0],
-    pinAnchor: [0.88, 2.93, -0.2],
-    cameraPose: { pos: [2.45, 3.25, 2.65], target: [0, 2.9, 0] }
+    safetyNote: 'Protect inner seal edge when sliding over Ø36.53 mm shaft threads.',
+    explodeOffset: [0, 1.06, 0],
+    pinAnchor: [0.78, 3.96, -0.18],
+    cameraPose: { pos: [2.85, 4.18, 3.15], target: [0, 3.92, 0] }
   },
   {
     id: 'shaft_driving',
     calloutNumber: 10,
-    name: '10. Shaft Driving Rotex Modif',
-    drawingLabel: 'shaft modifikasi + collar (Ø50 / 38.81 / 51.05)',
-    manualRef: '2D Assy Rotex #10 · Sec. A-A "shaft modifikasi"',
+    name: '10. Shaft Driving Rotex Modif + Collar',
+    drawingLabel: 'shaft modifikasi (344 L · 24.63 / 32.12 / 38.81 / 51.05 / 36.53) + Ø90 collar + nut shaft',
+    manualRef: '2D Assy Rotex #10 · Sec. A-A "shaft modifikasi / collar / nut shaft"',
     category: 'lower_drive',
     summary:
-      'Coaxial vertical input spindle running from the bottom left-hand stopper thread ("ulir kiri") and V-belt pulley upward through NF410, spacer collar, and SKF 6410Z to drive Eccentric Coupling-1.',
+      'Primary 344.0 mm vertical modified driving spindle (coaxial X=0, Z=0) stepped across Ø24.63 (pulley), Ø32.12, Ø38.81 (NF410), Ø51.05 (with Ø90 mm collar at 197 mm elevation), Ø38.81 (6410Z), and Ø36.53 mm upper thread + nut shaft.',
     specs: [
-      { label: 'Bearing Seats', value: 'Ø50.00 mm g6 Ground' },
-      { label: 'Spacer Collar', value: '38.81 / 51.05 mm steps' },
-      { label: 'Bottom Tip', value: 'Left-Hand ("Ulir Kiri")' },
-      { label: 'Material', value: 'S45C Induction Hardened' }
+      { label: 'Total Length', value: '344.0 mm (Y = 94..438)' },
+      { label: 'Lower Steps', value: 'Ø24.63 → Ø32.12 → Ø38.81' },
+      { label: 'Body & Collar', value: 'Ø51.05 shaft · Ø90 collar (197)' },
+      { label: 'Upper Journal', value: 'Ø38.81 (6410Z) → Ø36.53' }
     ],
     maintenance: [
-      'Verify total indicator runout (TIR < 0.02 mm) across both Ø50 mm bearing journals.',
-      'Inspect pulley parallel keyway and bottom left-hand threads for wear.'
+      'Check runout (< 0.02 mm TIR) across both Ø38.81 mm bearing journals and Ø24.63 mm pulley seat.',
+      'Confirm Ø90 mm spacer collar sits cleanly at 197 mm above shaft bottom (42 mm above Cover 1).'
     ],
-    safetyNote: 'Bottom stopper thread is LEFT-HANDED—turn opposite standard RH bolts to loosen.',
-    explodeOffset: [0, -0.55, 0],
-    pinAnchor: [0.05, 1.95, 0.25],
-    cameraPose: { pos: [0.2, 2.15, 4.35], target: [0, 1.85, 0] },
+    safetyNote: 'Bottom blind stopper hole is LEFT-HAND threaded ("ulir kiri") while top 36.53 thread is RH.',
+    explodeOffset: [0, -0.75, 0],
+    pinAnchor: [0.45, 3.05, 0.12],
+    cameraPose: { pos: [0.25, 2.95, 5.85], target: [0, 2.75, 0] },
     requiresSection: true
   },
   {
     id: 'cover_1',
     calloutNumber: 11,
-    name: '11. Cover 1 (Lower Bearing Cap)',
-    drawingLabel: 'cover 1 internal retainer ring',
-    manualRef: '2D Assy Rotex #11 · Sec. A-A lower bearing cap',
+    name: '11. Cover 1 (cover · Mid-Deck Bearing Cap)',
+    drawingLabel: '11. Cover 1 / "cover" · top cap on flange modifikasi (42 / 68–72)',
+    manualRef: '2D Assy Rotex #11 · Sec. A-A "cover" (42 / 68–72)',
     category: 'housing',
     summary:
-      'Internal annular retainer cap bolted to the underside of House Bearing Modif (#12) right above the driven V-pulley, clamping the lower NF410 / SKF 6410 bearing outer race.',
+      'Stepped circular bearing retainer cap (Ø163 mm flange + Ø73.5 mm central seal boss) bolted ON TOP OF House Bearing Modif (#12) inside the middle of Pulley Box, sitting 42 mm below the Ø90 collar (68–72 mm below upper deck).',
     specs: [
-      { label: 'Location', value: 'Inside Pulley Box above sheave' },
-      { label: 'Fasteners', value: '6× M10 Upward Cap Bolts' },
-      { label: 'Material', value: 'SS41 Turned Ring' }
+      { label: 'Flange / Boss Ø', value: 'Ø163.0 mm / Ø73.5 mm' },
+      { label: 'Collar Clearance', value: '42.0 mm below Ø90 collar' },
+      { label: 'Deck Clearance', value: '68–72 mm below upper rim' }
     ],
     maintenance: [
-      'Check bolt retention and grease seal condition whenever Pulley Driven is removed.',
-      'Clean belt rubber dust from lower seal face.'
+      'Inspect grease seal around Ø51.05 mm shaft and torque 6× cap screws onto Flange Modifikasi.',
+      'Verify 42 mm axial clearance beneath the Ø90 mm shaft collar.'
     ],
-    safetyNote: 'Support shaft axially before unbolting Cover 1.',
-    explodeOffset: [0, -0.22, 0],
-    pinAnchor: [-0.72, 1.48, 0.15],
-    cameraPose: { pos: [-0.25, 1.65, 3.85], target: [0, 1.6, 0] },
+    safetyNote: 'Access internal Cover 1 bolts by lifting Tutup Box (#8) off upper drum.',
+    explodeOffset: [0, 0.25, 0],
+    pinAnchor: [-0.81, 2.45, 0.14],
+    cameraPose: { pos: [-0.25, 2.65, 5.25], target: [0, 2.45, 0] },
     requiresSection: true
   },
   {
     id: 'house_bearing_modif',
     calloutNumber: 12,
-    name: '12. House Bearing Modif + NF410',
-    drawingLabel: 'flange modifikasi (68–72 / 42) + bearing NF410',
+    name: '12. House Bearing Modif (flange modifikasi + NF410)',
+    drawingLabel: 'flange modifikasi + bearing NF410 / SKF 6410 (on mid-height deck)',
     manualRef: '2D Assy Rotex #12 · Sec. A-A "flange modifikasi / bearing NF410"',
     category: 'bearings',
     summary:
-      'Internal modified bearing diaphragm pedestal piloting snugly inside the Ø277.62 mm Pulley Box beneath Tutup Box (68–72 mm drop, 42 mm pocket), housing cylindrical roller bearing NF410 / SKF 6410.',
+      'Modified internal bearing housing (Ø248 mm base flange, Ø163 mm upper boss) bolted directly onto the horizontal mid-height partition deck inside Pulley Box right above the driven V-pulley, housing cylindrical roller bearing NF410.',
     specs: [
       { label: 'Bearing Code', value: 'NF410 Roller / SKF 6410' },
-      { label: 'Pedestal Drop', value: '68–72 mm · 42 mm pocket' },
-      { label: 'Outer Pilot', value: 'Ø277.62 mm H7 Drum Fit' },
-      { label: 'Role', value: 'Absorbs radial V-belt pull' }
+      { label: 'Flange / Boss Ø', value: 'Ø248.0 mm / Ø163.0 mm' },
+      { label: 'Shaft Journal', value: 'Ø38.81 mm lower seat' },
+      { label: 'Mounting', value: 'On Y=191 mm mid-height deck' }
     ],
     maintenance: [
-      'Inspect NF410 cylindrical rollers and raceways for spalling from excessive V-belt tension.',
-      'Ensure outer flange seats squarely against Tutup Box underside.'
+      'Inspect NF410 cylindrical rollers and raceways for radial V-belt tension wear.',
+      'Torque 6× base flange bolts securely onto the internal Pulley Box partition deck.'
     ],
-    safetyNote: 'Do not over-tension V-belts beyond OEM deflection spec.',
-    explodeOffset: [0, 0.15, 0],
-    pinAnchor: [-1.05, 1.75, 0.15],
-    cameraPose: { pos: [-0.2, 1.95, 4.15], target: [0, 1.75, 0] },
+    safetyNote: 'Maintain proper V-belt tension to maximize NF410 service life.',
+    explodeOffset: [0, 0.1, 0],
+    pinAnchor: [1.18, 2.05, 0.14],
+    cameraPose: { pos: [0.25, 2.35, 5.45], target: [0, 2.15, 0] },
     requiresSection: true
   },
   {
     id: 'dudukan_housing',
     calloutNumber: 13,
-    name: '13. Dudukan Housing Modif & Pulley Box',
-    drawingLabel: 'pulley box (Ø316 / Ø277.62) + square base plate',
-    manualRef: '2D Assy Rotex #13 · Sec. A-A "pulley box" (316 / 277.62 / 197 / 85 / 47)',
+    name: '13. Dudukan Housing Modif (pulley box)',
+    drawingLabel: 'pulley box (316 H × Ø459 OD · mid-deck · 85/47) + 470² base + 2× L-skids',
+    manualRef: '2D Assy Rotex #13 · Sec. A-A "pulley box" (316 / 340 / 85 / 47)',
     category: 'housing',
     summary:
-      'Smooth Ø316 mm OD × Ø277.62 mm ID cylindrical steel casing welded onto the flat 348×348 mm square Dudukan base plate (4 corner anchor holes + central rectangular underside cutout), with a single 85 mm × 104° side belt-entry window 47 mm above the base.',
+      'SS41 welded cylindrical drum (316 mm tall, Ø459 mm OD / Ø435 mm ID) with open +X belt-entry portal down to the 470×470×16 mm square base plate, internal mid-height bearing partition deck (85 mm above shaft tip), Ø115.7 mm circular bottom bore, 4 upper bolting lugs, and 2 parallel L 50×50×6 underside skids.',
     specs: [
-      { label: 'Cylinder OD / ID', value: 'Ø316.0 mm / Ø277.62 mm' },
-      { label: 'Belt Window', value: '85 mm tall (47 mm from base)' },
-      { label: 'Drum Height', value: '197 mm cylindrical wall' },
-      { label: 'Base Plate', value: 'SS41 Square + Bottom Cutout' }
+      { label: 'Drum Height × OD', value: '316.0 mm H × Ø459 mm OD' },
+      { label: 'Belt Portal', value: '280 W × 150 H (to base top)' },
+      { label: 'Internal Deck', value: '85 mm above shaft bottom' },
+      { label: 'Base & Skids', value: '470×470×16 + 2× L 280×50' }
     ],
     maintenance: [
-      'Inspect circumferential weld between cylindrical Pulley Box and square Dudukan base plate.',
-      'Keep the 85 mm belt cutout window and rectangular underside access slot clear of cullet buildup.'
+      'Inspect welds joining the 316 mm cylindrical wall, internal mid-height partition deck, 470×470 base plate, and two L-angle mounting skids.',
+      'Keep the open side belt portal and Ø115.7 mm circular bottom bore free of batch/cullet dust.'
     ],
-    safetyNote: 'Ensure external V-belt guard encloses belt run before energizing motor.',
-    explodeOffset: [0, -0.32, 0],
-    pinAnchor: [-1.58, 1.15, 0.65],
-    cameraPose: { pos: [4.55, 2.55, 4.65], target: [0, 1.35, 0] }
+    safetyNote: 'Ensure external V-belt guard is secured before energizing motor.',
+    explodeOffset: [0, -0.35, 0],
+    pinAnchor: [-2.29, 1.85, 0.85],
+    cameraPose: { pos: [6.35, 3.85, 6.45], target: [0, 2.15, 0] }
   },
   {
     id: 'pulley_driven',
     calloutNumber: 14,
-    name: '14. Pulley Driven (Multi-Groove V-Sheave)',
-    drawingLabel: 'pulley V-sheave (85 mm · 24.63 / 32.12 steps)',
-    manualRef: '2D Assy Rotex "Pulley Driven" · Sec. A-A "pulley"',
+    name: '14. Pulley Driven (pulley Ø277.62)',
+    drawingLabel: 'pulley · Ø277.62 mm OD · 5 V-grooves · 47 mm above base plate',
+    manualRef: '2D Assy Rotex "Pulley Driven" · Sec. A-A "pulley" (277.62 / 47)',
     category: 'lower_drive',
     summary:
-      'Precision multi-groove V-belt driven pulley enclosed inside the Ø277.62 mm cylindrical drum directly behind the 85 mm side belt window, keyed onto Shaft Driving Rotex Modif.',
+      '5-groove V-belt driven sheave with exact Ø277.62 mm outer diameter and asymmetric recessed cast web, seated on the Ø24.63 mm lower shaft step inside the lower chamber at 47.0 mm clearance above the base plate.',
     specs: [
-      { label: 'Sheave OD', value: 'Ø244 mm (inside Ø277.62 ID)' },
-      { label: 'Rim Width', value: '85.0 mm (7× V-Grooves)' },
-      { label: 'Web / Hub Steps', value: '24.63 mm / 32.12 mm' },
-      { label: 'Bore', value: 'Ø50.0 mm + Parallel Key' }
+      { label: 'Outer Diameter', value: 'Ø277.62 mm (5× V-Grooves)' },
+      { label: 'Base Clearance', value: '47.0 mm above base plate' },
+      { label: 'Hub Bore', value: 'Ø24.63 mm + Parallel Key' },
+      { label: 'Rim Width', value: '101.0 mm (Y = 63..164)' }
     ],
     maintenance: [
-      'Inspect V-grooves visibly through the 85 mm cylinder window for sidewall polishing or wear.',
-      'Align motor drive sheave coplanar within 1.0 mm using laser or straightedge.'
+      'Check all 5 V-belt grooves through the 280 mm open cylinder portal for sidewall wear.',
+      'Verify coplanar sheave alignment within 1.0 mm across belt span.'
     ],
-    safetyNote: 'Perform LOTO on drive motor before reaching into belt window or bottom cutout.',
-    explodeOffset: [0, -1.15, 0],
-    pinAnchor: [1.22, 0.92, 0.15],
-    cameraPose: { pos: [3.25, 1.2, 2.45], target: [0.3, 0.95, 0] }
+    safetyNote: 'Lock out drive motor before reaching through belt portal.',
+    explodeOffset: [0, -1.45, 0],
+    pinAnchor: [1.39, 1.14, 0.15],
+    cameraPose: { pos: [4.65, 1.55, 2.95], target: [0.35, 1.15, 0] }
   },
   {
     id: 'stopper_pulley',
     calloutNumber: 15,
-    name: '15. Stopper Pulley & Ulir Kiri',
-    drawingLabel: 'stopper plate · ulir kiri untuk stopper',
-    manualRef: '2D Assy Rotex #15 · Sec. A-A "stopper plate / ulir kiri"',
+    name: '15. Stopper Pulley (stopper plate & ulir kiri)',
+    drawingLabel: 'stopper plate · ulir kiri untuk stopper (via Ø115.7 bottom hole)',
+    manualRef: '2D Assy Rotex #15 · Sec. A-A "stopper plate / ulir kiri untuk stopper"',
     category: 'lower_drive',
     summary:
-      'Circular 4-bolt pulley retaining plate and central left-hand threaded locking bolt ("ulir kiri untuk stopper") accessible from underneath through the rectangular cutout in Dudukan Housing Modif.',
+      'Stepped circular pulley retaining plate (Ø68.1 mm OD) and central LEFT-HAND threaded locking bolt ("ulir kiri untuk stopper") threading into the bottom of Shaft Modifikasi, accessible from underneath through the Ø115.7 mm circular base bore between the two L-angle skids.',
     specs: [
-      { label: 'Center Thread', value: 'LEFT-HAND ("ULIR KIRI")' },
-      { label: 'Plate Fasteners', value: '4× Bottom Socket Screws' },
-      { label: 'Clearance Zone', value: '47.0 mm lower chamber' },
-      { label: 'Material', value: 'SS41 Plate + Hardened Bolt' }
+      { label: 'Center Thread', value: 'LEFT-HAND ("ulir kiri")' },
+      { label: 'Stopper Plate', value: 'Ø68.1 mm stepped cup' },
+      { label: 'Bottom Access', value: 'Via Ø115.7 mm circular bore' }
     ],
     maintenance: [
-      'CAUTION: Central stopper bolt uses a LEFT-HAND thread—turn clockwise (viewed from below) to LOOSEN.',
-      'Verify all 4 stopper plate screws are torqued and safety-checked via bottom rectangular cutout.'
+      'CAUTION: Central stopper bolt is LEFT-HAND threaded ("ulir kiri untuk stopper")—turn CLOCKWISE (viewed from underneath) to LOOSEN.',
+      'Inspect stopper plate seating through the Ø115.7 mm circular base opening.'
     ],
-    safetyNote: 'Clearly tag LH thread direction before maintenance team applies impact wrench.',
-    explodeOffset: [0, -1.72, 0],
-    pinAnchor: [0.0, 0.4, 0.25],
-    cameraPose: { pos: [2.05, -0.65, 2.45], target: [0, 0.45, 0] }
+    safetyNote: 'Tag LH thread direction clearly before applying wrench from underneath.',
+    explodeOffset: [0, -2.05, 0],
+    pinAnchor: [0.0, 0.88, 0.22],
+    cameraPose: { pos: [2.65, -1.35, 2.95], target: [0, 0.65, 0] }
   }
 ];
 

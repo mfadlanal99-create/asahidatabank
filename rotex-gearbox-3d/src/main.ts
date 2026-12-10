@@ -24,39 +24,43 @@ if (isSelectEmbed) {
 
   const applyFocus = (focus: string) => {
     gearbox.state.explodeRatio = 0;
-    gearbox.state.running = true;
 
     if (focus === 'drive') {
-      // Frame the open 85 mm side cutout window of the cylindrical Pulley Box & spinning 7-groove sheave
+      // Frame the open 280×150 mm side portal of Pulley Box & spinning Ø277.62 mm 5-groove sheave
+      gearbox.state.running = true;
       gearbox.setViewMode('solid');
       gearbox.setSelectedPart('pulley_driven');
       studio.controls.autoRotate = false;
-      studio.flyTo([3.65, 1.35, 1.25], [0.25, 0.95, 0]);
+      studio.flyTo([5.15, 1.85, 1.85], [0.35, 1.25, 0]);
     } else if (focus === 'gear') {
-      // Live Section A-A across internal Flange Modifikasi (NF410), Housing 2 (6410Z), and Eccentric Turret (1310Z)
+      // True 1:1 hatched Section A-A across Mid-Deck NF410, Ø90 Collar, Housing 2 (6410Z) & +20.73 mm Eccentric Turret
+      gearbox.state.running = false;
       gearbox.setViewMode('section_aa');
-      gearbox.setSelectedPart('eccentric_coupling_2');
+      gearbox.setSelectedPart(null);
       studio.controls.autoRotate = false;
-      studio.flyTo([0.1, 2.55, 5.15], [0, 2.35, 0]);
+      studio.flyTo([0.0, 3.25, 11.15], [0, 3.2, 0]);
     } else if (focus === 'gate') {
-      // Coaxial upper eccentric turret, 4-slot KM10 Special Nut, and conical Taper Shaft
+      // Eccentrically offset upper turret (+20.73 mm), Ø60 collar, conical Taper Shaft & Ø36.84 cotter-pin stud
+      gearbox.state.running = true;
       gearbox.setViewMode('solid');
       gearbox.setSelectedPart('taper_shaft');
       studio.controls.autoRotate = true;
       studio.controls.autoRotateSpeed = 0.75;
-      studio.flyTo([2.25, 4.45, 2.45], [0.1, 3.85, 0]);
+      studio.flyTo([3.35, 6.05, 3.65], [0.21, 5.45, 0]);
     } else if (focus === 'safety') {
-      // Underside Isometric (Drawing 2 Iso A5): rectangular Dudukan cutout + 4-bolt Stopper Pulley & Ulir Kiri
+      // Underside Isometric (Drawing 2 Iso A5): 2× L 280×50 skids, Ø115.7 circular bore & Stopper Pulley / Ulir Kiri
+      gearbox.state.running = true;
       gearbox.setViewMode('solid');
       gearbox.setSelectedPart('stopper_pulley');
       studio.controls.autoRotate = false;
-      studio.flyTo([2.15, -1.55, 2.35], [0, 0.45, 0]);
+      studio.flyTo([3.45, -2.45, 3.65], [0, 0.35, 0]);
     } else {
+      gearbox.state.running = true;
       gearbox.setViewMode('solid');
       gearbox.setSelectedPart(null);
       studio.controls.autoRotate = true;
       studio.controls.autoRotateSpeed = 1.05;
-      studio.flyTo([4.65, 3.3, 5.05], [0, 2.25, 0]);
+      studio.flyTo([7.85, 5.15, 8.35], [0, 3.15, 0]);
     }
     gearbox.applyVisibilityToggles();
   };
@@ -69,12 +73,20 @@ if (isSelectEmbed) {
     } else if (data.type === 'rotex-preview-view') {
       const mode =
         data.view === 'section_aa' || data.view === 'xray' ? data.view : 'solid';
-      gearbox.setViewMode(mode);
       if (mode === 'section_aa') {
+        gearbox.state.running = false;
+        gearbox.setViewMode('section_aa');
         studio.controls.autoRotate = false;
-        studio.flyTo([0.05, 2.55, 5.65], [0, 2.35, 0]);
+        studio.flyTo([0.0, 3.25, 11.15], [0, 3.2, 0]);
       } else if (mode === 'xray') {
-        studio.flyTo([4.45, 3.2, 4.85], [0, 2.25, 0]);
+        gearbox.state.running = true;
+        gearbox.setViewMode('xray');
+        studio.flyTo([7.55, 4.95, 8.05], [0, 3.15, 0]);
+      } else {
+        gearbox.state.running = true;
+        gearbox.setViewMode('solid');
+        studio.controls.autoRotate = true;
+        studio.flyTo([7.85, 5.15, 8.35], [0, 3.15, 0]);
       }
       gearbox.applyVisibilityToggles();
     } else if (data.type === 'rotex-preview-explode') {

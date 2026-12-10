@@ -17,10 +17,11 @@ export class AppController {
 
   private wbTab: WorkbenchTab = 'parts';
   private catFilter: 'all' | PartCategory = 'all';
-  private selectedId: PartId | null = 'dudukan_housing';
+  private selectedId: PartId | null = null;
   private isolatedId: PartId | null = null;
   private searchTerm = '';
   private pinsVisible = true;
+  private secDimsVisible = true;
   private wbCollapsed = false;
 
   private tooltipEl!: HTMLDivElement;
@@ -35,7 +36,7 @@ export class AppController {
     this.studio = studio;
     this.renderShell();
     this.bindEvents();
-    this.selectPart('dudukan_housing', false);
+    this.selectPart(null, false);
   }
 
   private renderShell(): void {
@@ -53,7 +54,7 @@ export class AppController {
           <div class="ab-brand">
             <span class="brand-mark">ASAHI MODIF</span>
             <span class="brand-title">ROTEX GEARBOX 2D ASSY</span>
-            <span class="brand-sub">SS41 · Ø316 OD / Ø277.62 ID · Sec A-A</span>
+            <span class="brand-sub">SS41 · 316 H × Ø459 Box · Ø277.62 Pulley · Sec A-A</span>
           </div>
 
           <div class="ab-center">
@@ -71,6 +72,7 @@ export class AppController {
           </div>
 
           <div class="ab-right">
+            <button type="button" class="ab-btn active" id="btn-secdims" title="Toggle Section A-A Dimension Callouts">Dims ON</button>
             <button type="button" class="ab-btn active" id="btn-pins">Pins ON</button>
             <button type="button" class="ab-btn" id="btn-panel">Panel</button>
           </div>
@@ -147,19 +149,19 @@ export class AppController {
               <div class="insp-ref">PT. ASAHIMAS FLAT GLASS, Tbk · 17/01/2013</div>
               <div class="insp-title">2D Assy Rotex & Section A-A Architecture</div>
               <p class="insp-summary">
-                Exact 1:1 cylindrical outer casing & internal eccentric bearing assembly reconstructed from Section A-A (Scale 1:5, SS41) and 2D Assy Rotex (Items 1–15).
+                1:1 metric CAD reconstruction from PT. Asahimas SECTION A-A (Scale 1:5, SS41) and 2D Assy Rotex (Scale 1:20, Items 1–15).
               </p>
               <div class="spec-grid">
-                <div class="spec-cell"><small>Pulley Box</small><strong>Ø316 OD / 277.62 ID</strong></div>
-                <div class="spec-cell"><small>Belt Window</small><strong>85 mm (47 mm Base)</strong></div>
-                <div class="spec-cell"><small>Upper Turret</small><strong>R90 (Ø180) Housing 2</strong></div>
-                <div class="spec-cell"><small>Taper Spindle</small><strong>Ø50 → 36.84 mm</strong></div>
-                <div class="spec-cell"><small>Internal Brg</small><strong>NF410 (68–72 Drop)</strong></div>
-                <div class="spec-cell"><small>Turret Brgs</small><strong>SKF 6410Z + 1310Z</strong></div>
+                <div class="spec-cell"><small>Pulley Box</small><strong>316 H × Ø459 OD</strong></div>
+                <div class="spec-cell"><small>Pulley Driven</small><strong>Ø277.62 (47 Base)</strong></div>
+                <div class="spec-cell"><small>Tutup Box</small><strong>340 H + 4× Lugs</strong></div>
+                <div class="spec-cell"><small>Shaft Modif</small><strong>344 L · Ø90 Collar</strong></div>
+                <div class="spec-cell"><small>Turret Throw</small><strong>+20.73 mm (138/124)</strong></div>
+                <div class="spec-cell"><small>Shaft Tapper</small><strong>Ø50 → 36.84 + Pin</strong></div>
               </div>
               <div class="safety-box">
-                <strong>Underside Access & Ulir Kiri:</strong><br/>
-                Orbit underneath ("Under / LH") to view the rectangular access cutout in Dudukan Housing Modif (#13) and the 4-bolt Stopper Pulley (#15) with left-hand locking thread.
+                <strong>Underside L-Skids &amp; Ulir Kiri:</strong><br/>
+                Select "Under / Skids" to view the two L 50×50×6 mounting skids (280 mm), the Ø115.7 mm circular bottom bore, and Stopper Pulley (#15) with LEFT-HAND ("ulir kiri") locking thread.
               </div>
             </div>
           </div>
@@ -206,9 +208,9 @@ export class AppController {
         this.root.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         if (presetId === 'section') {
-          this.setViewMode('section_aa');
+          this.setViewMode('section_aa', false);
         } else if (this.gearbox.state.viewMode === 'section_aa' && presetId !== 'taper') {
-          this.setViewMode('solid');
+          this.setViewMode('solid', false);
         }
         this.studio.flyTo(p.pos, p.target);
       });
@@ -216,7 +218,7 @@ export class AppController {
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.setViewMode(btn.dataset.view as ViewMode);
+        this.setViewMode(btn.dataset.view as ViewMode, true);
       });
     });
 
@@ -286,6 +288,14 @@ export class AppController {
       this.gearbox.applyVisibilityToggles();
     });
 
+    const btnSecDims = document.getElementById('btn-secdims')!;
+    btnSecDims.addEventListener('click', () => {
+      this.secDimsVisible = !this.secDimsVisible;
+      btnSecDims.classList.toggle('active', this.secDimsVisible);
+      btnSecDims.textContent = this.secDimsVisible ? 'Dims ON' : 'Dims OFF';
+      this.studio.setSectionDimsVisible(this.secDimsVisible);
+    });
+
     const btnPins = document.getElementById('btn-pins')!;
     btnPins.addEventListener('click', () => {
       this.pinsVisible = !this.pinsVisible;
@@ -302,11 +312,32 @@ export class AppController {
     });
   }
 
-  private setViewMode(mode: ViewMode): void {
+  private syncRunState(running: boolean): void {
+    this.gearbox.state.running = running;
+    this.runBtnEl.textContent = running ? 'RUNNING' : 'STOPPED';
+    this.runBtnEl.classList.toggle('stopped', !running);
+  }
+
+  private setViewMode(mode: ViewMode, autoFly = false): void {
+    if (mode === 'section_aa') {
+      // Pause at driveAngle = 0 so +20.73 mm eccentric throw & full hatched caps align 1:1 with Section A-A blueprint
+      this.syncRunState(false);
+    } else if (!this.gearbox.state.running) {
+      this.syncRunState(true);
+    }
     this.gearbox.setViewMode(mode);
     this.root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => {
       b.classList.toggle('active', b.dataset.view === mode);
     });
+    if (autoFly && mode === 'section_aa') {
+      const secPreset = CAMERA_PRESETS.find((p) => p.id === 'section');
+      if (secPreset) {
+        this.root.querySelectorAll('[data-preset]').forEach((b) => {
+          b.classList.toggle('active', (b as HTMLElement).dataset.preset === 'section');
+        });
+        this.studio.flyTo(secPreset.pos, secPreset.target);
+      }
+    }
   }
 
   private renderPartList(): void {
