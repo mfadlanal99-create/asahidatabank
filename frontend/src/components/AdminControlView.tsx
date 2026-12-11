@@ -39,7 +39,7 @@ const PORTAL_OPTIONS = [
   { id: "databank", label: "Data Bank (CMMS)" },
   { id: "smts", label: "Asahi SMTS (Simulators)" },
   { id: "tools", label: "All-in-One Tools (PDF)" },
-  { id: "teka", label: "TEKA THZ 4500 A (3D)" },
+  { id: "teka", label: "Asahi 3D Machine World" },
 ];
 
 const PERMISSION_OPTIONS = [
@@ -798,8 +798,8 @@ export function AdminControlView({
 
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 12, borderBottom: "1px solid var(--border-subtle)" }}>
               <div>
-                <div style={{ fontWeight: 600, fontSize: 14 }}>TEKA THZ 4500 A 3D Portal</div>
-                <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Enable interactive 3D Turbine Pan Mixer Trainer on the unified portal</div>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>Asahi 3D Machine World Portal</div>
+                <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Enable interactive 3D Machine World (TEKA THZ 4500 A, Rotex Gearbox) on the unified portal</div>
               </div>
               <button
                 type="button"

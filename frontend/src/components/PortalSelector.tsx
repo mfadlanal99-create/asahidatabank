@@ -96,7 +96,7 @@ export function PortalSelector({
             Choose your workspace
           </h1>
           <p style={{ margin: 0, color: "var(--text-muted)", fontSize: 14.5 }}>
-            Enter plant reliability operations, launch 3D mechanical simulators, inspect TEKA THZ 4500 A, or use All-in-One PDF Tools.
+            Enter plant reliability operations, launch 3D mechanical simulators, explore Asahi 3D Machine World, or use All-in-One PDF Tools.
           </p>
         </motion.div>
 
@@ -351,28 +351,28 @@ export function PortalSelector({
               >
                 <Cog size={22} />
               </div>
-              <span className="status-chip chip-ok">3D Equipment Twin</span>
+              <span className="status-chip chip-ok">3D Machine World</span>
             </div>
 
             <div>
-              <h2 style={{ margin: "0 0 6px", fontSize: 21, fontWeight: 700 }}>TEKA THZ 4500 A</h2>
+              <h2 style={{ margin: "0 0 6px", fontSize: 21, fontWeight: 700 }}>Asahi 3D Machine World</h2>
               <p style={{ margin: 0, fontSize: 13.5, color: "var(--text-secondary)", lineHeight: 1.55 }}>
-                Interactive 3D turbine pan mixer trainer: 110 kW drive motor, bevel-planetary gearbox, hydraulic gate, and safety interlocks.
+                Interactive 3D machine twins & Section A-A cutaways: TEKA THZ 4500 A turbine pan mixer, Rotex Gearbox, and plant equipment.
               </p>
             </div>
 
             <div className="ks-subtile" style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, padding: "11px 12px", marginTop: "auto" }}>
               <div>
-                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Capacity</div>
-                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>4,500 L</div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Machines</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>2 Active</div>
               </div>
               <div>
-                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Drive</div>
-                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>110 kW</div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Models</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>3D CAD</div>
               </div>
               <div>
-                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Catalog</div>
-                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>18 Parts</div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Inspection</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>Section A-A</div>
               </div>
             </div>
 
@@ -381,12 +381,26 @@ export function PortalSelector({
                 <Wrench size={14} /> 3D Inspection
               </span>
               <span className="gm-btn gm-btn-aurora gm-btn-sm">
-                Open Mixer 3D <ArrowRight size={14} />
+                Enter 3D World <ArrowRight size={14} />
               </span>
             </div>
           </motion.button>
           )}
         </div>
+
+        <footer
+          style={{
+            marginTop: 32,
+            paddingTop: 16,
+            borderTop: "1px solid var(--border-subtle)",
+            textAlign: "center",
+            fontSize: 12,
+            color: "var(--text-muted)",
+            letterSpacing: "0.01em",
+          }}
+        >
+          © {new Date().getFullYear()} PT Asahimas Flat Glass Tbk — M. Fadlan Alamsyah - Maintenance Float RMBP Engineering. All rights reserved.
+        </footer>
       </div>
     </motion.div>
   );

@@ -222,6 +222,17 @@ export function LoginPage({ dark, onToggleDark, onSuccess }: LoginPageProps) {
             </button>
           </form>
         </motion.div>
+
+        <div
+          style={{
+            marginTop: 20,
+            textAlign: "center",
+            fontSize: 11.5,
+            color: "var(--text-muted)",
+          }}
+        >
+          © {new Date().getFullYear()} PT Asahimas Flat Glass Tbk — M. Fadlan Alamsyah - Maintenance Float RMBP Engineering. All rights reserved.
+        </div>
       </div>
     </motion.div>
   );
