@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PARTS_BY_ID, ROTEX_PARTS, type PartId } from '../data/partsData';
-import { MaterialLibrary, type FinishTheme } from '../scene/materials';
+import { MaterialLibrary, type PaintTheme } from '../scene/materials';
 import {
   addHexBoltCircle,
   buildHelicalThread,
@@ -52,7 +52,7 @@ export class RotexGearboxAssembly {
     rpm: 240,
     explodeRatio: 0,
     viewMode: 'solid' as ViewMode,
-    finishTheme: 'industrial_slate' as FinishTheme,
+    finishTheme: 'teka_modern' as PaintTheme,
     selectedPart: null as PartId | null,
     isolatedPart: null as PartId | null,
     orbitRingVisible: true,
@@ -1358,7 +1358,7 @@ export class RotexGearboxAssembly {
     this.applyVisibilityToggles();
   }
 
-  public setTheme(theme: FinishTheme): void {
+  public setTheme(theme: PaintTheme): void {
     this.state.finishTheme = theme;
     this.materials.setTheme(theme);
   }

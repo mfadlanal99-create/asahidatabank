@@ -65,11 +65,20 @@ if (isSelectEmbed) {
     gearbox.applyVisibilityToggles();
   };
 
+  let previewActive = false;
+
   window.addEventListener('message', (ev) => {
     const data = ev.data;
     if (!data || typeof data !== 'object') return;
-    if (data.type === 'rotex-preview-focus') {
+    if (data.type === 'rotex-preview-active') {
+      previewActive = Boolean(data.active);
+      studio.setPaused(!previewActive);
+      if (previewActive) {
+        studio.requestRender(false);
+      }
+    } else if (data.type === 'rotex-preview-focus') {
       applyFocus(String(data.focus || 'overview'));
+      studio.requestRender(true);
     } else if (data.type === 'rotex-preview-view') {
       const mode =
         data.view === 'section_aa' || data.view === 'xray' ? data.view : 'solid';
@@ -89,9 +98,11 @@ if (isSelectEmbed) {
         studio.flyTo([10.4, 6.5, 11.0], [0, 3.05, 0]);
       }
       gearbox.applyVisibilityToggles();
+      studio.requestRender(true);
     } else if (data.type === 'rotex-preview-explode') {
       gearbox.state.explodeRatio = Number(data.ratio) > 0 ? 0.65 : 0;
       gearbox.setSelectedPart(null);
+      studio.requestRender(true);
     }
   });
 
@@ -100,7 +111,7 @@ if (isSelectEmbed) {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     const upper = e.key.toUpperCase();
     if (
-      ['Q', 'E', 'C', 'X', 'R', 'ARROWLEFT', 'ARROWRIGHT', '1', '2', '3', '4', 'ENTER'].includes(
+      ['Q', 'E', 'C', 'X', 'R', 'ARROWLEFT', 'ARROWRIGHT', '1', '2', '3', 'ENTER'].includes(
         upper
       )
     ) {
@@ -108,8 +119,13 @@ if (isSelectEmbed) {
     }
   });
 
+  // Render warm-up frame so shaders & buffers are hot in GPU memory, then pause until activated
+  studio.renderOnce();
   studio.start();
   requestAnimationFrame(() => {
+    if (!previewActive) {
+      studio.setPaused(true);
+    }
     window.parent?.postMessage({ type: 'rotex-preview-ready' }, '*');
   });
 } else {

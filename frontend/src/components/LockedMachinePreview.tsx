@@ -32,26 +32,26 @@ export function LockedMachinePreview({ machineId }: LockedMachinePreviewProps) {
     container.appendChild(renderer.domElement);
 
     const ghostFill = new THREE.MeshBasicMaterial({
-      color: 0x162230,
+      color: 0xdbeafe,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.36,
       depthWrite: false,
     });
     const ghostAccentFill = new THREE.MeshBasicMaterial({
-      color: 0xff4655,
+      color: 0x007aff,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.16,
       depthWrite: false,
     });
     const wireBone = new THREE.LineBasicMaterial({
-      color: 0xece8e1,
+      color: 0x475569,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.42,
     });
     const wireCrimson = new THREE.LineBasicMaterial({
-      color: 0xff4655,
+      color: 0x007aff,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.72,
     });
 
     const addPart = (
@@ -70,12 +70,12 @@ export function LockedMachinePreview({ machineId }: LockedMachinePreviewProps) {
       return holder;
     };
 
-    // Subtle Valorant CAD floor ring & reticle
+    // Subtle iOS 27 studio floor ring & soft blueprint grid
     const ringGeo = new THREE.RingGeometry(1.78, 1.81, 64);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xff4655,
+      color: 0x007aff,
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.34,
       side: THREE.DoubleSide,
     });
     const floorRing = new THREE.Mesh(ringGeo, ringMat);
@@ -83,7 +83,7 @@ export function LockedMachinePreview({ machineId }: LockedMachinePreviewProps) {
     floorRing.position.y = -0.35;
     scene.add(floorRing);
 
-    const polarGrid = new THREE.PolarGridHelper(1.72, 12, 4, 48, 0x263442, 0x18232f);
+    const polarGrid = new THREE.PolarGridHelper(1.72, 12, 4, 48, 0x94a3b8, 0xcbd5e1);
     polarGrid.position.y = -0.36;
     scene.add(polarGrid);
 

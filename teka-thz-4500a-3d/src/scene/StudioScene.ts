@@ -63,6 +63,9 @@ export class StudioScene {
   private pinsVisible = true;
   private readonly embedSelect: boolean;
   private rafId = 0;
+  private paused = false;
+  private started = false;
+  private lastShadowUpdateMs = 0;
   private resizeObs?: ResizeObserver;
   private lastTimeMs = performance.now();
   private fpsSmooth = 60;
@@ -80,9 +83,9 @@ export class StudioScene {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
 
-    const bgHex = 0x0f1923;
+    const bgHex = 0x6e7e94;
     this.scene.background = new THREE.Color(bgHex);
-    this.scene.fog = new THREE.Fog(bgHex, 28, 56);
+    this.scene.fog = new THREE.Fog(bgHex, 26, 54);
 
     this.camera = new THREE.PerspectiveCamera(this.embedSelect ? 36 : 40, w / h, 0.1, 80);
     if (this.embedSelect) {
@@ -93,6 +96,7 @@ export class StudioScene {
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
+      stencil: false,
       powerPreference: 'high-performance'
     });
     this.renderer.setSize(w, h);
@@ -130,15 +134,18 @@ export class StudioScene {
     if (this.embedSelect) {
       this.setPinsVisible(false);
     }
-    this.setQuality('balanced');
+    this.setQuality(this.embedSelect ? 'balanced' : 'balanced');
+    if (this.embedSelect) {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    }
     this.bindEvents();
   }
 
   private setupLighting(): void {
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.6);
+    const hemi = new THREE.HemisphereLight(0xf8fafc, 0x64748b, 0.9);
     this.scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff7ed, 2.2);
+    this.keyLight = new THREE.DirectionalLight(0xfffaf0, 1.95);
     this.keyLight.position.set(5.5, 8.5, 5.5);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.camera.near = 1;
@@ -151,15 +158,15 @@ export class StudioScene {
     this.keyLight.shadow.bias = -0.0005;
     this.scene.add(this.keyLight);
 
-    const fill = new THREE.DirectionalLight(0x93c5fd, 0.85);
+    const fill = new THREE.DirectionalLight(0xbfdbfe, 0.8);
     fill.position.set(-5.5, 4.0, -4.5);
     this.scene.add(fill);
 
-    const underFill = new THREE.DirectionalLight(0xe2e8f0, 0.95);
+    const underFill = new THREE.DirectionalLight(0xe2e8f0, 0.85);
     underFill.position.set(-1.5, -2.5, -1.5);
     this.scene.add(underFill);
 
-    const panInteriorLight = new THREE.PointLight(0xfff7ed, 2.2, 5);
+    const panInteriorLight = new THREE.PointLight(0xfffaf0, 1.9, 5);
     panInteriorLight.position.set(0.25, 2.1, 0.35);
     this.scene.add(panInteriorLight);
   }
@@ -167,16 +174,16 @@ export class StudioScene {
   private setupFloor(): void {
     const floorGeo = new THREE.CircleGeometry(18, 48);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x0c141d,
-      roughness: 0.88,
-      metalness: 0.14
+      color: 0x384354,
+      roughness: 0.92,
+      metalness: 0.06
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    const grid = new THREE.GridHelper(18, 36, 0x223242, 0x152230);
+    const grid = new THREE.GridHelper(18, 36, 0x26303f, 0x303b4d);
     grid.position.y = 0.002;
     this.scene.add(grid);
 
@@ -184,9 +191,9 @@ export class StudioScene {
       const innerRing = new THREE.Mesh(
         new THREE.RingGeometry(2.28, 2.33, 64),
         new THREE.MeshBasicMaterial({
-          color: 0xff4655,
+          color: 0x38bdf8,
           transparent: true,
-          opacity: 0.72,
+          opacity: 0.55,
           side: THREE.DoubleSide
         })
       );
@@ -197,9 +204,9 @@ export class StudioScene {
       const outerRing = new THREE.Mesh(
         new THREE.RingGeometry(2.65, 2.67, 64),
         new THREE.MeshBasicMaterial({
-          color: 0xece8e1,
+          color: 0xffffff,
           transparent: true,
-          opacity: 0.22,
+          opacity: 0.3,
           side: THREE.DoubleSide
         })
       );
@@ -207,7 +214,7 @@ export class StudioScene {
       outerRing.position.y = 0.004;
       this.scene.add(outerRing);
 
-      const rimLight = new THREE.DirectionalLight(0xff4655, 0.95);
+      const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.65);
       rimLight.position.set(4.5, 2.6, -5.2);
       this.scene.add(rimLight);
     }
@@ -260,7 +267,7 @@ export class StudioScene {
         this.keyLight.shadow.map = null;
       }
     } else {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.shadowMap.autoUpdate = false;
@@ -416,10 +423,53 @@ export class StudioScene {
     });
 
     window.addEventListener('resize', this.handleResize);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObs = new ResizeObserver(() => this.handleResize());
       this.resizeObs.observe(this.container);
     }
+  }
+
+  private handleVisibilityChange = (): void => {
+    if (!this.started) return;
+    if (document.hidden) {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+    } else if (!this.paused && !this.rafId) {
+      this.lastTimeMs = performance.now();
+      this.needsRender = true;
+      this.scheduleNextFrame();
+    }
+  };
+
+  public setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    if (paused) {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+    } else if (this.started && !document.hidden && !this.rafId) {
+      this.lastTimeMs = performance.now();
+      this.needsRender = true;
+      this.scheduleNextFrame();
+    }
+  }
+
+  public renderOnce(): void {
+    this.controls.update();
+    if (this.quality !== 'eco' && this.shadowDirty) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowDirty = false;
+    }
+    this.renderer.render(this.scene, this.camera);
+    if (this.pinsVisible && !this.embedSelect) {
+      this.labelRenderer.render(this.scene, this.camera);
+    }
+    this.needsRender = false;
   }
 
   private handleResize = (): void => {
@@ -432,77 +482,100 @@ export class StudioScene {
     this.requestRender();
   };
 
-  public start(): void {
-    const animate = () => {
-      this.rafId = requestAnimationFrame(animate);
-      const now = performance.now();
-      const dt = Math.min(0.05, (now - this.lastTimeMs) / 1000);
-      this.lastTimeMs = now;
+  private animate = (): void => {
+    this.rafId = 0;
+    if (this.paused || document.hidden) return;
+    this.rafId = requestAnimationFrame(this.animate);
 
-      const isAnimating = this.mixer.hasActiveAnimation();
-      const camMoving = Boolean(this.camAnim && this.camAnim.active);
-      const controlsMoved = this.controls.update();
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTimeMs) / 1000));
+    this.lastTimeMs = now;
 
-      if (!isAnimating && !camMoving && !controlsMoved && !this.needsRender) {
-        return; // True zero-GPU idle when stationary!
+    const isAnimating = this.mixer.hasActiveAnimation();
+    const camMoving = Boolean(this.camAnim && this.camAnim.active);
+    const controlsMoved = this.controls.update();
+
+    if (!isAnimating && !camMoving && !controlsMoved && !this.needsRender) {
+      return; // True zero-GPU idle when stationary!
+    }
+
+    if (dt > 0.001) {
+      this.fpsSmooth = THREE.MathUtils.lerp(this.fpsSmooth, 1 / dt, 0.12);
+    }
+
+    const geometryMoved = this.mixer.update(dt);
+    if (geometryMoved) {
+      // In embed preview, shadows stay baked once; in full mode, throttle dynamic shadow updates to 10 Hz
+      if (!this.embedSelect && now - this.lastShadowUpdateMs > 100) {
+        this.shadowDirty = true;
       }
+    }
 
-      if (dt > 0.001) {
-        this.fpsSmooth = THREE.MathUtils.lerp(this.fpsSmooth, 1 / dt, 0.12);
+    if (this.pinsVisible && !this.embedSelect) {
+      const ex = this.mixer.state.explodeRatio;
+      this.pinObjects.forEach((p, id) => {
+        p.obj.position.copy(p.basePos).addScaledVector(p.offset, ex);
+        const hiddenOptional =
+          (id === 'fluid_coupling' && !this.mixer.state.fluidCouplingVisible) ||
+          (id === 'separate_hydraulic_unit' && !this.mixer.state.separateUnitVisible);
+        p.obj.visible = !hiddenOptional;
+      });
+      if (
+        now - this.lastOcclusionCheckMs > 150 &&
+        (this.lastCamPos.distanceToSquared(this.camera.position) > 0.003 || geometryMoved)
+      ) {
+        this.lastOcclusionCheckMs = now;
+        this.lastCamPos.copy(this.camera.position);
+        this.updatePinOcclusion();
       }
+    }
 
-      const geometryMoved = this.mixer.update(dt);
-      if (geometryMoved) this.shadowDirty = true;
+    if (this.camAnim && this.camAnim.active) {
+      this.camAnim.t = Math.min(1, this.camAnim.t + dt * 2.4);
+      const ease = 1 - Math.pow(1 - this.camAnim.t, 3);
+      this.camera.position.lerpVectors(this.camAnim.fromPos, this.camAnim.toPos, ease);
+      this.controls.target.lerpVectors(this.camAnim.fromTarget, this.camAnim.toTarget, ease);
+      if (this.camAnim.t >= 1) this.camAnim.active = false;
+    }
 
-      if (this.pinsVisible && !this.embedSelect) {
-        const ex = this.mixer.state.explodeRatio;
-        this.pinObjects.forEach((p, id) => {
-          p.obj.position.copy(p.basePos).addScaledVector(p.offset, ex);
-          const hiddenOptional =
-            (id === 'fluid_coupling' && !this.mixer.state.fluidCouplingVisible) ||
-            (id === 'separate_hydraulic_unit' && !this.mixer.state.separateUnitVisible);
-          p.obj.visible = !hiddenOptional;
-        });
-        if (
-          now - this.lastOcclusionCheckMs > 120 &&
-          (this.lastCamPos.distanceToSquared(this.camera.position) > 0.002 || geometryMoved)
-        ) {
-          this.lastOcclusionCheckMs = now;
-          this.lastCamPos.copy(this.camera.position);
-          this.updatePinOcclusion();
-        }
-      }
+    if (this.quality !== 'eco' && this.shadowDirty) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowDirty = false;
+      this.lastShadowUpdateMs = now;
+    }
 
-      if (this.camAnim && this.camAnim.active) {
-        this.camAnim.t = Math.min(1, this.camAnim.t + dt * 2.2);
-        const ease = 1 - Math.pow(1 - this.camAnim.t, 3);
-        this.camera.position.lerpVectors(this.camAnim.fromPos, this.camAnim.toPos, ease);
-        this.controls.target.lerpVectors(this.camAnim.fromTarget, this.camAnim.toTarget, ease);
-        if (this.camAnim.t >= 1) this.camAnim.active = false;
-      }
+    this.renderer.render(this.scene, this.camera);
+    if (this.pinsVisible && !this.embedSelect && (controlsMoved || camMoving || geometryMoved || this.needsRender)) {
+      this.labelRenderer.render(this.scene, this.camera);
+    }
+    this.needsRender = false;
 
-      if (this.quality !== 'eco' && this.shadowDirty) {
-        this.renderer.shadowMap.needsUpdate = true;
-        this.shadowDirty = false;
-      }
-
-      this.renderer.render(this.scene, this.camera);
-      if (this.pinsVisible && !this.embedSelect) {
-        this.labelRenderer.render(this.scene, this.camera);
-      }
-      this.needsRender = false;
-
+    if (now - this.lastOcclusionCheckMs >= 0 && Math.floor(now / 200) !== Math.floor((now - dt * 1000) / 200)) {
       this.onFrameTick?.({
         drawCalls: this.renderer.info.render.calls,
         fps: Math.round(this.fpsSmooth)
       });
-    };
-    animate();
+    }
+  };
+
+  private scheduleNextFrame(): void {
+    if (!this.rafId && !this.paused && !document.hidden) {
+      this.rafId = requestAnimationFrame(this.animate);
+    }
+  }
+
+  public start(): void {
+    this.started = true;
+    this.lastTimeMs = performance.now();
+    this.scheduleNextFrame();
   }
 
   public dispose(): void {
+    this.started = false;
     cancelAnimationFrame(this.rafId);
+    this.rafId = 0;
     window.removeEventListener('resize', this.handleResize);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.resizeObs?.disconnect();
     this.controls.dispose();
     this.renderer.dispose();

@@ -1,17 +1,15 @@
 import {
   CATEGORY_LABELS,
   MIXER_PARTS,
-  QUIZ_QUESTIONS,
   type PartCategory,
   type PartId,
-  type PartSpec,
-  type QuizQuestion
+  type PartSpec
 } from '../data/partsData';
 import type { TekaMixerAssembly, ViewMode } from '../mixer/TekaMixerAssembly';
 import type { PaintTheme } from '../scene/materials';
 import { CAMERA_PRESETS, type QualityPreset, type StudioScene } from '../scene/StudioScene';
 
-type WorkbenchTab = 'parts' | 'display' | 'quiz';
+type WorkbenchTab = 'parts' | 'display';
 type RightSubTab = 'specs' | 'service';
 type CategoryFilter = 'all' | PartCategory;
 
@@ -29,19 +27,19 @@ export class AppController {
   private searchTerm = '';
   private pinsVisible = true;
   private wbCollapsed = false;
+  private detailOpen = false;
 
-  private quizDeck: QuizQuestion[] = [];
-  private quizIdx = 0;
-  private quizScore = 0;
-  private quizAnswered = false;
-  private quizFeedback: { correct: boolean; message: string } | null = null;
+  private lastRpmText = '';
+  private lastInterlock = false;
+  private lastRunning: boolean | null = null;
 
   private tooltipEl!: HTMLDivElement;
   private rpmReadoutEl!: HTMLElement;
   private interlockBannerEl!: HTMLElement;
+  private partsPaneEl!: HTMLElement;
   private partListEl!: HTMLElement;
+  private dirActiveBarEl!: HTMLButtonElement;
   private inspectorEl!: HTMLElement;
-  private quizPanelEl!: HTMLElement;
   private gateStatusEl!: HTMLElement;
   private runBtnEl!: HTMLButtonElement;
 
@@ -54,7 +52,7 @@ export class AppController {
     this.renderShell();
     this.bindStudioCallbacks();
     this.bindKeyboardShortcuts();
-    this.selectPart('tank_frame', false);
+    this.selectPart('tank_frame', false, false);
   }
 
   private renderShell(): void {
@@ -71,10 +69,9 @@ export class AppController {
       <div class="hud-shell">
         <header class="app-bar">
           <div class="ab-brand">
-            <span class="teka-mark">UNIT // 01</span>
             <span class="brand-title">TEKA THZ 4500 A</span>
             <span class="ab-divider"></span>
-            <span class="brand-sub">4,500 L · 3.0 m³ · 110 kW</span>
+            <span class="brand-sub">4,500 L · 110 kW</span>
           </div>
 
           <div class="ab-center">
@@ -144,13 +141,6 @@ export class AppController {
                 </label>
               </div>
             </div>
-
-            <div class="cb-hints">
-              <span><kbd>Space</kbd> Run</span>
-              <span><kbd>1–5</kbd> Camera</span>
-              <span><kbd>P</kbd> Pins</span>
-              <span><kbd>←</kbd><kbd>→</kbd> Part</span>
-            </div>
           </div>
         </div>
 
@@ -176,6 +166,7 @@ export class AppController {
                 </div>
               </div>
               <div class="parts-list" id="parts-list"></div>
+              <button type="button" class="dir-active-bar" id="dir-active-bar" style="display:none"></button>
             </div>
 
             <div class="insp-section" id="inspector-content"></div>
@@ -235,9 +226,6 @@ export class AppController {
             </div>
           </div>
 
-          <div class="wb-pane" id="wbpane-quiz" style="display:none">
-            <div class="quiz-scroll" id="quiz-content"></div>
-          </div>
         </aside>
 
         <div id="hover-tooltip" class="hover-tooltip" style="display:none"></div>
@@ -247,11 +235,18 @@ export class AppController {
     this.tooltipEl = this.root.querySelector('#hover-tooltip')!;
     this.rpmReadoutEl = this.root.querySelector('#lbl-rpm')!;
     this.interlockBannerEl = this.root.querySelector('#interlock-banner')!;
+    this.partsPaneEl = this.root.querySelector('#wbpane-parts')!;
     this.partListEl = this.root.querySelector('#parts-list')!;
+    this.dirActiveBarEl = this.root.querySelector('#dir-active-bar')!;
     this.inspectorEl = this.root.querySelector('#inspector-content')!;
-    this.quizPanelEl = this.root.querySelector('#quiz-content')!;
     this.gateStatusEl = this.root.querySelector('#gate-status')!;
     this.runBtnEl = this.root.querySelector('#btn-run')!;
+
+    this.dirActiveBarEl.addEventListener('click', () => {
+      if (this.selectedId) {
+        this.setDetailOpen(true);
+      }
+    });
 
     this.renderPartsList();
     this.bindUIEvents();
@@ -259,18 +254,15 @@ export class AppController {
 
   private bindStudioCallbacks(): void {
     this.studio.onSelectPart = (id) => {
-      if (this.wbTab === 'quiz' && !this.quizAnswered) {
-        if (id) this.submitQuizAnswer(id);
-        return;
-      }
       if (id) {
         if (this.wbCollapsed) this.setWorkbenchCollapsed(false);
         if (this.wbTab !== 'parts') this.setWorkbenchTab('parts');
-        this.selectPart(id, false);
+        this.selectPart(id, false, true);
       } else {
         this.selectedId = null;
         this.mixer.setSelectedPart(null);
         this.studio.updatePinSelection(null);
+        this.setDetailOpen(false);
         this.renderPartsList();
       }
     };
@@ -296,12 +288,22 @@ export class AppController {
     };
 
     this.studio.onFrameTick = () => {
-      this.rpmReadoutEl.textContent = this.mixer.state.rpm.toFixed(1);
-      this.interlockBannerEl.style.display = this.mixer.state.interlockTripped
-        ? 'inline-block'
-        : 'none';
-      this.runBtnEl.textContent = this.mixer.state.running ? 'Stop' : 'Run';
-      this.runBtnEl.classList.toggle('running', this.mixer.state.running);
+      const rpmText = this.mixer.state.rpm.toFixed(1);
+      if (rpmText !== this.lastRpmText) {
+        this.lastRpmText = rpmText;
+        this.rpmReadoutEl.textContent = rpmText;
+      }
+      const tripped = this.mixer.state.interlockTripped;
+      if (tripped !== this.lastInterlock) {
+        this.lastInterlock = tripped;
+        this.interlockBannerEl.style.display = tripped ? 'inline-block' : 'none';
+      }
+      const running = this.mixer.state.running;
+      if (running !== this.lastRunning) {
+        this.lastRunning = running;
+        this.runBtnEl.textContent = running ? 'Stop' : 'Run';
+        this.runBtnEl.classList.toggle('running', running);
+      }
     };
   }
 
@@ -491,7 +493,38 @@ export class AppController {
     this.root.querySelector('#btn-wb-expand')?.classList.toggle('active', !collapsed);
   }
 
+  private setDetailOpen(open: boolean): void {
+    this.detailOpen = open;
+    this.partsPaneEl.classList.toggle('detail-open', open);
+    this.updateDirActiveBar();
+  }
+
+  private updateDirActiveBar(): void {
+    if (!this.dirActiveBarEl) return;
+    if (!this.selectedId || this.detailOpen) {
+      this.dirActiveBarEl.style.display = 'none';
+      return;
+    }
+    const part = MIXER_PARTS.find((p) => p.id === this.selectedId);
+    if (!part) {
+      this.dirActiveBarEl.style.display = 'none';
+      return;
+    }
+    this.dirActiveBarEl.style.display = 'flex';
+    this.dirActiveBarEl.innerHTML = `
+      <span class="dir-active-meta">
+        <span class="dir-active-num">${String(part.calloutNumber).padStart(2, '0')}</span>
+        <span class="dir-active-name">${part.name}</span>
+      </span>
+      <span class="dir-active-cta">Details &#8250;</span>
+    `;
+  }
+
   private setWorkbenchTab(next: WorkbenchTab): void {
+    if (next === 'parts' && this.wbTab === 'parts' && this.detailOpen) {
+      this.setDetailOpen(false);
+      return;
+    }
     this.wbTab = next;
     this.root.querySelectorAll<HTMLButtonElement>('[data-wbtab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.wbtab === next);
@@ -501,20 +534,11 @@ export class AppController {
       next === 'parts' ? 'flex' : 'none';
     (this.root.querySelector('#wbpane-display') as HTMLElement).style.display =
       next === 'display' ? 'flex' : 'none';
-    (this.root.querySelector('#wbpane-quiz') as HTMLElement).style.display =
-      next === 'quiz' ? 'flex' : 'none';
 
-    if (next === 'quiz') {
-      this.isolatedId = null;
-      this.mixer.setIsolatedPart(null);
-      this.studio.setPinsVisible(false);
-      this.startQuiz();
-    } else {
-      this.studio.setPinsVisible(this.pinsVisible);
-      if (this.selectedId) {
-        const p = MIXER_PARTS.find((m) => m.id === this.selectedId);
-        if (p) this.renderInspector(p);
-      }
+    this.studio.setPinsVisible(this.pinsVisible);
+    if (this.selectedId) {
+      const p = MIXER_PARTS.find((m) => m.id === this.selectedId);
+      if (p) this.renderInspector(p);
     }
     this.studio.requestRender();
   }
@@ -625,6 +649,7 @@ export class AppController {
           <button type="button" class="part-item ${active}" data-part="${p.id}">
             <span class="num">${String(p.calloutNumber).padStart(2, '0')}</span>
             <span class="label">${p.name}</span>
+            <span class="chev">&#8250;</span>
           </button>
         `);
       }
@@ -634,16 +659,13 @@ export class AppController {
     this.partListEl.querySelectorAll<HTMLButtonElement>('[data-part]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const partId = btn.dataset.part as PartId;
-        if (this.wbTab === 'quiz' && !this.quizAnswered) {
-          this.submitQuizAnswer(partId);
-          return;
-        }
-        this.selectPart(partId, true);
+        this.selectPart(partId, true, true);
       });
     });
+    this.updateDirActiveBar();
   }
 
-  public selectPart(id: PartId, flyCamera: boolean): void {
+  public selectPart(id: PartId, flyCamera: boolean, openDetail = true): void {
     const part = MIXER_PARTS.find((p) => p.id === id);
     if (!part) return;
 
@@ -652,6 +674,7 @@ export class AppController {
     this.studio.updatePinSelection(id);
     this.renderPartsList();
     this.renderInspector(part);
+    this.setDetailOpen(openDetail);
     this.studio.requestRender();
 
     const activeEl = this.partListEl.querySelector(`[data-part="${id}"]`);
@@ -664,24 +687,34 @@ export class AppController {
 
   private renderInspector(part: PartSpec): void {
     const isIsolated = this.isolatedId === part.id;
+    const partIdx = MIXER_PARTS.findIndex((p) => p.id === part.id);
     this.inspectorEl.innerHTML = `
-      <div class="insp-top">
-        <div class="insp-header">
-          <div class="insp-callout">${part.calloutNumber}</div>
-          <div class="insp-titles">
-            <span class="insp-cat">${CATEGORY_LABELS[part.category]}</span>
-            <h2>${part.name}</h2>
-            <div class="manual-ref">${part.manualRef}</div>
-          </div>
+      <div class="insp-nav">
+        <button type="button" id="btn-back-parts" class="insp-back-btn">&#8249; All Parts</button>
+        <div class="insp-step-group">
+          <button type="button" id="btn-prev-part" class="insp-nav-arrow" title="Previous">&#8249;</button>
+          <span class="insp-pos-label">${partIdx + 1} / ${MIXER_PARTS.length}</span>
+          <button type="button" id="btn-next-part" class="insp-nav-arrow" title="Next">&#8250;</button>
         </div>
+      </div>
 
-        <div class="insp-actions">
-          <button type="button" id="btn-prev-part" class="small-btn" title="Previous">&#8249;</button>
-          <button type="button" id="btn-focus-part" class="small-btn primary">Focus View</button>
-          <button type="button" id="btn-isolate-part" class="small-btn ${isIsolated ? 'active' : ''}">
-            ${isIsolated ? 'Show All' : 'Isolate'}
-          </button>
-          <button type="button" id="btn-next-part" class="small-btn" title="Next">&#8250;</button>
+      <div class="insp-top">
+        <div class="insp-hero-card">
+          <div class="insp-header">
+            <div class="insp-callout">${part.calloutNumber}</div>
+            <div class="insp-titles">
+              <span class="insp-cat">${CATEGORY_LABELS[part.category]}</span>
+              <h2>${part.name}</h2>
+              <div class="manual-ref">${part.manualRef}</div>
+            </div>
+          </div>
+
+          <div class="insp-actions">
+            <button type="button" id="btn-focus-part" class="small-btn primary">Focus View</button>
+            <button type="button" id="btn-isolate-part" class="small-btn ${isIsolated ? 'active' : ''}">
+              ${isIsolated ? 'Show All' : 'Isolate'}
+            </button>
+          </div>
         </div>
 
         <div class="sub-tabs">
@@ -694,15 +727,22 @@ export class AppController {
         ${
           this.subTab === 'specs'
             ? `
-              <p class="insp-summary">${part.summary}</p>
+              <div class="insp-section-label">Overview</div>
+              <div class="insp-summary-card">
+                <p class="insp-summary">${part.summary}</p>
+              </div>
+              <div class="insp-section-label">Technical Specifications</div>
               <dl class="specs-table">
                 ${part.specs.map((s) => `<dt>${s.label}</dt><dd>${s.value}</dd>`).join('')}
               </dl>
             `
             : `
-              <ul class="maint-list">
-                ${part.maintenance.map((m) => `<li>${m}</li>`).join('')}
-              </ul>
+              <div class="insp-section-label">Maintenance Checklist</div>
+              <div class="maint-card">
+                <ul class="maint-list">
+                  ${part.maintenance.map((m) => `<li>${m}</li>`).join('')}
+                </ul>
+              </div>
               <div class="safety-box">
                 <strong>Safety Protocol</strong>
                 <p>${part.safetyNote}</p>
@@ -712,6 +752,9 @@ export class AppController {
       </div>
     `;
 
+    this.inspectorEl.querySelector('#btn-back-parts')?.addEventListener('click', () => {
+      this.setDetailOpen(false);
+    });
     this.inspectorEl.querySelector('#btn-prev-part')?.addEventListener('click', () => this.stepPart(-1));
     this.inspectorEl.querySelector('#btn-next-part')?.addEventListener('click', () => this.stepPart(1));
 
@@ -731,114 +774,6 @@ export class AppController {
       this.mixer.setIsolatedPart(this.isolatedId);
       this.studio.requestRender();
       this.renderInspector(part);
-    });
-  }
-
-  private startQuiz(): void {
-    this.quizDeck = [...QUIZ_QUESTIONS].sort(() => Math.random() - 0.5).slice(0, 10);
-    this.quizIdx = 0;
-    this.quizScore = 0;
-    this.quizAnswered = false;
-    this.quizFeedback = null;
-    this.mixer.setSelectedPart(null);
-    this.renderQuiz();
-    this.studio.requestRender();
-  }
-
-  private submitQuizAnswer(clickedId: PartId): void {
-    const q = this.quizDeck[this.quizIdx];
-    const correct = clickedId === q.targetPartId;
-    this.quizAnswered = true;
-    if (correct) this.quizScore++;
-    this.mixer.flashPart(clickedId, correct);
-    this.studio.requestRender();
-
-    const targetSpec = MIXER_PARTS.find((p) => p.id === q.targetPartId)!;
-    const clickedSpec = MIXER_PARTS.find((p) => p.id === clickedId)!;
-    this.quizFeedback = {
-      correct,
-      message: correct
-        ? `Correct: #${targetSpec.calloutNumber} ${targetSpec.name}. ${q.explanation}`
-        : `Selected "${clickedSpec.name}". Target is #${targetSpec.calloutNumber} ${targetSpec.name}. ${q.explanation}`
-    };
-    this.renderQuiz();
-  }
-
-  private renderQuiz(): void {
-    if (this.quizIdx >= this.quizDeck.length) {
-      const pct = Math.round((this.quizScore / this.quizDeck.length) * 100);
-      this.quizPanelEl.innerHTML = `
-        <div class="quiz-card">
-          <div class="quiz-progress"><span>ASSESSMENT COMPLETE</span></div>
-          <h2>Team Score</h2>
-          <div class="quiz-score-big">${this.quizScore} / ${this.quizDeck.length} <span>(${pct}%)</span></div>
-          <p class="insp-summary">
-            ${
-              pct >= 80
-                ? 'Good mastery of TEKA THZ 4500 A assemblies, wear limits, and safety interlocks.'
-                : 'Review the Maintenance & Safety notes and try another round.'
-            }
-          </p>
-          <button type="button" id="btn-quiz-restart" class="small-btn primary" style="width:100%;padding:9px">Restart Quiz</button>
-        </div>
-      `;
-      this.quizPanelEl
-        .querySelector('#btn-quiz-restart')
-        ?.addEventListener('click', () => this.startQuiz());
-      return;
-    }
-
-    const q = this.quizDeck[this.quizIdx];
-    const targetSpec = MIXER_PARTS.find((p) => p.id === q.targetPartId)!;
-
-    this.quizPanelEl.innerHTML = `
-      <div class="quiz-card">
-        <div class="quiz-progress">
-          <span>Question ${this.quizIdx + 1} / ${this.quizDeck.length}</span>
-          <span>Score: ${this.quizScore}</span>
-        </div>
-        <div class="quiz-bar"><div style="width:${((this.quizIdx + 1) / this.quizDeck.length) * 100}%"></div></div>
-
-        <h2 class="quiz-prompt">${q.prompt}</h2>
-        <p class="quiz-instruction">Click the component directly on the 3D mixer or switch back to Parts.</p>
-
-        <div class="insp-actions" style="grid-template-columns:1fr 1fr">
-          <button type="button" id="btn-quiz-hint" class="small-btn">Hint &amp; View</button>
-          ${
-            this.quizAnswered
-              ? `<button type="button" id="btn-quiz-next" class="small-btn primary">Next Question</button>`
-              : ''
-          }
-        </div>
-
-        <div id="quiz-hint-box" class="hint-box" style="display:none">${q.hint}</div>
-
-        ${
-          this.quizFeedback
-            ? `<div class="quiz-feedback ${this.quizFeedback.correct ? 'ok' : 'err'}">
-                 <p>${this.quizFeedback.message}</p>
-               </div>`
-            : ''
-        }
-      </div>
-    `;
-
-    this.quizPanelEl.querySelector('#btn-quiz-hint')?.addEventListener('click', () => {
-      const hb = this.quizPanelEl.querySelector('#quiz-hint-box') as HTMLElement;
-      hb.style.display = 'block';
-      if (targetSpec.requiresOpenHood && this.mixer.state.foldingDeg < 35) {
-        this.setViewMode('open_hood');
-      }
-      if (targetSpec.requiresUnderside) {
-        this.applyCameraPreset('underside');
-      }
-    });
-
-    this.quizPanelEl.querySelector('#btn-quiz-next')?.addEventListener('click', () => {
-      this.quizIdx++;
-      this.quizAnswered = false;
-      this.quizFeedback = null;
-      this.renderQuiz();
     });
   }
 }

@@ -74,10 +74,18 @@ if (isSelectEmbed) {
     studio.requestRender(true);
   };
 
+  let previewActive = false;
+
   window.addEventListener('message', (ev) => {
     const data = ev.data;
     if (!data || typeof data !== 'object') return;
-    if (data.type === 'teka-preview-focus') {
+    if (data.type === 'teka-preview-active') {
+      previewActive = Boolean(data.active);
+      studio.setPaused(!previewActive);
+      if (previewActive) {
+        studio.requestRender(false);
+      }
+    } else if (data.type === 'teka-preview-focus') {
       applyFocus(String(data.focus || 'overview'));
     } else if (data.type === 'teka-preview-view') {
       const mode = data.view === 'open_hood' || data.view === 'xray' ? data.view : 'solid';
@@ -100,13 +108,18 @@ if (isSelectEmbed) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     const upper = e.key.toUpperCase();
-    if (['Q', 'E', 'C', 'X', 'R', 'ARROWLEFT', 'ARROWRIGHT', '1', '2', '3', '4', 'ENTER'].includes(upper)) {
+    if (['Q', 'E', 'C', 'X', 'R', 'ARROWLEFT', 'ARROWRIGHT', '1', '2', '3', 'ENTER'].includes(upper)) {
       window.parent?.postMessage({ type: 'teka-preview-keydown', key: e.key }, '*');
     }
   });
 
+  // Render warm-up frame so shaders & buffers are hot in GPU memory, then pause until activated
+  studio.renderOnce();
   studio.start();
   requestAnimationFrame(() => {
+    if (!previewActive) {
+      studio.setPaused(true);
+    }
     window.parent?.postMessage({ type: 'teka-preview-ready' }, '*');
   });
 } else {

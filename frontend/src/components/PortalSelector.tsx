@@ -357,14 +357,14 @@ export function PortalSelector({
             <div>
               <h2 style={{ margin: "0 0 6px", fontSize: 21, fontWeight: 700 }}>Asahi 3D Machine World</h2>
               <p style={{ margin: 0, fontSize: 13.5, color: "var(--text-secondary)", lineHeight: 1.55 }}>
-                Interactive 3D machine twins & Section A-A cutaways: TEKA THZ 4500 A turbine pan mixer, Rotex Gearbox, and plant equipment.
+                Interactive 3D machine twins & Section A-A cutaways: TEKA THZ 4500 A pan mixer, Rotex Gearbox, and Shuttle Conveyor.
               </p>
             </div>
 
             <div className="ks-subtile" style={{ flexDirection: "row", justifyContent: "space-between", gap: 8, padding: "11px 12px", marginTop: "auto" }}>
               <div>
                 <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Machines</div>
-                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>2 Active</div>
+                <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>3 Active</div>
               </div>
               <div>
                 <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>Models</div>

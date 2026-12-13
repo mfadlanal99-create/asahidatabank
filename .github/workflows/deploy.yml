@@ -56,12 +56,30 @@ jobs:
           npm ci || npm install
           npm run build
 
+      - name: Install & Build Rotex Gearbox 3D
+        working-directory: rotex-gearbox-3d
+        env:
+          VITE_BASE_PATH: /asahidatabank/rotex/
+        run: |
+          npm ci || npm install
+          npm run build
+
+      - name: Install & Build Shuttle Conveyor 3D
+        working-directory: shuttle-conveyor-3d
+        env:
+          VITE_BASE_PATH: /asahidatabank/shuttle/
+        run: |
+          npm ci || npm install
+          npm run build
+
       - name: Combine Artifacts for GitHub Pages
         run: |
-          mkdir -p frontend/dist/smts frontend/dist/tools frontend/dist/teka
+          mkdir -p frontend/dist/smts frontend/dist/tools frontend/dist/teka frontend/dist/rotex frontend/dist/shuttle
           cp -r asahi-smts/dist/* frontend/dist/smts/
           cp -r asahi-allinonetools/dist/* frontend/dist/tools/
           cp -r teka-thz-4500a-3d/dist/* frontend/dist/teka/
+          cp -r rotex-gearbox-3d/dist/* frontend/dist/rotex/
+          cp -r shuttle-conveyor-3d/dist/* frontend/dist/shuttle/
           cp frontend/dist/index.html frontend/dist/404.html
           cp frontend/dist/tools/index.html frontend/dist/tools/404.html
 

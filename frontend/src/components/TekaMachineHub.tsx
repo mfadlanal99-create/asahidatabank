@@ -1,247 +1,103 @@
 import { useEffect, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   ArrowLeft,
-  Cog,
-  Crosshair,
+  ArrowUpRight,
+  Compass,
   LayoutGrid,
-  Lock,
   Play,
   RotateCcw,
-  ShieldAlert,
-  Sliders,
-  Zap,
 } from "lucide-react";
 import { ChaoticFerrofluid } from "./ChaoticFerrofluid";
-import { LockedMachinePreview } from "./LockedMachinePreview";
 
-interface SubsystemAbility {
-  key: string;
+interface FocusAngle {
   focusKey: "drive" | "gear" | "gate" | "safety";
-  name: string;
-  spec: string;
-  detail: string;
-  icon: "drive" | "gear" | "gate" | "safety";
+  label: string;
 }
 
 interface MachineModelSpec {
-  id: string;
-  slot: string;
+  id: "teka-thz-4500a" | "rotex-gearbox" | "shuttle-conveyor";
   name: string;
   shortName: string;
-  code: string;
-  role: string;
-  status: "ready" | "locked";
+  category: string;
   summary: string;
-  specs: { label: string; value: string }[];
-  abilities: SubsystemAbility[];
+  specs: { value: string; label: string }[];
+  focuses: FocusAngle[];
 }
 
 const MACHINES: MachineModelSpec[] = [
   {
     id: "teka-thz-4500a",
-    slot: "01",
     name: "TEKA THZ 4500 A",
-    shortName: "THZ 4500 A",
-    code: "UNIT // 01",
-    role: "TURBINE PAN MIXER",
-    status: "ready",
+    shortName: "TEKA THZ 4500 A",
+    category: "Turbine Pan Mixer",
     summary:
-      "Full-scale realistic 3D equipment twin. Inspect the 110 kW drive train, planetary mixing stars, hydraulic discharge gate, and safety interlocks.",
+      "Full-scale 3D twin of the 4,500 L planetary mixer with folding hood, 110 kW drive train, and hydraulic gate.",
     specs: [
-      { label: "CAPACITY", value: "4,500 L" },
-      { label: "MOTOR", value: "110 kW" },
-      { label: "PARTS", value: "18 UNITS" },
+      { value: "4,500 L", label: "Capacity" },
+      { value: "110 kW", label: "Drive" },
+      { value: "18", label: "Assemblies" },
     ],
-    abilities: [
-      {
-        key: "Q",
-        focusKey: "drive",
-        name: "110 kW DRIVE",
-        spec: "400V / 50Hz",
-        detail: "110 kW drive motor, fluid coupling, and cardan power transmission assembly.",
-        icon: "drive",
-      },
-      {
-        key: "E",
-        focusKey: "gear",
-        name: "PLANETARY ROTOR",
-        spec: "Bevel-Planetary",
-        detail: "Open folding hood to inspect counter-rotating mixing stars and wall scrapers.",
-        icon: "gear",
-      },
-      {
-        key: "C",
-        focusKey: "gate",
-        name: "HYDRAULIC GATE",
-        spec: "Bottom Discharge",
-        detail: "Actuated rotary discharge door with limit switches and hydraulic cylinder.",
-        icon: "gate",
-      },
-      {
-        key: "X",
-        focusKey: "safety",
-        name: "INTERLOCKS",
-        spec: "LOTO + Interlock",
-        detail: "Hood safety switches, inspection hatch cutout, and mechanical lockout.",
-        icon: "safety",
-      },
+    focuses: [
+      { focusKey: "drive", label: "Drive Train" },
+      { focusKey: "gear", label: "Planetary" },
+      { focusKey: "gate", label: "Discharge" },
+      { focusKey: "safety", label: "Interlocks" },
     ],
   },
   {
     id: "rotex-gearbox",
-    slot: "02",
-    name: "ROTEX GEARBOX",
-    shortName: "ROTEX 2D-3D",
-    code: "UNIT // 02",
-    role: "GYRATORY DRIVE",
-    status: "ready",
+    name: "Rotex Gearbox",
+    shortName: "Rotex Gearbox",
+    category: "Gyratory Drive",
     summary:
-      "1:1 SS41 CAD twin from PT. Asahimas SECTION A-A (1:5) & 2D Assy Rotex (1:20). 316 mm × Ø459 drum with open belt portal, mid-deck NF410, Ø277.62 sheave, +20.73 mm eccentric turret & L-skids.",
+      "Precision 1:1 SS41 CAD assembly featuring Section A-A cutaway, Ø277.62 V-pulley, and +20.73 mm eccentric turret.",
     specs: [
-      { label: "PULLEY", value: "Ø277.62 MM" },
-      { label: "DRUM / SHAFT", value: "316 H · 344 L" },
-      { label: "BOM PARTS", value: "15 UNITS" },
+      { value: "Ø277.6", label: "Pulley (mm)" },
+      { value: "316 × Ø459", label: "Drum (mm)" },
+      { value: "15", label: "BOM Parts" },
     ],
-    abilities: [
-      {
-        key: "Q",
-        focusKey: "drive",
-        name: "PULLEY Ø277.62",
-        spec: "5-Groove · 47 mm Base",
-        detail: "5-groove Ø277.62 mm V-sheave seated on Ø24.63 shaft behind the open 280×150 mm belt portal.",
-        icon: "drive",
-      },
-      {
-        key: "E",
-        focusKey: "gear",
-        name: "SECTION A-A CUTAWAY",
-        spec: "NF410 · 6410Z · 1310Z",
-        detail: "1:1 hatched Section A-A across mid-deck Flange Modifikasi, Ø90 collar, Housing 2 & +20.73 mm eccentric turret.",
-        icon: "gear",
-      },
-      {
-        key: "C",
-        focusKey: "gate",
-        name: "SHAFT TAPPER",
-        spec: "Ø50 → 36.84 + Pin",
-        detail: "Conical orbital taper spindle (+20.73 mm throw) with Ø60 seal collar & Ø36.84 threaded cotter-pin stud.",
-        icon: "gate",
-      },
-      {
-        key: "X",
-        focusKey: "safety",
-        name: "ULIR KIRI & L-SKIDS",
-        spec: "Ø115.7 Bore · 2× L50",
-        detail: "Underside view of dual 280×50 L-angle skids, Ø115.7 mm circular bore, Stopper Plate & LH thread.",
-        icon: "safety",
-      },
+    focuses: [
+      { focusKey: "drive", label: "Belt Portal" },
+      { focusKey: "gear", label: "Section A-A" },
+      { focusKey: "gate", label: "Taper Shaft" },
+      { focusKey: "safety", label: "Base Skids" },
     ],
   },
   {
-    id: "weigh-hopper",
-    slot: "03",
-    name: "WEIGH HOPPER",
-    shortName: "HOPPER",
-    code: "UNIT // 03",
-    role: "PRECISION DOSING",
-    status: "locked",
+    id: "shuttle-conveyor",
+    name: "Shuttle Conveyor",
+    shortName: "Shuttle Conveyor",
+    category: "Reversible Belt Twin",
     summary:
-      "Upcoming realistic 3D machine model slot. Shear-beam load cell frame, pneumatic butterfly gate, and dust seal collar.",
+      "Interactive SP81515010 CAD conveyor with 35° trough idlers, twin SEW drives, FLIR thermal map, and fault simulator.",
     specs: [
-      { label: "CAPACITY", value: "5,000 KG" },
-      { label: "SENSORS", value: "4x LOAD CELL" },
-      { label: "STATUS", value: "IN QUEUE" },
+      { value: "1,480 mm", label: "Rail Gauge" },
+      { value: "800 mm", label: "Belt Width" },
+      { value: "10", label: "Fault Sims" },
     ],
-    abilities: [
-      {
-        key: "Q",
-        focusKey: "drive",
-        name: "LOAD CELLS",
-        spec: "4-Point Shear",
-        detail: "Corner-mounted tension/compression weighing transducers.",
-        icon: "drive",
-      },
-      {
-        key: "E",
-        focusKey: "gear",
-        name: "VIBRATOR",
-        spec: "Pneumatic",
-        detail: "Wall-mounted flow aid for bridging prevention.",
-        icon: "gear",
-      },
-      {
-        key: "C",
-        focusKey: "gate",
-        name: "BUTTERFLY VALVE",
-        spec: "Actuated Gate",
-        detail: "Pneumatic rotary actuator with limit-switch feedback.",
-        icon: "gate",
-      },
-      {
-        key: "X",
-        focusKey: "safety",
-        name: "CALIBRATION",
-        spec: "Test Weights",
-        detail: "Span & zero verification workflow for maintenance teams.",
-        icon: "safety",
-      },
-    ],
-  },
-  {
-    id: "belt-conveyor",
-    slot: "04",
-    name: "BELT CONVEYOR",
-    shortName: "CONVEYOR",
-    code: "UNIT // 04",
-    role: "BULK TRANSPORT",
-    status: "locked",
-    summary:
-      "Upcoming realistic 3D machine model slot. Lagged head-pulley gearbox, screw take-up tensioner, and pull-cord safety line.",
-    specs: [
-      { label: "BELT WIDTH", value: "1,200 MM" },
-      { label: "MOTOR", value: "30 kW" },
-      { label: "STATUS", value: "IN QUEUE" },
-    ],
-    abilities: [
-      {
-        key: "Q",
-        focusKey: "drive",
-        name: "HEAD DRIVE",
-        spec: "30 kW Geared",
-        detail: "Shaft-mounted helical bevel reducer with backstop.",
-        icon: "drive",
-      },
-      {
-        key: "E",
-        focusKey: "gear",
-        name: "IDLER FRAMES",
-        spec: "35° Trough",
-        detail: "Impact & carrying rollers with belt tracking alignment.",
-        icon: "gear",
-      },
-      {
-        key: "C",
-        focusKey: "gate",
-        name: "TAKE-UP",
-        spec: "Screw Tension",
-        detail: "Tail pulley tensioning frame and primary belt scraper.",
-        icon: "gate",
-      },
-      {
-        key: "X",
-        focusKey: "safety",
-        name: "PULL-CORD",
-        spec: "E-Stop Line",
-        detail: "Full-length emergency trip wire & misalignment switches.",
-        icon: "safety",
-      },
+    focuses: [
+      { focusKey: "drive", label: "SEW Drives" },
+      { focusKey: "gear", label: "35° Trough" },
+      { focusKey: "gate", label: "Thermal" },
+      { focusKey: "safety", label: "TRC Switch" },
     ],
   },
 ];
 
-const DISPLAY_FONT = "'Barlow Condensed', 'DIN Condensed', 'Bahnschrift', 'Impact', sans-serif";
-const MONO_FONT = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace";
+const DISPLAY_FONT =
+  "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', system-ui, sans-serif";
+const BODY_FONT =
+  "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', system-ui, sans-serif";
+
+const APPLE_GLASS: React.CSSProperties = {
+  background: "rgba(255, 255, 255, 0.74)",
+  backdropFilter: "blur(18px) saturate(180%)",
+  WebkitBackdropFilter: "blur(18px) saturate(180%)",
+  border: "1px solid rgba(255, 255, 255, 0.88)",
+  boxShadow:
+    "0 12px 32px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.95)",
+};
 
 interface TekaMachineHubProps {
   onBackPortal: () => void;
@@ -252,26 +108,34 @@ interface MachinePreviewConfig {
   folder: string;
   devPort: number;
   msgPrefix: string;
-  middleView: { id: "open_hood" | "section_aa"; label: string };
+  middleView: { id: "open_hood" | "section_aa" | "thermal"; label: string };
 }
 
-const MACHINE_PREVIEW_MAP: Record<string, MachinePreviewConfig> = {
+const MACHINE_PREVIEW_MAP: Record<MachineModelSpec["id"], MachinePreviewConfig> = {
   "teka-thz-4500a": {
     folder: "teka",
     devPort: 5175,
     msgPrefix: "teka-preview",
-    middleView: { id: "open_hood", label: "OPEN HOOD" },
+    middleView: { id: "open_hood", label: "Open Hood" },
   },
   "rotex-gearbox": {
     folder: "rotex",
     devPort: 5176,
     msgPrefix: "rotex-preview",
-    middleView: { id: "section_aa", label: "SECTION A-A" },
+    middleView: { id: "section_aa", label: "Section A-A" },
+  },
+  "shuttle-conveyor": {
+    folder: "shuttle",
+    devPort: 5177,
+    msgPrefix: "shuttle-preview",
+    middleView: { id: "thermal", label: "Thermal" },
   },
 };
 
-function getMachineIframeUrl(machineId: string, embedSelect = false): string {
-  const cfg = MACHINE_PREVIEW_MAP[machineId] ?? MACHINE_PREVIEW_MAP["teka-thz-4500a"];
+const MACHINE_IDS = MACHINES.map((m) => m.id);
+
+function getMachineIframeUrl(machineId: MachineModelSpec["id"], embedSelect = false): string {
+  const cfg = MACHINE_PREVIEW_MAP[machineId];
   const query = embedSelect ? "?embed=select" : "";
   if (window.location.pathname.startsWith("/asahidatabank")) {
     return `/asahidatabank/${cfg.folder}/${query}`;
@@ -282,96 +146,28 @@ function getMachineIframeUrl(machineId: string, embedSelect = false): string {
   return `/${cfg.folder}/${query}`;
 }
 
-function AbilityIcon({ kind }: { kind: SubsystemAbility["icon"] }) {
-  if (kind === "drive") return <Zap size={17} />;
-  if (kind === "gear") return <Cog size={17} />;
-  if (kind === "gate") return <Sliders size={17} />;
-  return <ShieldAlert size={17} />;
-}
-
-function ValorantCornerBrackets({ color = "rgba(236,232,225,0.34)" }: { color?: string }) {
-  const size = 11;
-  const weight = "1.5px solid";
-  return (
-    <>
-      <span
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          width: size,
-          height: size,
-          borderTop: `${weight} ${color}`,
-          borderLeft: `${weight} ${color}`,
-          pointerEvents: "none",
-          zIndex: 8,
-        }}
-      />
-      <span
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          top: 0,
-          right: 0,
-          width: size,
-          height: size,
-          borderTop: `${weight} ${color}`,
-          borderRight: `${weight} ${color}`,
-          pointerEvents: "none",
-          zIndex: 8,
-        }}
-      />
-      <span
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          bottom: 0,
-          left: 0,
-          width: size,
-          height: size,
-          borderBottom: `${weight} ${color}`,
-          borderLeft: `${weight} ${color}`,
-          pointerEvents: "none",
-          zIndex: 8,
-        }}
-      />
-      <span
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          bottom: 0,
-          right: 0,
-          width: size,
-          height: size,
-          borderBottom: `${weight} ${color}`,
-          borderRight: `${weight} ${color}`,
-          pointerEvents: "none",
-          zIndex: 8,
-        }}
-      />
-    </>
-  );
-}
-
 export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubProps) {
   const [stage, setStage] = useState<"welcome" | "select" | "launched">("welcome");
-  const [selectedId, setSelectedId] = useState<string>(MACHINES[0].id);
-  const [activeAbilityIdx, setActiveAbilityIdx] = useState<number>(0);
-  const [previewView, setPreviewView] = useState<"solid" | "open_hood" | "section_aa" | "xray">("solid");
+  const [selectedId, setSelectedId] = useState<MachineModelSpec["id"]>(MACHINES[0].id);
+  const [activeFocusKey, setActiveFocusKey] = useState<FocusAngle["focusKey"] | null>(null);
+  const [previewView, setPreviewView] = useState<"solid" | "open_hood" | "section_aa" | "thermal" | "xray">("solid");
   const [previewExplode, setPreviewExplode] = useState<boolean>(false);
   const [readyMachines, setReadyMachines] = useState<Record<string, boolean>>({});
+  const [mountedPreviews, setMountedPreviews] = useState<Record<string, boolean>>({
+    "teka-thz-4500a": true,
+  });
 
   const previewRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
   const shortcutHandlerRef = useRef<(rawKey: string) => void>(() => {});
 
   const selected = MACHINES.find((m) => m.id === selectedId) ?? MACHINES[0];
-  const activeAbility = selected.abilities[activeAbilityIdx] ?? selected.abilities[0];
-  const isReady = selected.status === "ready";
   const activePreviewCfg = MACHINE_PREVIEW_MAP[selected.id];
-  const isActivePreviewReady = Boolean(readyMachines[selected.id]);
 
-  const sendPreviewMessage = (machineId: string, suffix: string, payload: Record<string, unknown> = {}) => {
+  const sendPreviewMessage = (
+    machineId: MachineModelSpec["id"],
+    suffix: string,
+    payload: Record<string, unknown> = {}
+  ) => {
     const cfg = MACHINE_PREVIEW_MAP[machineId];
     const win = previewRefs.current[machineId]?.contentWindow;
     if (cfg && win) {
@@ -379,32 +175,85 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
     }
   };
 
-  const handleSelectMachine = (machineId: string) => {
+  // Preload all 3 machine overviews quietly in the background right after Welcome paints
+  // so switching to Machine Selection or cycling machines is instant with zero wait.
+  useEffect(() => {
+    const t1 = window.setTimeout(() => {
+      setMountedPreviews((prev) => ({ ...prev, "rotex-gearbox": true }));
+    }, 180);
+    const t2 = window.setTimeout(() => {
+      setMountedPreviews((prev) => ({ ...prev, "shuttle-conveyor": true }));
+    }, 420);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, []);
+
+  // Ensure all 3 are mounted immediately if user enters select before background stagger completes
+  useEffect(() => {
+    if (stage === "select") {
+      setMountedPreviews({
+        "teka-thz-4500a": true,
+        "rotex-gearbox": true,
+        "shuttle-conveyor": true,
+      });
+    }
+  }, [stage]);
+
+  // Keep GPU at 60 FPS: only the currently visible preview renders; all hidden ones pause completely
+  useEffect(() => {
+    for (const mId of MACHINE_IDS) {
+      const shouldRun = stage === "select" && selectedId === mId;
+      sendPreviewMessage(mId, "active", { active: shouldRun });
+    }
+  }, [stage, selectedId, readyMachines]);
+
+  // Listen for preview ready + keyboard shortcuts for the entire Hub lifetime
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      const data = ev.data;
+      if (!data || typeof data !== "object") return;
+      for (const mId of MACHINE_IDS) {
+        const cfg = MACHINE_PREVIEW_MAP[mId];
+        if (data.type === `${cfg.msgPrefix}-ready`) {
+          setReadyMachines((prev) => (prev[mId] ? prev : { ...prev, [mId]: true }));
+          return;
+        }
+        if (data.type === `${cfg.msgPrefix}-keydown` && typeof data.key === "string") {
+          shortcutHandlerRef.current(data.key);
+          return;
+        }
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
+  const handleSelectMachine = (machineId: MachineModelSpec["id"]) => {
     setSelectedId(machineId);
-    setActiveAbilityIdx(0);
+    setActiveFocusKey(null);
     setPreviewView("solid");
     setPreviewExplode(false);
-    if (MACHINE_PREVIEW_MAP[machineId]) {
-      sendPreviewMessage(machineId, "focus", { focus: "overview" });
-    }
+    sendPreviewMessage(machineId, "focus", { focus: "overview" });
   };
 
-  const handleSelectAbility = (idx: number) => {
-    setActiveAbilityIdx(idx);
-    if (activePreviewCfg) {
-      const ab = selected.abilities[idx];
-      if (selected.id === "teka-thz-4500a") {
-        setPreviewView(ab.focusKey === "gear" ? "open_hood" : "solid");
-      } else if (selected.id === "rotex-gearbox") {
-        setPreviewView(ab.focusKey === "gear" ? "section_aa" : "solid");
-      }
-      setPreviewExplode(false);
-      sendPreviewMessage(selected.id, "focus", { focus: ab.focusKey });
+  const handleSelectFocus = (focusKey: FocusAngle["focusKey"]) => {
+    setActiveFocusKey(focusKey);
+    if (selected.id === "teka-thz-4500a") {
+      setPreviewView(focusKey === "gear" ? "open_hood" : "solid");
+    } else if (selected.id === "rotex-gearbox") {
+      setPreviewView(focusKey === "gear" ? "section_aa" : "solid");
+    } else if (selected.id === "shuttle-conveyor") {
+      setPreviewView(focusKey === "gate" ? "thermal" : "solid");
     }
+    setPreviewExplode(false);
+    sendPreviewMessage(selected.id, "focus", { focus: focusKey });
   };
 
-  const handlePreviewView = (view: "solid" | "open_hood" | "section_aa" | "xray") => {
+  const handlePreviewView = (view: "solid" | "open_hood" | "section_aa" | "thermal" | "xray") => {
     setPreviewView(view);
+    setActiveFocusKey(null);
     sendPreviewMessage(selected.id, "view", { view });
   };
 
@@ -417,17 +266,13 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
   const handleResetCamera = () => {
     setPreviewView("solid");
     setPreviewExplode(false);
-    setActiveAbilityIdx(0);
+    setActiveFocusKey(null);
     sendPreviewMessage(selected.id, "focus", { focus: "overview" });
   };
 
   shortcutHandlerRef.current = (rawKey: string) => {
+    if (stage !== "select") return;
     const k = rawKey.toUpperCase();
-    const idx = selected.abilities.findIndex((a) => a.key === k);
-    if (idx >= 0) {
-      handleSelectAbility(idx);
-      return;
-    }
     if (k === "R") {
       handleResetCamera();
       return;
@@ -440,144 +285,24 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
       return;
     }
     if (k >= "1" && k <= String(MACHINES.length)) {
-      const slotIdx = Number(k) - 1;
-      handleSelectMachine(MACHINES[slotIdx].id);
+      handleSelectMachine(MACHINES[Number(k) - 1].id);
       return;
     }
-    if (k === "ENTER" && isReady) {
+    if (k === "ENTER") {
       setStage("launched");
     }
   };
 
   useEffect(() => {
-    if (stage !== "select") {
-      setReadyMachines({});
-      return;
-    }
+    if (stage !== "select") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       shortcutHandlerRef.current(e.key);
     };
-    const onMessage = (ev: MessageEvent) => {
-      const data = ev.data;
-      if (!data || typeof data !== "object") return;
-      for (const [mId, cfg] of Object.entries(MACHINE_PREVIEW_MAP)) {
-        if (data.type === `${cfg.msgPrefix}-ready`) {
-          setReadyMachines((prev) => ({ ...prev, [mId]: true }));
-          return;
-        }
-        if (data.type === `${cfg.msgPrefix}-keydown` && typeof data.key === "string") {
-          shortcutHandlerRef.current(data.key);
-          return;
-        }
-      }
-    };
     window.addEventListener("keydown", onKey);
-    window.addEventListener("message", onMessage);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("message", onMessage);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [stage]);
-
-  if (stage === "launched") {
-    return (
-      <div
-        style={{
-          width: "100vw",
-          height: "100vh",
-          position: "relative",
-          overflow: "hidden",
-          background: "#0f1923",
-        }}
-      >
-        <div
-          style={{
-            position: "fixed",
-            top: 56,
-            left: 16,
-            zIndex: 90,
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            padding: 4,
-            background: "#0f1923",
-            border: "1px solid rgba(236,232,225,0.22)",
-            boxShadow: "0 8px 24px rgba(0,0,0,0.55)",
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => setStage("select")}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 5,
-              height: 26,
-              padding: "0 10px",
-              border: "none",
-              background: "#ff4655",
-              color: "#ece8e1",
-              fontSize: 11,
-              fontWeight: 700,
-              letterSpacing: "0.06em",
-              textTransform: "uppercase",
-              cursor: "pointer",
-            }}
-          >
-            <ArrowLeft size={12} /> Select Machine
-          </button>
-          <button
-            type="button"
-            onClick={onBackPortal}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 5,
-              height: 26,
-              padding: "0 10px",
-              border: "1px solid rgba(236,232,225,0.22)",
-              background: "transparent",
-              color: "#ece8e1",
-              fontSize: 11,
-              fontWeight: 600,
-              letterSpacing: "0.05em",
-              textTransform: "uppercase",
-              cursor: "pointer",
-            }}
-          >
-            <LayoutGrid size={12} /> Portal
-          </button>
-          <button
-            type="button"
-            onClick={onGoDatabank}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              height: 26,
-              padding: "0 10px",
-              border: "1px solid rgba(236,232,225,0.22)",
-              background: "#1c2733",
-              color: "#ece8e1",
-              fontSize: 11,
-              fontWeight: 600,
-              letterSpacing: "0.05em",
-              textTransform: "uppercase",
-              cursor: "pointer",
-            }}
-          >
-            Data Bank
-          </button>
-        </div>
-        <iframe
-          src={getMachineIframeUrl(selected.id, false)}
-          title={`${selected.name} 3D Trainer`}
-          style={{ width: "100%", height: "100%", border: "none", display: "block" }}
-        />
-      </div>
-    );
-  }
 
   return (
     <div
@@ -586,1402 +311,923 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
         minHeight: "100vh",
         height: "100vh",
         width: "100%",
-        backgroundColor: "#0f1923",
+        backgroundColor: "#edf2f9",
         backgroundImage:
-          "radial-gradient(circle at 68% 42%, rgba(30,48,66,0.52) 0%, rgba(15,25,35,0.95) 56%, #080e15 100%), linear-gradient(rgba(236,232,225,0.028) 1px, transparent 1px), linear-gradient(90deg, rgba(236,232,225,0.028) 1px, transparent 1px)",
-        backgroundSize: "100% 100%, 56px 56px, 56px 56px",
-        color: "#ece8e1",
+          "radial-gradient(circle at 16% 18%, rgba(191, 219, 254, 0.55) 0%, transparent 44%), radial-gradient(circle at 84% 22%, rgba(221, 214, 254, 0.44) 0%, transparent 42%), radial-gradient(circle at 66% 88%, rgba(187, 247, 208, 0.34) 0%, transparent 46%), linear-gradient(180deg, #f7faff 0%, #eaf0f8 100%)",
+        color: "#1d1d1f",
         display: "flex",
         flexDirection: "column",
-        justifyContent: "space-between",
         position: "relative",
         overflow: "hidden",
-        fontFamily: "'Inter', 'Segoe UI', system-ui, sans-serif",
+        fontFamily: BODY_FONT,
       }}
     >
       <style>{`
-        @keyframes tekaScanSweep {
-          0% { transform: translateY(-20%); opacity: 0; }
-          15% { opacity: 0.9; }
-          85% { opacity: 0.9; }
-          100% { transform: translateY(420%); opacity: 0; }
+        .apple-btn {
+          transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
         }
-        @media (max-height: 820px) {
-          .teka-select-aside {
-            overflow-y: auto !important;
-            padding: 14px 18px !important;
-          }
-          .teka-select-title {
-            font-size: 40px !important;
-          }
-          .teka-roster-footer {
-            padding: 8px 20px 12px !important;
-          }
-          .teka-roster-card {
-            height: 60px !important;
-            padding: 7px 11px !important;
-          }
+        .apple-btn:hover {
+          transform: translateY(-1px);
+          background: rgba(255, 255, 255, 0.94) !important;
         }
-        @media (max-width: 960px) {
-          .teka-hub-root {
-            height: auto !important;
-            min-height: 100vh !important;
-            overflow-y: auto !important;
-          }
+        .apple-btn:active {
+          transform: scale(0.975);
+        }
+        .apple-cta {
+          transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease, box-shadow 0.16s ease;
+        }
+        .apple-cta:hover {
+          transform: translateY(-1px);
+          filter: brightness(1.04);
+          box-shadow: 0 12px 28px rgba(0, 113, 227, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.4) !important;
+        }
+        .apple-cta:active {
+          transform: scale(0.98);
+        }
+        .apple-focus-chip {
+          transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+        }
+        .apple-focus-chip:hover {
+          background: rgba(255, 255, 255, 0.92);
+          color: #1d1d1f;
+        }
+        @media (max-width: 1020px) {
           .teka-welcome-main,
           .teka-select-main {
             grid-template-columns: 1fr !important;
-            padding: 16px 18px !important;
+            padding: 12px 18px !important;
           }
           .teka-select-stage {
             min-height: 360px !important;
-            height: 400px !important;
-          }
-          .teka-roster-grid {
-            grid-template-columns: repeat(2, minmax(140px, 1fr)) !important;
-            width: 100%;
           }
         }
       `}</style>
-      {/* Valorant Architectural Diagonal Shards */}
-      <div
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          top: -120,
-          right: -60,
-          width: 620,
-          height: 620,
-          background: "linear-gradient(135deg, rgba(255,70,85,0.16), transparent 60%)",
-          clipPath: "polygon(28% 0, 100% 0, 72% 100%, 0 100%)",
-          pointerEvents: "none",
-        }}
-      />
-      <div
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          bottom: -140,
-          left: -100,
-          width: 480,
-          height: 480,
-          background: "linear-gradient(45deg, rgba(255,70,85,0.09), transparent 64%)",
-          clipPath: "polygon(0 20%, 82% 0, 100% 80%, 18% 100%)",
-          pointerEvents: "none",
-        }}
-      />
 
-      {/* TOP VALORANT NAVIGATION BAR */}
-      <header
-        style={{
-          position: "relative",
-          zIndex: 20,
-          height: 52,
-          flexShrink: 0,
-          display: "grid",
-          gridTemplateColumns: "1fr auto 1fr",
-          alignItems: "center",
-          padding: "0 28px",
-          borderBottom: "1px solid rgba(236,232,225,0.14)",
-          background: "rgba(10,16,23,0.94)",
-          backdropFilter: "blur(8px)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {stage === "select" && (
+      {/* TOP NAVIGATION BAR (HIDDEN WHEN FULL 3D WORKSPACE IS LAUNCHED) */}
+      {stage !== "launched" && (
+        <header
+          style={{
+            position: "relative",
+            zIndex: 20,
+            height: 62,
+            flexShrink: 0,
+            display: "grid",
+            gridTemplateColumns: "1fr auto 1fr",
+            alignItems: "center",
+            padding: "0 24px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {stage === "select" && (
+              <button
+                type="button"
+                className="apple-btn"
+                onClick={() => setStage("welcome")}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  height: 34,
+                  padding: "0 14px",
+                  borderRadius: 999,
+                  ...APPLE_GLASS,
+                  color: "#0071e3",
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                <ArrowLeft size={14} /> Home
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setStage("welcome")}
+              className="apple-btn"
+              onClick={onBackPortal}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
                 gap: 6,
-                height: 30,
-                padding: "0 13px",
-                background: "rgba(255,70,85,0.16)",
-                border: "1px solid #ff4655",
-                color: "#ece8e1",
-                fontSize: 11,
-                fontWeight: 800,
-                letterSpacing: "0.1em",
-                textTransform: "uppercase",
+                height: 34,
+                padding: "0 14px",
+                borderRadius: 999,
+                ...APPLE_GLASS,
+                color: "#1d1d1f",
+                fontSize: 12.5,
+                fontWeight: 600,
                 cursor: "pointer",
               }}
             >
-              <ArrowLeft size={13} /> Lobby
+              <LayoutGrid size={13} color="#0071e3" /> Portal
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onBackPortal}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              height: 30,
-              padding: "0 13px",
-              background: "transparent",
-              border: "1px solid rgba(236,232,225,0.22)",
-              color: "#ece8e1",
-              fontSize: 11,
-              fontWeight: 700,
-              letterSpacing: "0.1em",
-              textTransform: "uppercase",
-              cursor: "pointer",
-            }}
-          >
-            <LayoutGrid size={13} /> Portal
-          </button>
-          <button
-            type="button"
-            onClick={onGoDatabank}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              height: 30,
-              padding: "0 13px",
-              background: "#182430",
-              border: "1px solid rgba(236,232,225,0.16)",
-              color: "#ece8e1",
-              fontSize: 11,
-              fontWeight: 700,
-              letterSpacing: "0.1em",
-              textTransform: "uppercase",
-              cursor: "pointer",
-            }}
-          >
-            Data Bank
-          </button>
-        </div>
-
-        {/* Center Valorant Mode Tabs */}
-        <div style={{ display: "flex", alignItems: "center", gap: 32, height: 52 }}>
-          <button
-            type="button"
-            onClick={() => setStage("welcome")}
-            style={{
-              height: "100%",
-              padding: "0 8px",
-              background: "transparent",
-              border: "none",
-              borderBottom: stage === "welcome" ? "2.5px solid #ff4655" : "2.5px solid transparent",
-              color: stage === "welcome" ? "#ece8e1" : "#768079",
-              fontFamily: DISPLAY_FONT,
-              fontSize: 17,
-              fontWeight: 800,
-              letterSpacing: "0.14em",
-              textTransform: "uppercase",
-              cursor: "pointer",
-            }}
-          >
-            PLAY // LOBBY
-          </button>
-          <button
-            type="button"
-            onClick={() => setStage("select")}
-            style={{
-              height: "100%",
-              padding: "0 8px",
-              background: "transparent",
-              border: "none",
-              borderBottom: stage === "select" ? "2.5px solid #ff4655" : "2.5px solid transparent",
-              color: stage === "select" ? "#ece8e1" : "#768079",
-              fontFamily: DISPLAY_FONT,
-              fontSize: 17,
-              fontWeight: 800,
-              letterSpacing: "0.14em",
-              textTransform: "uppercase",
-              cursor: "pointer",
-            }}
-          >
-            MACHINE SELECT
-          </button>
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "flex-end",
-            gap: 8,
-            fontFamily: MONO_FONT,
-            fontSize: 11,
-            letterSpacing: "0.12em",
-            color: "#9ba6a0",
-          }}
-        >
-          <span
-            style={{
-              width: 7,
-              height: 7,
-              background: "#2ee59d",
-              display: "inline-block",
-              boxShadow: "0 0 8px #2ee59d",
-            }}
-          />
-          0{MACHINES.filter((m) => m.status === "ready").length} / 0{MACHINES.length} ACTIVE
-        </div>
-      </header>
-
-      <AnimatePresence mode="wait">
-        {stage === "welcome" ? (
-          /* STAGE 1: VALORANT LOBBY WELCOME SCREEN WITH INTERACTIVE 3D CHAOTIC FERROFLUID */
-          <motion.main
-            key="welcome-stage"
-            className="teka-welcome-main"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.24 }}
-            style={{
-              position: "relative",
-              zIndex: 5,
-              flex: 1,
-              minHeight: 0,
-              maxWidth: 1320,
-              width: "100%",
-              margin: "0 auto",
-              padding: "16px 36px",
-              display: "grid",
-              gridTemplateColumns: "minmax(340px, 1.05fr) minmax(360px, 0.95fr)",
-              gap: 28,
-              alignItems: "center",
-            }}
-          >
-            {/* Giant Faint Architectural Watermark */}
-            <div
-              aria-hidden="true"
+            <button
+              type="button"
+              className="apple-btn"
+              onClick={onGoDatabank}
               style={{
-                position: "absolute",
-                inset: 0,
-                display: "flex",
+                display: "inline-flex",
                 alignItems: "center",
-                justifyContent: "center",
-                fontSize: "clamp(92px, 13.5vw, 180px)",
-                fontWeight: 900,
-                letterSpacing: "0.05em",
-                color: "rgba(236,232,225,0.03)",
-                textTransform: "uppercase",
-                userSelect: "none",
-                pointerEvents: "none",
+                height: 34,
+                padding: "0 14px",
+                borderRadius: 999,
+                ...APPLE_GLASS,
+                color: "#1d1d1f",
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Data Bank
+            </button>
+          </div>
+
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 3,
+              padding: 4,
+              borderRadius: 999,
+              ...APPLE_GLASS,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setStage("welcome")}
+              style={{
+                height: 30,
+                padding: "0 20px",
+                borderRadius: 999,
+                border: "none",
+                background: stage === "welcome" ? "#ffffff" : "transparent",
+                color: stage === "welcome" ? "#1d1d1f" : "#6e6e73",
+                boxShadow:
+                  stage === "welcome" ? "0 2px 8px rgba(15, 23, 42, 0.08)" : "none",
                 fontFamily: DISPLAY_FONT,
-                whiteSpace: "nowrap",
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: "pointer",
+                transition: "all 0.2s cubic-bezier(0.22, 1, 0.36, 1)",
               }}
             >
-              ASAHI 3D WORLD
-            </div>
-
-            {/* LEFT HERO COMMAND STACK */}
-            <div style={{ position: "relative", zIndex: 2, display: "flex", flexDirection: "column", gap: 20 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span
-                  style={{
-                    padding: "3px 9px",
-                    background: "#ff4655",
-                    color: "#0f1923",
-                    fontFamily: MONO_FONT,
-                    fontSize: 10,
-                    fontWeight: 800,
-                    letterSpacing: "0.16em",
-                  }}
-                >
-                  ASAHI // 3D
-                </span>
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    fontFamily: MONO_FONT,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    letterSpacing: "0.2em",
-                    color: "#ff4655",
-                    textTransform: "uppercase",
-                  }}
-                >
-                  <Crosshair size={13} /> MAINT. FLOAT RMBP WORKSPACE
-                </span>
-              </div>
-
-              <div>
-                <h1
-                  style={{
-                    margin: 0,
-                    fontSize: "clamp(64px, 7.8vw, 108px)",
-                    fontWeight: 900,
-                    lineHeight: 0.86,
-                    letterSpacing: "-0.01em",
-                    textTransform: "uppercase",
-                    color: "#ece8e1",
-                    fontFamily: DISPLAY_FONT,
-                  }}
-                >
-                  REALISTIC 3D
-                  <br />
-                  <span style={{ color: "#ff4655" }}>MACHINE MODEL</span>
-                </h1>
-                <div
-                  style={{
-                    marginTop: 10,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                  }}
-                >
-                  <span style={{ width: 64, height: 3, background: "#ff4655" }} />
-                  <span style={{ width: 12, height: 3, background: "#ece8e1" }} />
-                  <span
-                    style={{
-                      fontFamily: MONO_FONT,
-                      fontSize: 10,
-                      letterSpacing: "0.2em",
-                      color: "#768079",
-                    }}
-                  >
-                    INDUSTRIAL EQUIPMENT SIMULATOR
-                  </span>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  borderLeft: "3px solid #ff4655",
-                  paddingLeft: 18,
-                  fontSize: 14.5,
-                  lineHeight: 1.65,
-                  color: "#c4ccc7",
-                  maxWidth: 560,
-                }}
-              >
-                Welcome to the <strong style={{ color: "#ece8e1" }}>Realistic 3D Machine Model</strong> workspace.
-                Select any engineering unit from the active machine roster, inspect live mechanical drivetrains and
-                cutaways in real time, and deploy into the full interactive 3D inspection suite.
-              </div>
-
-              {/* Crisp 3-Column Spec Telemetry Bar */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(3, minmax(110px, 1fr))",
-                  background: "rgba(15,25,35,0.72)",
-                  border: "1px solid rgba(236,232,225,0.14)",
-                  maxWidth: 540,
-                }}
-              >
-                {[
-                  { k: "FIDELITY // SCALE", v: "1:1 CAD TWIN" },
-                  { k: "FLEET SLOTS", v: "01 READY / 04 MAX" },
-                  { k: "WORKBENCH", v: "3D INSPECTION" },
-                ].map((item, idx) => (
-                  <div
-                    key={item.k}
-                    style={{
-                      padding: "11px 14px",
-                      borderRight: idx < 2 ? "1px solid rgba(236,232,225,0.12)" : "none",
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontFamily: MONO_FONT,
-                        fontSize: 9.5,
-                        letterSpacing: "0.16em",
-                        color: "#768079",
-                        fontWeight: 700,
-                      }}
-                    >
-                      {item.k}
-                    </div>
-                    <div
-                      style={{
-                        fontFamily: MONO_FONT,
-                        fontSize: 13,
-                        fontWeight: 700,
-                        color: "#ece8e1",
-                        marginTop: 3,
-                      }}
-                    >
-                      {item.v}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Iconic Valorant Skewed & Double-Bordered START Button */}
-              <div style={{ display: "flex", alignItems: "center", gap: 18, marginTop: 4 }}>
-                <div
-                  style={{
-                    position: "relative",
-                    padding: 5,
-                    border: "1px solid rgba(255,70,85,0.75)",
-                  }}
-                >
-                  <motion.button
-                    type="button"
-                    whileHover={{ scale: 1.02, backgroundColor: "#ff5a67" }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={() => setStage("select")}
-                    style={{
-                      cursor: "pointer",
-                      minWidth: 256,
-                      height: 56,
-                      padding: "0 38px",
-                      border: "none",
-                      background: "#ff4655",
-                      color: "#ece8e1",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: 12,
-                      fontFamily: DISPLAY_FONT,
-                      fontSize: 22,
-                      fontWeight: 800,
-                      letterSpacing: "0.24em",
-                      textTransform: "uppercase",
-                      clipPath:
-                        "polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px)",
-                      boxShadow: "0 12px 32px rgba(255, 70, 85, 0.35)",
-                    }}
-                  >
-                    <Play size={16} fill="#ece8e1" /> START
-                  </motion.button>
-                </div>
-
-                <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                  <span
-                    style={{
-                      fontFamily: MONO_FONT,
-                      fontSize: 10.5,
-                      fontWeight: 700,
-                      letterSpacing: "0.14em",
-                      color: "#ece8e1",
-                    }}
-                  >
-                    ENTER MACHINE SELECT
-                  </span>
-                  <span
-                    style={{
-                      fontFamily: MONO_FONT,
-                      fontSize: 10,
-                      letterSpacing: "0.1em",
-                      color: "#768079",
-                    }}
-                  >
-                    CHOOSE &amp; INSPECT LIVE 3D UNITS
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* RIGHT CENTERPIECE: FULL-SHAPE ORBITING BLACK FERROFLUID (NO BOUNDARIES) */}
-            <div
+              Welcome
+            </button>
+            <button
+              type="button"
+              onClick={() => setStage("select")}
               style={{
-                position: "relative",
-                zIndex: 2,
-                width: "100%",
-                height: "100%",
-                minHeight: 460,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                overflow: "visible",
+                height: 30,
+                padding: "0 20px",
+                borderRadius: 999,
+                border: "none",
+                background: stage === "select" ? "#ffffff" : "transparent",
+                color: stage === "select" ? "#1d1d1f" : "#6e6e73",
+                boxShadow:
+                  stage === "select" ? "0 2px 8px rgba(15, 23, 42, 0.08)" : "none",
+                fontFamily: DISPLAY_FONT,
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: "pointer",
+                transition: "all 0.2s cubic-bezier(0.22, 1, 0.36, 1)",
               }}
             >
-              {/* Diffuse Ambient Red Backglow (no sharp perimeter) */}
-              <div
-                aria-hidden="true"
-                style={{
-                  position: "absolute",
-                  width: 480,
-                  height: 480,
-                  background: "radial-gradient(circle, rgba(255,70,85,0.16) 0%, transparent 56%)",
-                  pointerEvents: "none",
-                }}
-              />
-              <div
-                style={{
-                  position: "absolute",
-                  inset: -44,
-                  overflow: "visible",
-                }}
-              >
-                <ChaoticFerrofluid />
-              </div>
-            </div>
-          </motion.main>
-        ) : (
-          /* STAGE 2: STUNNING & ALIGNED VALORANT AGENT SELECT (LOCK IN BUTTON ON LEFT SIDE + LIVE 3D TEKA MODEL) */
-          <motion.div
-            key="select-stage"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.22 }}
+              Machines
+            </button>
+          </div>
+
+          <div />
+        </header>
+      )}
+
+      {/* STAGE CONTAINER (PERSISTENT SELECT LAYER + WELCOME LAYER) */}
+      <div
+        style={{
+          position: "relative",
+          flex: 1,
+          minHeight: 0,
+          width: "100%",
+        }}
+      >
+        {/* STAGE 1: WELCOME SCREEN WITH CALM ORBITING BLACK FERROFLUID */}
+        {stage === "welcome" && (
+          <div
             style={{
-              flex: 1,
-              minHeight: 0,
+              position: "absolute",
+              inset: 0,
+              zIndex: 10,
               display: "flex",
               flexDirection: "column",
               justifyContent: "space-between",
             }}
           >
-            <main
-              className="teka-select-main"
+            <motion.main
+              className="teka-welcome-main"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
               style={{
-                position: "relative",
-                zIndex: 5,
                 flex: 1,
                 minHeight: 0,
-                maxWidth: 1400,
+                maxWidth: 1300,
                 width: "100%",
                 margin: "0 auto",
-                padding: "16px 28px 12px",
+                padding: "8px 40px",
                 display: "grid",
-                gridTemplateColumns: "392px minmax(0, 1fr)",
-                gap: 24,
-                alignItems: "stretch",
+                gridTemplateColumns: "minmax(340px, 1.05fr) minmax(360px, 0.95fr)",
+                gap: 28,
+                alignItems: "center",
               }}
             >
-              {/* LEFT SIDE: ALIGNED VALORANT DOSSIER + SUBSYSTEMS + LOCK-IN BUTTON */}
-              <AnimatePresence mode="wait">
-                <motion.aside
-                  key={selected.id}
-                  className="teka-select-aside"
-                  initial={{ opacity: 0, x: -12 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 8 }}
-                  transition={{ duration: 0.16 }}
+              <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      padding: "5px 12px",
+                      borderRadius: 999,
+                      background: "rgba(0, 113, 227, 0.1)",
+                      color: "#0071e3",
+                      fontSize: 12,
+                      fontWeight: 600,
+                      letterSpacing: "-0.01em",
+                    }}
+                  >
+                    Asahi 3D World
+                  </span>
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                      padding: "5px 12px",
+                      borderRadius: 999,
+                      ...APPLE_GLASS,
+                      fontSize: 12,
+                      fontWeight: 500,
+                      color: "#6e6e73",
+                    }}
+                  >
+                    <Compass size={13} color="#0071e3" /> Maint. Float RMBP Workspace
+                  </span>
+                </div>
+
+                <div>
+                  <h1
+                    style={{
+                      margin: 0,
+                      fontSize: "clamp(46px, 5.6vw, 72px)",
+                      fontWeight: 700,
+                      lineHeight: 1.03,
+                      letterSpacing: "-0.038em",
+                      color: "#1d1d1f",
+                      fontFamily: DISPLAY_FONT,
+                    }}
+                  >
+                    Realistic 3D
+                    <br />
+                    <span
+                      style={{
+                        background:
+                          "linear-gradient(135deg, #0071e3 0%, #3b82f6 52%, #0ea5e9 100%)",
+                        WebkitBackgroundClip: "text",
+                        WebkitTextFillColor: "transparent",
+                      }}
+                    >
+                      Machine Models
+                    </span>
+                  </h1>
+                  <p
+                    style={{
+                      margin: "16px 0 0",
+                      fontSize: 16,
+                      lineHeight: 1.58,
+                      color: "#6e6e73",
+                      maxWidth: 490,
+                      letterSpacing: "-0.01em",
+                    }}
+                  >
+                    Explore interactive 1:1 industrial digital twins crafted for{" "}
+                    <span style={{ color: "#1d1d1f", fontWeight: 500 }}>
+                      PT Asahimas Flat Glass
+                    </span>
+                    . Inspect drivetrains, cross-sections, and live failure physics at 60 fps.
+                  </p>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 4 }}>
+                  <button
+                    type="button"
+                    className="apple-cta"
+                    onClick={() => setStage("select")}
+                    style={{
+                      cursor: "pointer",
+                      height: 52,
+                      padding: "0 30px",
+                      border: "none",
+                      borderRadius: 999,
+                      background: "linear-gradient(180deg, #1685ff 0%, #0071e3 100%)",
+                      color: "#ffffff",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 9,
+                      fontFamily: DISPLAY_FONT,
+                      fontSize: 16,
+                      fontWeight: 600,
+                      letterSpacing: "-0.01em",
+                      boxShadow:
+                        "0 10px 24px rgba(0, 113, 227, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.35)",
+                    }}
+                  >
+                    <Play size={15} fill="#ffffff" /> Start Exploring
+                  </button>
+                </div>
+              </div>
+
+              {/* FULL-SHAPE ORBITING BLACK FERROFLUID (NO BOUNDARIES) */}
+              <div
+                style={{
+                  position: "relative",
+                  width: "100%",
+                  height: "100%",
+                  minHeight: 460,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  overflow: "visible",
+                }}
+              >
+                <div
                   style={{
-                    position: "relative",
-                    display: "flex",
-                    flexDirection: "column",
-                    justifyContent: "space-between",
-                    padding: "20px 22px",
-                    background: "linear-gradient(180deg, rgba(11,18,26,0.92), rgba(11,18,26,0.78))",
-                    borderTop: "1px solid rgba(236,232,225,0.14)",
-                    borderRight: "1px solid rgba(236,232,225,0.1)",
-                    borderBottom: "1px solid rgba(236,232,225,0.14)",
-                    borderLeft: "3px solid #ff4655",
-                    clipPath: "polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%)",
+                    position: "absolute",
+                    inset: -44,
+                    overflow: "visible",
                   }}
                 >
-                  {/* Top Dossier Block */}
-                  <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                      <span
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 7,
-                          fontFamily: MONO_FONT,
-                          fontSize: 10.5,
-                          fontWeight: 700,
-                          letterSpacing: "0.18em",
-                          color: "#ff4655",
-                          textTransform: "uppercase",
-                        }}
-                      >
-                        <Crosshair size={13} /> {selected.code} // {selected.role}
-                      </span>
-                      <span
-                        style={{
-                          fontFamily: MONO_FONT,
-                          fontSize: 9.5,
-                          fontWeight: 800,
-                          letterSpacing: "0.12em",
-                          padding: "2px 7px",
-                          background: isReady ? "rgba(46,229,157,0.14)" : "rgba(236,232,225,0.08)",
-                          color: isReady ? "#2ee59d" : "#8b978f",
-                          border: isReady
-                            ? "1px solid rgba(46,229,157,0.45)"
-                            : "1px solid rgba(236,232,225,0.18)",
-                        }}
-                      >
-                        {isReady ? "ONLINE" : "LOCKED"}
-                      </span>
-                    </div>
+                  <ChaoticFerrofluid />
+                </div>
+              </div>
+            </motion.main>
 
-                    <div>
-                      <h1
-                        className="teka-select-title"
-                        style={{
-                          margin: 0,
-                          fontSize: 52,
-                          fontWeight: 900,
-                          lineHeight: 0.9,
-                          letterSpacing: "0.01em",
-                          textTransform: "uppercase",
-                          color: "#ece8e1",
-                          fontFamily: DISPLAY_FONT,
-                        }}
-                      >
-                        {selected.name}
-                      </h1>
-                      <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                        <span style={{ width: 44, height: 2.5, background: "#ff4655" }} />
-                        <span style={{ width: 10, height: 2.5, background: "#ece8e1" }} />
-                      </div>
-                    </div>
+            <footer
+              style={{
+                height: 42,
+                flexShrink: 0,
+                padding: "0 32px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                fontSize: 11.5,
+                color: "#86868b",
+              }}
+            >
+              <span>Asahi 3D Machine World</span>
+              <span>
+                © 2026 PT Asahimas Flat Glass Tbk — M. Fadlan Alamsyah - Maintenance Float RMBP Engineering. All rights reserved.
+              </span>
+            </footer>
+          </div>
+        )}
 
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: 12.5,
-                        lineHeight: 1.55,
-                        color: "#b7c0ba",
-                      }}
-                    >
-                      {selected.summary}
-                    </p>
+        {/* STAGE 2: PERSISTENT PRELOADED MACHINE SELECTION (APPLE CALIFORNIA LAYOUT) */}
+        <div
+          aria-hidden={stage !== "select"}
+          style={{
+            position: "absolute",
+            inset: 0,
+            zIndex: stage === "select" ? 12 : 1,
+            opacity: stage === "select" ? 1 : 0,
+            pointerEvents: stage === "select" ? "auto" : "none",
+            transition: "opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1)",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+          }}
+        >
+          <main
+            className="teka-select-main"
+            style={{
+              flex: 1,
+              minHeight: 0,
+              maxWidth: 1440,
+              width: "100%",
+              margin: "0 auto",
+              padding: "6px 28px 10px",
+              display: "grid",
+              gridTemplateColumns: "338px minmax(0, 1fr)",
+              gap: 22,
+              alignItems: "center",
+            }}
+          >
+            {/* LEFT SIDE: AIRY, UNCLUTTERED APPLE CALIFORNIA INSPECTOR CARD */}
+            <aside
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                padding: "28px 26px 26px",
+                borderRadius: 28,
+                ...APPLE_GLASS,
+                contain: "layout style",
+              }}
+            >
+              {/* Subtle Category Eyebrow */}
+              <div
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: "#0071e3",
+                  letterSpacing: "-0.005em",
+                }}
+              >
+                {selected.category}
+              </div>
 
-                    {/* Aligned 3-Column Spec Readout */}
+              {/* Clean SF Pro Display Hero Title */}
+              <h1
+                style={{
+                  margin: "6px 0 0",
+                  fontSize: 31,
+                  fontWeight: 700,
+                  lineHeight: 1.08,
+                  letterSpacing: "-0.032em",
+                  color: "#1d1d1f",
+                  fontFamily: DISPLAY_FONT,
+                }}
+              >
+                {selected.name}
+              </h1>
+
+              {/* Concise Editorial Summary */}
+              <p
+                style={{
+                  margin: "12px 0 0",
+                  fontSize: 13.5,
+                  lineHeight: 1.56,
+                  color: "#6e6e73",
+                  letterSpacing: "-0.005em",
+                }}
+              >
+                {selected.summary}
+              </p>
+
+              {/* Hairline-Separated Open Key Specs (Apple.com Spec Row Style) */}
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                  gap: 10,
+                  marginTop: 22,
+                  padding: "16px 0",
+                  borderTop: "1px solid rgba(15, 23, 42, 0.08)",
+                  borderBottom: "1px solid rgba(15, 23, 42, 0.08)",
+                }}
+              >
+                {selected.specs.map((sp) => (
+                  <div key={sp.label} style={{ minWidth: 0 }}>
                     <div
                       style={{
-                        display: "grid",
-                        gridTemplateColumns: "repeat(3, 1fr)",
-                        background: "rgba(15,25,35,0.82)",
-                        border: "1px solid rgba(236,232,225,0.14)",
+                        fontFamily: DISPLAY_FONT,
+                        fontSize: 15.5,
+                        fontWeight: 600,
+                        letterSpacing: "-0.02em",
+                        color: "#1d1d1f",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
                       }}
                     >
-                      {selected.specs.map((sp, idx) => (
-                        <div
-                          key={sp.label}
-                          style={{
-                            padding: "9px 10px",
-                            borderRight: idx < 2 ? "1px solid rgba(236,232,225,0.12)" : "none",
-                          }}
-                        >
-                          <div
-                            style={{
-                              fontFamily: MONO_FONT,
-                              fontSize: 9,
-                              letterSpacing: "0.14em",
-                              color: "#768079",
-                              fontWeight: 700,
-                            }}
-                          >
-                            {sp.label}
-                          </div>
-                          <div
-                            style={{
-                              fontSize: 13.5,
-                              fontWeight: 800,
-                              color: "#ece8e1",
-                              marginTop: 2,
-                              fontFamily: MONO_FONT,
-                            }}
-                          >
-                            {sp.value}
-                          </div>
-                        </div>
-                      ))}
+                      {sp.value}
                     </div>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 500,
+                        color: "#86868b",
+                        marginTop: 3,
+                      }}
+                    >
+                      {sp.label}
+                    </div>
+                  </div>
+                ))}
+              </div>
 
-                    {/* Valorant [Q] [E] [C] [X] Subsystem Controls */}
-                    <div>
-                      <div
+              {/* Quiet, Tidy Quick-Focus Chips */}
+              <div style={{ marginTop: 18 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    marginBottom: 10,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      color: "#86868b",
+                    }}
+                  >
+                    Quick Focus
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleResetCamera}
+                    title="Reset Overview (R)"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      padding: "3px 9px",
+                      borderRadius: 999,
+                      border: "none",
+                      background: "rgba(15, 23, 42, 0.05)",
+                      color: "#6e6e73",
+                      fontSize: 11,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <RotateCcw size={11} /> Reset
+                  </button>
+                </div>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: 8,
+                  }}
+                >
+                  {selected.focuses.map((f) => {
+                    const active = activeFocusKey === f.focusKey;
+                    return (
+                      <button
+                        key={f.focusKey}
+                        type="button"
+                        className="apple-focus-chip"
+                        onClick={() => handleSelectFocus(f.focusKey)}
                         style={{
+                          cursor: "pointer",
+                          height: 36,
+                          padding: "0 12px",
+                          borderRadius: 12,
+                          border: active
+                            ? "1px solid rgba(0, 113, 227, 0.25)"
+                            : "1px solid rgba(15, 23, 42, 0.06)",
+                          background: active ? "#ffffff" : "rgba(255, 255, 255, 0.55)",
+                          color: active ? "#0071e3" : "#3a3a3c",
+                          boxShadow: active
+                            ? "0 3px 10px rgba(0, 113, 227, 0.12)"
+                            : "none",
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          letterSpacing: "-0.01em",
+                          textAlign: "left",
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "space-between",
-                          marginBottom: 8,
                         }}
                       >
+                        <span>{f.label}</span>
                         <span
                           style={{
-                            fontFamily: MONO_FONT,
-                            fontSize: 10,
-                            letterSpacing: "0.16em",
-                            color: "#8b978f",
-                            fontWeight: 700,
-                            textTransform: "uppercase",
+                            width: 6,
+                            height: 6,
+                            borderRadius: "50%",
+                            background: active ? "#0071e3" : "rgba(15, 23, 42, 0.14)",
                           }}
-                        >
-                          Subsystems // Inspect 3D
-                        </span>
-                        {isReady && (
-                          <button
-                            type="button"
-                            onClick={handleResetCamera}
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 4,
-                              padding: "2px 8px",
-                              background: "transparent",
-                              border: "1px solid rgba(236,232,225,0.24)",
-                              color: "#ece8e1",
-                              fontFamily: MONO_FONT,
-                              fontSize: 9.5,
-                              letterSpacing: "0.08em",
-                              cursor: "pointer",
-                            }}
-                          >
-                            <RotateCcw size={10} /> RESET [R]
-                          </button>
-                        )}
-                      </div>
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
-                        {selected.abilities.map((ab, idx) => {
-                          const active = idx === activeAbilityIdx;
-                          return (
-                            <button
-                              key={ab.key}
-                              type="button"
-                              onClick={() => handleSelectAbility(idx)}
-                              style={{
-                                cursor: "pointer",
-                                height: 56,
-                                background: active ? "#ece8e1" : "rgba(21,32,44,0.88)",
-                                color: active ? "#0f1923" : "#ece8e1",
-                                border: active
-                                  ? "1.5px solid #ece8e1"
-                                  : "1px solid rgba(236,232,225,0.18)",
-                                clipPath:
-                                  "polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%)",
-                                display: "flex",
-                                flexDirection: "column",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                gap: 4,
-                                transition: "all 0.14s ease",
-                              }}
-                            >
-                              <span
-                                style={{
-                                  fontSize: 9.5,
-                                  fontWeight: 800,
-                                  fontFamily: MONO_FONT,
-                                  color: active ? "#ff4655" : "#8b978f",
-                                }}
-                              >
-                                [{ab.key}]
-                              </span>
-                              <AbilityIcon kind={ab.icon} />
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div
-                        style={{
-                          position: "relative",
-                          marginTop: 8,
-                          padding: "10px 12px",
-                          minHeight: 72,
-                          background: "rgba(15,25,35,0.92)",
-                          border: "1px solid rgba(236,232,225,0.14)",
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            marginBottom: 4,
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontSize: 11.5,
-                              fontWeight: 800,
-                              letterSpacing: "0.08em",
-                              color: "#ff4655",
-                            }}
-                          >
-                            {activeAbility.name}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: 10,
-                              fontFamily: MONO_FONT,
-                              color: "#8b978f",
-                            }}
-                          >
-                            {activeAbility.spec}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: 11.5, color: "#c4ccc7", lineHeight: 1.42 }}>
-                          {activeAbility.detail}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* LOCK IN BUTTON POSITIONED ON THE LEFT SIDE */}
-                  <div style={{ paddingTop: 14 }}>
-                    <div
-                      style={{
-                        padding: 4,
-                        border: isReady
-                          ? "1px solid rgba(255,70,85,0.78)"
-                          : "1px solid rgba(236,232,225,0.2)",
-                      }}
-                    >
-                      {isReady ? (
-                        <motion.button
-                          type="button"
-                          whileHover={{ scale: 1.015, backgroundColor: "#ff5a67" }}
-                          whileTap={{ scale: 0.985 }}
-                          onClick={() => setStage("launched")}
-                          style={{
-                            cursor: "pointer",
-                            width: "100%",
-                            height: 48,
-                            padding: "0 24px",
-                            border: "none",
-                            background: "#ff4655",
-                            color: "#ece8e1",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: 10,
-                            fontFamily: DISPLAY_FONT,
-                            fontSize: 20,
-                            fontWeight: 800,
-                            letterSpacing: "0.22em",
-                            textTransform: "uppercase",
-                            clipPath:
-                              "polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px)",
-                            boxShadow: "0 10px 28px rgba(255,70,85,0.34)",
-                          }}
-                        >
-                          LOCK IN // DEPLOY 3D
-                        </motion.button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled
-                          style={{
-                            cursor: "not-allowed",
-                            width: "100%",
-                            height: 48,
-                            padding: "0 24px",
-                            border: "none",
-                            background: "#1c2733",
-                            color: "#768079",
-                            fontFamily: DISPLAY_FONT,
-                            fontSize: 18,
-                            fontWeight: 800,
-                            letterSpacing: "0.18em",
-                            textTransform: "uppercase",
-                            clipPath:
-                              "polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px)",
-                          }}
-                        >
-                          LOCKED // COMING SOON
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </motion.aside>
-              </AnimatePresence>
-
-              {/* RIGHT / CENTER SEAMLESS 3D MODEL STAGE (PRE-LOADED LIVE 3D + HOLOGRAM WIREFRAMES FOR LOCKED SLOTS) */}
-              <section
-                className="teka-select-stage"
+              {/* Signature Left-Side Apple Blue Primary CTA */}
+              <button
+                type="button"
+                className="apple-cta"
+                onClick={() => setStage("launched")}
                 style={{
-                  position: "relative",
-                  minHeight: 380,
+                  cursor: "pointer",
+                  width: "100%",
+                  height: 48,
+                  marginTop: 24,
+                  padding: "0 22px",
+                  borderRadius: 999,
+                  border: "none",
+                  background: "linear-gradient(180deg, #1685ff 0%, #0071e3 100%)",
+                  color: "#ffffff",
                   display: "flex",
-                  flexDirection: "column",
                   alignItems: "center",
                   justifyContent: "center",
-                  overflow: "hidden",
+                  gap: 8,
+                  fontFamily: DISPLAY_FONT,
+                  fontSize: 15,
+                  fontWeight: 600,
+                  letterSpacing: "-0.01em",
+                  boxShadow:
+                    "0 8px 22px rgba(0, 113, 227, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.35)",
                 }}
               >
-                {/* Giant Stencil Background Title */}
-                <div
-                  aria-hidden="true"
+                Open 3D Workspace <ArrowUpRight size={16} />
+              </button>
+            </aside>
+
+            {/* RIGHT SIDE: VAST UNOBSTRUCTED PRELOADED 3D SHOWCASE STAGE */}
+            <section
+              className="teka-select-stage"
+              style={{
+                position: "relative",
+                width: "100%",
+                height: "100%",
+                minHeight: 440,
+                borderRadius: 30,
+                border: "1px solid rgba(255, 255, 255, 0.85)",
+                background: "#6e7e94",
+                boxShadow:
+                  "0 18px 46px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9)",
+                overflow: "hidden",
+              }}
+            >
+              {/* Minimalist Floating View Mode Pill (Top-Right Only) */}
+              <div
+                style={{
+                  position: "absolute",
+                  top: 16,
+                  right: 16,
+                  zIndex: 8,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 2,
+                  padding: 4,
+                  borderRadius: 999,
+                  ...APPLE_GLASS,
+                }}
+              >
+                {(
+                  [
+                    { id: "solid", label: "Solid" },
+                    activePreviewCfg.middleView,
+                    { id: "xray", label: "X-Ray" },
+                  ] as const
+                ).map((mode) => {
+                  const active = previewView === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => handlePreviewView(mode.id)}
+                      style={{
+                        cursor: "pointer",
+                        height: 28,
+                        padding: "0 13px",
+                        borderRadius: 999,
+                        border: "none",
+                        background: active ? "#ffffff" : "transparent",
+                        color: active ? "#1d1d1f" : "#6e6e73",
+                        boxShadow: active ? "0 2px 7px rgba(15, 23, 42, 0.08)" : "none",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        transition: "all 0.16s ease",
+                      }}
+                    >
+                      {mode.label}
+                    </button>
+                  );
+                })}
+                <span
                   style={{
-                    position: "absolute",
-                    inset: 0,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: "clamp(90px, 12vw, 176px)",
-                    fontWeight: 900,
-                    letterSpacing: "0.04em",
-                    color: "rgba(236,232,225,0.036)",
-                    textTransform: "uppercase",
-                    userSelect: "none",
-                    pointerEvents: "none",
-                    fontFamily: DISPLAY_FONT,
-                    whiteSpace: "nowrap",
-                    zIndex: 1,
+                    width: 1,
+                    height: 14,
+                    background: "rgba(15, 23, 42, 0.1)",
+                    margin: "0 3px",
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleToggleExplode}
+                  style={{
+                    cursor: "pointer",
+                    height: 28,
+                    padding: "0 13px",
+                    borderRadius: 999,
+                    border: "none",
+                    background: previewExplode ? "#1d1d1f" : "transparent",
+                    color: previewExplode ? "#ffffff" : "#6e6e73",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    transition: "all 0.16s ease",
                   }}
                 >
-                  {selected.shortName}
-                </div>
+                  Explode
+                </button>
+              </div>
 
-                {/* PERSISTENT PRE-LOADED LIVE 3D STAGES HUD OVERLAY FOR READY UNITS (TEKA + ROTEX) */}
-                {activePreviewCfg && (
-                  <div
+              {/* PERSISTENT PRE-LOADED 3D SHOWCASE IFRAMES (ZERO RELOAD, ZERO SYNC WAIT) */}
+              {MACHINE_IDS.map((mId) => {
+                if (!mountedPreviews[mId]) return null;
+                const visible = selected.id === mId;
+                return (
+                  <iframe
+                    key={mId}
+                    ref={(el) => {
+                      previewRefs.current[mId] = el;
+                    }}
+                    src={getMachineIframeUrl(mId, true)}
+                    title={`${mId} 3D Showcase`}
+                    onLoad={() => {
+                      setReadyMachines((prev) => (prev[mId] ? prev : { ...prev, [mId]: true }));
+                      sendPreviewMessage(mId, "active", {
+                        active: stage === "select" && selectedId === mId,
+                      });
+                    }}
                     style={{
                       position: "absolute",
                       inset: 0,
                       width: "100%",
                       height: "100%",
-                      zIndex: 6,
-                      pointerEvents: "none",
+                      border: "none",
+                      display: "block",
+                      background: "#6e7e94",
+                      zIndex: visible ? 3 : 1,
+                      opacity: visible ? 1 : 0,
+                      pointerEvents: visible ? "auto" : "none",
+                      transition: "opacity 0.18s ease",
                     }}
-                  >
-                    <ValorantCornerBrackets color="rgba(255,70,85,0.75)" />
+                  />
+                );
+              })}
+            </section>
+          </main>
 
-                    {/* Top-Left Live 3D Model Telemetry Tag */}
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: 14,
-                        left: 16,
-                        zIndex: 7,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 8,
-                        padding: "6px 12px",
-                        background: "rgba(10,16,23,0.84)",
-                        borderLeft: "2.5px solid #ff4655",
-                        borderTop: "1px solid rgba(236,232,225,0.12)",
-                        borderRight: "1px solid rgba(236,232,225,0.12)",
-                        borderBottom: "1px solid rgba(236,232,225,0.12)",
-                        pointerEvents: "none",
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: 7,
-                          height: 7,
-                          borderRadius: "50%",
-                          background: isActivePreviewReady ? "#2ee59d" : "#ff4655",
-                          boxShadow: isActivePreviewReady ? "0 0 8px #2ee59d" : "0 0 8px #ff4655",
-                        }}
-                      />
-                      <span
-                        style={{
-                          fontFamily: MONO_FONT,
-                          fontSize: 10,
-                          fontWeight: 700,
-                          letterSpacing: "0.14em",
-                          color: "#ece8e1",
-                        }}
-                      >
-                        {isActivePreviewReady
-                          ? "LIVE 3D MODEL // DRAG TO ORBIT · SCROLL TO ZOOM"
-                          : `INITIALIZING 3D CAD SCENE // ${selected.shortName}...`}
-                      </span>
-                    </div>
-
-                    {/* Top-Right Quick Cutaway & X-Ray Controls */}
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: 14,
-                        right: 16,
-                        zIndex: 7,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 4,
-                        padding: 4,
-                        background: "rgba(10,16,23,0.88)",
-                        border: "1px solid rgba(236,232,225,0.18)",
-                        pointerEvents: "auto",
-                      }}
-                    >
-                      {(
-                        [
-                          { id: "solid", label: "SOLID" },
-                          activePreviewCfg.middleView,
-                          { id: "xray", label: "X-RAY" },
-                        ] as const
-                      ).map((mode) => {
-                        const active = previewView === mode.id;
-                        return (
-                          <button
-                            key={mode.id}
-                            type="button"
-                            onClick={() => handlePreviewView(mode.id)}
-                            style={{
-                              cursor: "pointer",
-                              padding: "5px 11px",
-                              border: "none",
-                              background: active ? "#ff4655" : "transparent",
-                              color: active ? "#ece8e1" : "#9ba6a0",
-                              fontFamily: MONO_FONT,
-                              fontSize: 10,
-                              fontWeight: 700,
-                              letterSpacing: "0.1em",
-                            }}
-                          >
-                            {mode.label}
-                          </button>
-                        );
-                      })}
-                      <button
-                        type="button"
-                        onClick={handleToggleExplode}
-                        style={{
-                          cursor: "pointer",
-                          padding: "5px 11px",
-                          border: "none",
-                          borderLeft: "1px solid rgba(236,232,225,0.16)",
-                          background: previewExplode ? "#ece8e1" : "transparent",
-                          color: previewExplode ? "#0f1923" : "#9ba6a0",
-                          fontFamily: MONO_FONT,
-                          fontSize: 10,
-                          fontWeight: 700,
-                          letterSpacing: "0.1em",
-                        }}
-                      >
-                        EXPLODE
-                      </button>
-                    </div>
-
-                    {/* Subtle Edge Vignette Blending 3D Viewport Seamlessly Into Obsidian Backdrop */}
-                    <div
-                      aria-hidden="true"
-                      style={{
-                        position: "absolute",
-                        inset: 0,
-                        boxShadow: "inset 0 0 56px 14px #0f1923",
-                        pointerEvents: "none",
-                        zIndex: 5,
-                      }}
-                    />
-
-                    {/* Tactical Scan-Line Loader Until First 3D Frame Renders */}
-                    <AnimatePresence>
-                      {!isActivePreviewReady && (
-                        <motion.div
-                          initial={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                          transition={{ duration: 0.28 }}
-                          style={{
-                            position: "absolute",
-                            inset: 0,
-                            zIndex: 6,
-                            background: "rgba(11,18,26,0.92)",
-                            display: "flex",
-                            flexDirection: "column",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            gap: 12,
-                            overflow: "hidden",
-                            pointerEvents: "none",
-                          }}
-                        >
-                          <div
-                            style={{
-                              position: "absolute",
-                              left: 0,
-                              right: 0,
-                              height: "24%",
-                              background:
-                                "linear-gradient(180deg, transparent, rgba(255,70,85,0.16), transparent)",
-                              animation: "tekaScanSweep 1.6s linear infinite",
-                            }}
-                          />
-                          <Crosshair size={28} color="#ff4655" />
-                          <span
-                            style={{
-                              fontFamily: MONO_FONT,
-                              fontSize: 11,
-                              fontWeight: 700,
-                              letterSpacing: "0.2em",
-                              color: "#ece8e1",
-                            }}
-                          >
-                            SYNCING 3D CAD GEOMETRY // {selected.shortName}
-                          </span>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                )}
-
-                {/* PRE-MOUNTED LIVE 3D SHOWCASE IFRAMES FOR ZERO-LATENCY SLOT SWITCHING */}
-                {Object.keys(MACHINE_PREVIEW_MAP).map((mId) => {
-                  const visible = selected.id === mId;
-                  return (
-                    <iframe
-                      key={mId}
-                      ref={(el) => {
-                        previewRefs.current[mId] = el;
-                      }}
-                      src={getMachineIframeUrl(mId, true)}
-                      title={`${mId} Live 3D Showcase`}
-                      onLoad={() => {
-                        window.setTimeout(
-                          () => setReadyMachines((prev) => ({ ...prev, [mId]: true })),
-                          600
-                        );
-                      }}
-                      style={{
-                        position: "absolute",
-                        inset: 0,
-                        width: "100%",
-                        height: "100%",
-                        border: "none",
-                        display: "block",
-                        background: "#0f1923",
-                        zIndex: visible ? 3 : 0,
-                        opacity: visible ? 1 : 0,
-                        pointerEvents: visible ? "auto" : "none",
-                        transition: "opacity 0.18s ease",
-                      }}
-                    />
-                  );
-                })}
-
-                {/* HOLOGRAPHIC WIREFRAME CAD STAGE FOR LOCKED SLOTS 03-04 */}
-                {!isReady && (
-                  <div
-                    style={{
-                      position: "relative",
-                      zIndex: 4,
-                      width: "100%",
-                      height: "100%",
-                      border: "1px solid rgba(236,232,225,0.12)",
-                      background: "rgba(11,18,26,0.72)",
-                      display: "flex",
-                      flexDirection: "column",
-                      justifyContent: "space-between",
-                      padding: 16,
-                    }}
-                  >
-                    <ValorantCornerBrackets color="rgba(236,232,225,0.28)" />
-                    <LockedMachinePreview machineId={selected.id} />
-
-                    <div
-                      style={{
-                        position: "relative",
-                        zIndex: 2,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 10,
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 8,
-                          padding: "6px 12px",
-                          background: "rgba(10,16,23,0.84)",
-                          borderLeft: "2.5px solid #ff4655",
-                          borderTop: "1px solid rgba(236,232,225,0.12)",
-                          borderRight: "1px solid rgba(236,232,225,0.12)",
-                          borderBottom: "1px solid rgba(236,232,225,0.12)",
-                        }}
-                      >
-                        <Lock size={12} color="#ff4655" />
-                        <span
-                          style={{
-                            fontFamily: MONO_FONT,
-                            fontSize: 10,
-                            fontWeight: 700,
-                            letterSpacing: "0.14em",
-                            color: "#ece8e1",
-                          }}
-                        >
-                          WIREFRAME BLUEPRINT // {selected.code} RESERVED
-                        </span>
-                      </div>
-
-                      <span
-                        style={{
-                          padding: "5px 10px",
-                          background: "rgba(10,16,23,0.84)",
-                          border: "1px solid rgba(236,232,225,0.16)",
-                          fontFamily: MONO_FONT,
-                          fontSize: 9.5,
-                          letterSpacing: "0.14em",
-                          color: "#8b978f",
-                        }}
-                      >
-                        CAD TWIN IN PIPELINE
-                      </span>
-                    </div>
-
-                    <div
-                      style={{
-                        position: "relative",
-                        zIndex: 2,
-                        alignSelf: "flex-start",
-                        padding: "10px 14px",
-                        background: "rgba(10,16,23,0.86)",
-                        border: "1px solid rgba(236,232,225,0.14)",
-                        maxWidth: 390,
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontFamily: MONO_FONT,
-                          fontSize: 10.5,
-                          letterSpacing: "0.16em",
-                          color: "#ff4655",
-                          fontWeight: 700,
-                          marginBottom: 4,
-                        }}
-                      >
-                        MODEL LOCKED // IN DEVELOPMENT
-                      </div>
-                      <div style={{ fontSize: 12, color: "#b7c0ba", lineHeight: 1.45 }}>
-                        Schematic CAD ghost active. Select{" "}
-                        <strong style={{ color: "#ece8e1" }}>THZ 4500 A</strong> [1] or{" "}
-                        <strong style={{ color: "#ece8e1" }}>ROTEX 2D-3D</strong> [2] to inspect live 3D assemblies or deploy.
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </section>
-            </main>
-
-            {/* ALIGNED BOTTOM MACHINE ROSTER DOCK */}
-            <footer
-              className="teka-roster-footer"
+          {/* FLOATING APPLE LIQUID GLASS BOTTOM SWITCHER (3 REAL MODELS ONLY) */}
+          <footer
+            style={{
+              flexShrink: 0,
+              padding: "6px 24px 16px",
+              display: "flex",
+              justifyContent: "center",
+            }}
+          >
+            <div
               style={{
-                position: "relative",
-                zIndex: 10,
-                flexShrink: 0,
-                padding: "10px 28px 16px",
-                borderTop: "1px solid rgba(236,232,225,0.1)",
-                background: "linear-gradient(180deg, rgba(11,18,26,0.82), rgba(8,13,19,0.98))",
-                display: "flex",
-                justifyContent: "center",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: 6,
+                borderRadius: 999,
+                ...APPLE_GLASS,
               }}
             >
-              <div
-                className="teka-roster-grid"
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(4, minmax(150px, 210px))",
-                  gap: 12,
-                  justifyContent: "center",
-                }}
-              >
-                {MACHINES.map((machine) => {
-                  const active = machine.id === selected.id;
-                  const ready = machine.status === "ready";
-                  return (
-                    <button
-                      key={machine.id}
-                      className="teka-roster-card"
-                      type="button"
-                      onClick={() => handleSelectMachine(machine.id)}
+              {MACHINES.map((machine) => {
+                const active = machine.id === selected.id;
+                return (
+                  <button
+                    key={machine.id}
+                    type="button"
+                    onClick={() => handleSelectMachine(machine.id)}
+                    style={{
+                      cursor: "pointer",
+                      height: 46,
+                      padding: "0 22px",
+                      borderRadius: 999,
+                      border: "none",
+                      background: active ? "#ffffff" : "transparent",
+                      color: active ? "#1d1d1f" : "#6e6e73",
+                      boxShadow: active
+                        ? "0 4px 14px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 1)"
+                        : "none",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      transition: "all 0.2s cubic-bezier(0.22, 1, 0.36, 1)",
+                    }}
+                  >
+                    <span
                       style={{
-                        position: "relative",
-                        cursor: "pointer",
-                        height: 68,
-                        padding: "9px 13px",
-                        textAlign: "left",
-                        background: active
-                          ? "linear-gradient(135deg, rgba(255,70,85,0.2), rgba(20,30,42,0.95))"
-                          : "rgba(15,25,35,0.9)",
-                        border: active
-                          ? "1.5px solid #ff4655"
-                          : "1px solid rgba(236,232,225,0.18)",
-                        color: "#ece8e1",
-                        clipPath:
-                          "polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%)",
+                        width: 7,
+                        height: 7,
+                        borderRadius: "50%",
+                        background: active ? "#0071e3" : "rgba(15, 23, 42, 0.18)",
+                        transition: "background 0.2s ease",
+                      }}
+                    />
+                    <span
+                      style={{
                         display: "flex",
                         flexDirection: "column",
-                        justifyContent: "space-between",
-                        transition: "border-color 0.14s ease, background 0.14s ease",
+                        alignItems: "flex-start",
+                        lineHeight: 1.15,
                       }}
                     >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                        <span
-                          style={{
-                            fontSize: 10,
-                            fontWeight: 800,
-                            fontFamily: MONO_FONT,
-                            color: active ? "#ff4655" : "#768079",
-                          }}
-                        >
-                          {machine.slot} //
-                        </span>
-                        {ready ? (
-                          <span
-                            style={{
-                              fontFamily: MONO_FONT,
-                              fontSize: 9.5,
-                              fontWeight: 800,
-                              letterSpacing: "0.08em",
-                              color: "#2ee59d",
-                            }}
-                          >
-                            READY
-                          </span>
-                        ) : (
-                          <Lock size={11} color="#768079" />
-                        )}
-                      </div>
+                      <span
+                        style={{
+                          fontFamily: DISPLAY_FONT,
+                          fontSize: 13.5,
+                          fontWeight: 600,
+                          letterSpacing: "-0.015em",
+                          color: active ? "#1d1d1f" : "#4b5563",
+                        }}
+                      >
+                        {machine.shortName}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: 500,
+                          color: active ? "#0071e3" : "#86868b",
+                        }}
+                      >
+                        {machine.category}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </footer>
+        </div>
+      </div>
 
-                      <div>
-                        <div
-                          style={{
-                            fontFamily: DISPLAY_FONT,
-                            fontSize: 18,
-                            fontWeight: 800,
-                            letterSpacing: "0.06em",
-                            textTransform: "uppercase",
-                            lineHeight: 1.02,
-                            color: ready || active ? "#ece8e1" : "#8b978f",
-                          }}
-                        >
-                          {machine.shortName}
-                        </div>
-                        <div
-                          style={{
-                            fontFamily: MONO_FONT,
-                            fontSize: 9,
-                            letterSpacing: "0.08em",
-                            color: "#768079",
-                            textTransform: "uppercase",
-                            marginTop: 2,
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          {machine.role}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </footer>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* BOTTOM VALORANT TELEMETRY STATUS BAR (WELCOME STAGE ONLY) */}
-      {stage === "welcome" && (
-        <footer
+      {/* STAGE 3: FULL 3D WORKSPACE OVERLAY (ALL PREVIEW LOOPS PAUSED FOR FULL 60 FPS GPU) */}
+      {stage === "launched" && (
+        <div
           style={{
-            position: "relative",
-            zIndex: 10,
-            height: 36,
-            flexShrink: 0,
-            padding: "0 28px",
-            borderTop: "1px solid rgba(236,232,225,0.1)",
-            background: "rgba(9,14,20,0.92)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            fontFamily: MONO_FONT,
-            fontSize: 10,
-            letterSpacing: "0.14em",
-            color: "#768079",
+            position: "fixed",
+            inset: 0,
+            zIndex: 60,
+            background: "#6e7e94",
           }}
         >
-          <span>ASAHI PLANT DIGITAL TWIN // WORKSPACE v4.5</span>
-          <span style={{ color: "#9ba6a0" }}>REALISTIC 3D EQUIPMENT TWIN · ONLINE</span>
-          <span>PRESS [START] TO DEPLOY</span>
-        </footer>
+          <div
+            style={{
+              position: "fixed",
+              top: 64,
+              left: 14,
+              zIndex: 90,
+              display: "flex",
+              alignItems: "center",
+              gap: 4,
+              padding: 4,
+              borderRadius: 999,
+              ...APPLE_GLASS,
+            }}
+          >
+            <button
+              type="button"
+              className="apple-cta"
+              onClick={() => setStage("select")}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                height: 28,
+                padding: "0 13px",
+                border: "none",
+                borderRadius: 999,
+                background: "#0071e3",
+                color: "#ffffff",
+                fontSize: 12,
+                fontWeight: 600,
+                fontFamily: BODY_FONT,
+                cursor: "pointer",
+              }}
+            >
+              <ArrowLeft size={13} /> Machines
+            </button>
+            <button
+              type="button"
+              className="apple-btn"
+              onClick={onBackPortal}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                height: 28,
+                padding: "0 11px",
+                border: "none",
+                borderRadius: 999,
+                background: "transparent",
+                color: "#3a3a3c",
+                fontSize: 12,
+                fontWeight: 600,
+                fontFamily: BODY_FONT,
+                cursor: "pointer",
+              }}
+            >
+              <LayoutGrid size={12} /> Portal
+            </button>
+          </div>
+          <iframe
+            src={getMachineIframeUrl(selected.id, false)}
+            title={`${selected.name} 3D Workspace`}
+            style={{ width: "100%", height: "100%", border: "none", display: "block" }}
+          />
+        </div>
       )}
     </div>
   );

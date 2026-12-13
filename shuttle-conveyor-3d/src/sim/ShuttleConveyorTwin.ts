@@ -1,0 +1,3590 @@
+import * as THREE from 'three';
+import {
+  FAULT_META,
+  PART_IDS,
+  PARTS_SPEC,
+  type FaultId,
+  type PartId
+} from '../data/partsData';
+import {
+  applyConveyorPaintTheme,
+  createConveyorMaterials,
+  makeRollerTexture,
+  type ConveyorMaterials,
+  type PaintTheme
+} from '../scene/materials';
+
+export type RenderMode = 'realistic' | 'thermal' | 'health' | 'xray';
+
+export interface PartTelemetry {
+  temp: number;
+  wear: number;
+  corrosion: number;
+  lifeH: number;
+}
+
+export interface EnvState {
+  matTemp: number;
+  roomTemp: number;
+  moisture: number;
+  humidity: number;
+  culletRatio: number;
+  feedRate: number;
+  timeScale: number;
+  simHours: number;
+  isRunning: boolean;
+  beltDir: 1 | -1;
+  targetSpeed: number;
+  drumSpeed: number;
+  beltSpeed: number;
+  isShuttling: boolean;
+  shuttleVel: number;
+  shuttleDir: 1 | -1;
+}
+
+export interface FaultsState {
+  active: FaultId;
+  autoTrip: boolean;
+  plcTripped: boolean;
+  tripReason: string;
+  jam: { st: number; rol: number; sev: number; temp: number; heatW: number; dragN: number; flatMM: number };
+  hard_batch: {
+    bogie: 'front' | 'rear';
+    zMM: number;
+    sev: number;
+    apexY: number;
+    penMM: number;
+    contacting: boolean;
+    dragN: number;
+    heatW: number;
+    gougeMM: number;
+  };
+  tail_skew: { dxL: number; dxR: number; yawDeg: number; diffT: number; guideTxt: string };
+  head_wear: {
+    sev: number;
+    profile: 'concave' | 'asym';
+    mu: number;
+    slipPct: number;
+    slipHeatW: number;
+    temp: number;
+    rcAlarm: boolean;
+  };
+  mis: { dir: 1 | -1; sev: number; trcDeg: number; edgeN: number };
+  wheel: { idx: number; sev: number; freqHz: number; impactG: number };
+  rail: { side: 'both' | 'left' | 'right'; sev: number; elevMM: number };
+  ret: { preset: 'head' | 'mid' | 'tail' | 'all'; miss: [boolean, boolean, boolean]; spanM: number; sagMM: number; rubbing: boolean };
+  guide: { preset: string; front: boolean; back: boolean; snakeMM: number };
+  sShiftMid: number;
+  vibRMS: number;
+  bounceY: number;
+  wheelAng: number;
+  travelPwrKW: number;
+}
+
+export interface TelemetrySnapshot {
+  feedRate: number;
+  beltSpeedAbs: number;
+  slipPct: number;
+  teKN: number;
+  pwrKW: number;
+  vibRMS: number;
+  dewPt: number;
+  simHours: number;
+  activeFault: FaultId;
+  activeFaultLabel: string;
+  plcTripped: boolean;
+  alertMsg: string;
+}
+
+interface CarryRollerRef {
+  mesh: THREE.Mesh;
+  geo: THREE.BufferGeometry;
+  mat: THREE.MeshStandardMaterial;
+  flatDepth: number;
+  localPos: THREE.Vector3;
+}
+
+interface TrcArmRef {
+  pivot: THREE.Group;
+  rollerMesh: THREE.Mesh;
+  beaconMat: THREE.MeshStandardMaterial;
+  side: 1 | -1;
+  x: number;
+}
+
+const RAIL_GAUGE = 1.48;
+const PEDESTAL_GAUGE = 1.07;
+const RAIL_H = 0.09;
+const TRACK_LEN = 11.4;
+
+const L_CC = 6.0;
+const X_HEAD = -3.0;
+const X_TAIL = 3.0;
+const DRUM_R = 0.2;
+const DRUM_W = 0.95;
+const Y_DRUM = 0.69;
+const Y_BASE = Y_DRUM + DRUM_R; // 0.890 m
+const BELT_CLEAR = 0.003;
+const BELT_THICK = 0.012;
+const Y_BELT_TOP = Y_BASE + BELT_CLEAR + BELT_THICK; // 0.905 m
+const TROUGH_A = (35 * Math.PI) / 180;
+const S_KNUCKLE = 0.16;
+const U_START = 0.018;
+const CARRY_R = 0.0445;
+const CARRY_LEN = 0.315;
+const RET_R = 0.055;
+const Y_RET_UNDER = Y_DRUM - DRUM_R - BELT_CLEAR - BELT_THICK; // 0.475 m
+const LIFT_1 = -0.015;
+const LIFT_2 = 0.045;
+const LIFT_3 = 0.045;
+const TENS_X = -2.2;
+const Y_RET_1 = Y_RET_UNDER + LIFT_1 - RET_R - 0.002;
+const RET_MID_X = -0.1;
+const Y_RET_2 = Y_RET_UNDER + LIFT_2 - RET_R - 0.002;
+const RET_TAIL_X = 2.0;
+const Y_RET_3 = Y_RET_UNDER + LIFT_3 - RET_R - 0.002;
+const FRAME_W = 1.15;
+const WHEEL_R = 0.12;
+const WHEEL_Y = RAIL_H + WHEEL_R;
+const WHEELBASE = 4.0;
+const Y_CROSSBEAM = 0.345;
+const SKIRT_LEN = 4.3;
+const SKIRT_Y_TOP = 1.183;
+const SKIRT_Z_TOP = 0.345;
+const SKIRT_Z_SEAL = 0.258;
+const SKIRT_Y_SEAL = Y_BELT_TOP + (SKIRT_Z_SEAL - S_KNUCKLE) * Math.tan(TROUGH_A);
+const SKIRT_ANGLE = Math.atan2(SKIRT_Z_TOP - SKIRT_Z_SEAL, SKIRT_Y_TOP - SKIRT_Y_SEAL);
+const SKIRT_SLOPE_LEN = Math.hypot(SKIRT_Z_TOP - SKIRT_Z_SEAL, SKIRT_Y_TOP - SKIRT_Y_SEAL);
+const SKIRT_STEEL_LEN = SKIRT_SLOPE_LEN - 0.018;
+const BELT_HALF_W = 0.4;
+const W_SEGS = 32;
+const RING_VERTS = (W_SEGS + 1) * 2;
+const TRC_X = -2.26;
+const Y_FRAME_TOP = Y_DRUM; // 0.690 m (90 mm rail + 600 mm per SP81515010)
+const FRAME_FLANGE_W = 0.075;
+const STR_Z = FRAME_W / 2 - FRAME_FLANGE_W / 2; // 0.5375 m centerline of inward-facing 1150 mm C-channel
+const PB_H = 0.076; // UCP/SNL plummer block shaft centre height (76.2 mm)
+const PB_Z = STR_Z; // plummer blocks sit directly on the stepped-down 1150 mm main stringers
+
+const N_SAND = 2400;
+const N_CULLET = 800;
+const N_TOTAL = N_SAND + N_CULLET;
+const STREAM_BELT_NX = 36;
+const STREAM_FALL_NX = 14;
+const STREAM_TOTAL_NX = STREAM_BELT_NX + STREAM_FALL_NX;
+const STREAM_NZ = 9;
+const STREAM_DX = L_CC / (STREAM_BELT_NX - 1);
+const R_PULLEY_OUT = DRUM_R + BELT_CLEAR + BELT_THICK;
+const NUM_SMOKE = 72;
+const NUM_SPARKS = 96;
+
+/** Ultra-fine tileable silica sand + soda-ash granular texture for the calm laminar batch stream. */
+function createFineSandTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#d3c2a3';
+  ctx.fillRect(0, 0, 256, 256);
+  const cols = ['#e4d6bb', '#cab590', '#bfa77e', '#ece0c8', '#b39a72'];
+  for (let i = 0; i < 9000; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const r = 0.5 + Math.random() * 1.1;
+    ctx.fillStyle = cols[i % cols.length];
+    ctx.fillRect(x, y, r * 1.4, r * 1.4);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Irregular faceted flat float-glass cullet shard (~14×9×3 mm) for realistic fine batch rendering. */
+function createCulletShardGeometry(): THREE.BufferGeometry {
+  const s = new THREE.Shape();
+  s.moveTo(-0.008, -0.0035);
+  s.lineTo(-0.0022, -0.0064);
+  s.lineTo(0.0076, -0.0028);
+  s.lineTo(0.0092, 0.0035);
+  s.lineTo(0.0012, 0.0064);
+  s.lineTo(-0.007, 0.0028);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, {
+    depth: 0.0034,
+    bevelEnabled: false
+  });
+  g.center();
+  g.rotateX(Math.PI / 2);
+  return g;
+}
+
+function smoothstep(e0: number, e1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+function troughAmtAt(x: number): number {
+  return smoothstep(0, 1, (X_TAIL - Math.abs(x)) / 0.45);
+}
+
+function evalTrough(sEff: number, troughAmt: number) {
+  const a = TROUGH_A * troughAmt;
+  const ca = Math.cos(a);
+  const sa = Math.sin(a);
+  if (Math.abs(sEff) <= S_KNUCKLE || troughAmt <= 1e-4) {
+    return { z: sEff, y: Y_BASE, nz: 0, ny: 1 };
+  }
+  if (sEff > S_KNUCKLE) {
+    const u = sEff - S_KNUCKLE;
+    return { z: S_KNUCKLE + u * ca, y: Y_BASE + u * sa, nz: -sa, ny: ca };
+  }
+  const u = -sEff - S_KNUCKLE;
+  return { z: -(S_KNUCKLE + u * ca), y: Y_BASE + u * sa, nz: sa, ny: ca };
+}
+
+function tempToFlir(tC: number, out: THREE.Color): void {
+  const t = Math.max(0, Math.min(1, (tC - 20) / 260));
+  if (t < 0.25) out.setRGB(0.11, 0.3 + t * 1.8, 0.85);
+  else if (t < 0.5) out.setRGB(0.05 + (t - 0.25) * 0.6, 0.75, 0.85 - (t - 0.25) * 2.6);
+  else if (t < 0.75) out.setRGB(0.2 + (t - 0.5) * 3.1, 0.85 - (t - 0.5) * 0.2, 0.15);
+  else out.setRGB(0.98, Math.max(0.15, 0.8 - (t - 0.75) * 2.8), 0.12);
+}
+
+export class ShuttleConveyorTwin {
+  public readonly root = new THREE.Group();
+  public readonly occluderMeshes: THREE.Mesh[] = [];
+
+  public renderMode: RenderMode = 'realistic';
+  public paintTheme: PaintTheme = 'teka_modern';
+  public selectedPart: PartId | null = 'head_pulley';
+  public isolatedPart: PartId | null = null;
+  public explodeRatio = 0;
+
+  public readonly partState = {} as Record<PartId, PartTelemetry>;
+  public readonly env: EnvState = {
+    matTemp: 80,
+    roomTemp: 30,
+    moisture: 0.8,
+    humidity: 60,
+    culletRatio: 30,
+    feedRate: 115,
+    timeScale: 1,
+    simHours: 0,
+    isRunning: true,
+    beltDir: 1,
+    targetSpeed: 1.25,
+    drumSpeed: 1.25,
+    beltSpeed: 1.25,
+    isShuttling: false,
+    shuttleVel: 0,
+    shuttleDir: 1
+  };
+
+  public readonly faults: FaultsState = {
+    active: 'healthy',
+    autoTrip: false,
+    plcTripped: false,
+    tripReason: '',
+    jam: { st: 3, rol: 0, sev: 80, temp: 30, heatW: 0, dragN: 0, flatMM: 0 },
+    hard_batch: {
+      bogie: 'front',
+      zMM: 0,
+      sev: 80,
+      apexY: 0.48,
+      penMM: 0,
+      contacting: false,
+      dragN: 0,
+      heatW: 0,
+      gougeMM: 0
+    },
+    tail_skew: { dxL: -25, dxR: 25, yawDeg: 0, diffT: 0, guideTxt: '' },
+    head_wear: { sev: 80, profile: 'concave', mu: 0.38, slipPct: 0, slipHeatW: 0, temp: 35, rcAlarm: false },
+    mis: { dir: 1, sev: 75, trcDeg: 0, edgeN: 0 },
+    wheel: { idx: 0, sev: 75, freqHz: 0, impactG: 0 },
+    rail: { side: 'both', sev: 75, elevMM: 0 },
+    ret: { preset: 'mid', miss: [false, true, false], spanM: 4.2, sagMM: 8, rubbing: false },
+    guide: { preset: 'all', front: true, back: true, snakeMM: 0 },
+    sShiftMid: 0,
+    vibRMS: 1.2,
+    bounceY: 0,
+    wheelAng: 0,
+    travelPwrKW: 0
+  };
+
+  public onTelemetry?: (snap: TelemetrySnapshot) => void;
+  public onPartSelected?: (partId: PartId) => void;
+  public onPartHover?: (partId: PartId | null, x: number, y: number) => void;
+  public onFirstFrame?: () => void;
+
+  private readonly partMeshes = {} as Record<PartId, THREE.Mesh[]>;
+  private readonly inspectableMeshes: THREE.Mesh[] = [];
+  private readonly highlightClones: THREE.Material[] = [];
+  private readonly thermalMats = {} as Record<PartId, THREE.MeshStandardMaterial>;
+  private readonly healthMats = {} as Record<PartId, THREE.MeshStandardMaterial>;
+  private readonly conveyor = new THREE.Group();
+  private readonly chuteGroup = new THREE.Group();
+  private readonly skirtboardGroup = new THREE.Group();
+  private readonly railsGroup = new THREE.Group();
+  private readonly railWearLeft = new THREE.Group();
+  private readonly railWearRight = new THREE.Group();
+  private readonly hardBatchGroup = new THREE.Group();
+  private readonly tailAdjL = new THREE.Group();
+  private readonly tailAdjR = new THREE.Group();
+  private readonly tailDrumPivot = new THREE.Group();
+  private readonly tailSpinGroup = new THREE.Group();
+  private readonly headSpinGroup = new THREE.Group();
+
+  private readonly spinReturn: Array<{ mesh: THREE.Mesh; r: number }> = [];
+  private readonly spinWheels: THREE.Group[] = [];
+  private readonly carryRollers: CarryRollerRef[][] = [];
+  private readonly returnRollers: THREE.Group[] = [];
+  private readonly retCrustMeshes: THREE.Mesh[] = [];
+  private readonly bottomCrustMeshes: THREE.Mesh[] = [];
+  private readonly guideRollers: THREE.Mesh[] = [];
+  private readonly wheelWearMarkers: THREE.Mesh[] = [];
+  private readonly trcArms: TrcArmRef[] = [];
+
+  private readonly beltCanvas: HTMLCanvasElement;
+  private readonly beltCtx: CanvasRenderingContext2D;
+  private readonly beltMap: THREE.CanvasTexture;
+  private readonly headLagCanvas: HTMLCanvasElement;
+  private readonly headLagCtx: CanvasRenderingContext2D;
+  private readonly headLagMap: THREE.CanvasTexture;
+
+  private readonly mats: ConveyorMaterials;
+  private readonly baseFrameCol: THREE.Color;
+  private readonly baseRailCol: THREE.Color;
+  private readonly rustCol = new THREE.Color(0x8a421e);
+  private readonly wetSandDryCol = new THREE.Color(0xffffff);
+  private readonly wetSandDarkCol = new THREE.Color(0x9a8970);
+
+  private readonly tailAdjMatL: THREE.MeshStandardMaterial;
+  private readonly tailAdjMatR: THREE.MeshStandardMaterial;
+  private readonly rcLedMat: THREE.MeshStandardMaterial;
+  private readonly headShellGeo: THREE.CylinderGeometry;
+  private readonly headShellBasePos: Float32Array;
+  private readonly baseCarryPos: Float32Array;
+  private readonly beltObj: {
+    mesh: THREE.Mesh;
+    geo: THREE.BufferGeometry;
+    rings: Array<{ x: number; y: number; nx: number; ny: number; ang?: number; tf: number; zone: 'top' | 'tail' | 'bottom' | 'head' }>;
+    totalPerim: number;
+    uvRepeatV: number;
+  };
+
+  // Calm laminar fine-sand parabolic stream + fine silica & glass cullet DEM + wet carryback
+  private readonly sandMesh: THREE.InstancedMesh;
+  private readonly sandMat: THREE.MeshStandardMaterial;
+  private readonly culletMesh: THREE.InstancedMesh;
+  private readonly culletMat: THREE.MeshStandardMaterial;
+  private streamNormTick = 0;
+  private lastBeltTexKey = '';
+  private readonly streamArea = new Float32Array(STREAM_BELT_NX);
+  private readonly streamAreaNext = new Float32Array(STREAM_BELT_NX);
+  private readonly streamHalfW = new Float32Array(STREAM_BELT_NX);
+  private readonly streamCrownH = new Float32Array(STREAM_BELT_NX);
+  private readonly streamGeo: THREE.BufferGeometry;
+  private readonly streamPos: Float32Array;
+  private readonly streamUv: Float32Array;
+  private readonly streamMesh: THREE.Mesh;
+  private readonly streamMat: THREE.MeshStandardMaterial;
+  private readonly streamTex: THREE.CanvasTexture;
+  private readonly layerFrac = new Float32Array(N_TOTAL);
+  private lastBedLoadKg = 140;
+  private prevActiveSand = 0;
+  private prevActiveCullet = 0;
+  private carrybackRollerFill = 0; // 0..1 sticky buildup on return rollers
+  private carrybackFrameFill = 0;  // 0..1 dropped wet batch piles on bottom crossbeams
+  private readonly px = new Float32Array(N_TOTAL);
+  private readonly py = new Float32Array(N_TOTAL);
+  private readonly pz = new Float32Array(N_TOTAL);
+  private readonly vx = new Float32Array(N_TOTAL);
+  private readonly vy = new Float32Array(N_TOTAL);
+  private readonly vz = new Float32Array(N_TOTAL);
+  private readonly rad = new Float32Array(N_TOTAL);
+  private readonly scArr = new Float32Array(N_TOTAL);
+  private readonly pStateArr = new Uint8Array(N_TOTAL);
+  private readonly floorAge = new Float32Array(N_TOTAL);
+  private readonly qx = new Float32Array(N_CULLET);
+  private readonly qy = new Float32Array(N_CULLET);
+  private readonly qz = new Float32Array(N_CULLET);
+  private readonly qw = new Float32Array(N_CULLET);
+  private readonly wx = new Float32Array(N_CULLET);
+  private readonly wy = new Float32Array(N_CULLET);
+  private readonly wz = new Float32Array(N_CULLET);
+
+  // VFX
+  private readonly smokeMesh: THREE.InstancedMesh;
+  private readonly sparkMesh: THREE.InstancedMesh;
+  private readonly smokePool = Array.from({ length: NUM_SMOKE }, () => ({ x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, life: 1, max: 1 }));
+  private readonly sparkPool = Array.from({ length: NUM_SPARKS }, () => ({ x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, life: 1, max: 0.4 }));
+  private smokeCur = 0;
+  private sparkCur = 0;
+  private smokeActive = false;
+  private sparkActive = false;
+
+  private readonly dummy = new THREE.Object3D();
+  private readonly tmpQ = new THREE.Quaternion();
+  private readonly dqQ = new THREE.Quaternion();
+
+  private lastTexT = 0;
+  private lastBeltGeoT = -1;
+  private lastBeltGeoKey = '';
+
+  constructor() {
+    PART_IDS.forEach((id) => {
+      this.partState[id] = { temp: 30, wear: 0, corrosion: 0, lifeH: PARTS_SPEC[id].life };
+      this.partMeshes[id] = [];
+      this.thermalMats[id] = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.45, metalness: 0.1 });
+      this.healthMats[id] = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.45, metalness: 0.15 });
+    });
+
+    // Procedural Textures
+    this.beltCanvas = document.createElement('canvas');
+    this.beltCanvas.width = 512;
+    this.beltCanvas.height = 512;
+    this.beltCtx = this.beltCanvas.getContext('2d')!;
+    this.beltMap = new THREE.CanvasTexture(this.beltCanvas);
+    this.beltMap.wrapS = this.beltMap.wrapT = THREE.RepeatWrapping;
+    this.beltMap.colorSpace = THREE.SRGBColorSpace;
+    this.beltMap.anisotropy = 8;
+
+    this.headLagCanvas = document.createElement('canvas');
+    this.headLagCanvas.width = 512;
+    this.headLagCanvas.height = 256;
+    this.headLagCtx = this.headLagCanvas.getContext('2d')!;
+    this.headLagMap = new THREE.CanvasTexture(this.headLagCanvas);
+    this.headLagMap.wrapS = this.headLagMap.wrapT = THREE.RepeatWrapping;
+    this.headLagMap.colorSpace = THREE.SRGBColorSpace;
+    this.headLagMap.anisotropy = 8;
+
+    this.mats = createConveyorMaterials(this.beltMap, this.headLagMap);
+    this.baseFrameCol = this.mats.frame.color.clone();
+    this.baseRailCol = this.mats.rail.color.clone();
+
+    this.updateHeadLaggingTexture(0, 'concave');
+    this.updateBeltTexture(0, 80, 0.8);
+
+    // Build 1480 mm Vignoles Rails
+    this.buildRails();
+
+    // Build Conveyor Frame, Wheels, Molded Batch Mound, Head/Tail Pulleys, Idlers, Return Rollers, Skirtboard, Motors, TRC
+    this.root.add(this.conveyor);
+    this.buildWheelsAndFrame();
+    this.buildHardBatchMound();
+
+    this.tailAdjMatL = new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x000000, roughness: 0.35 });
+    this.tailAdjMatR = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x000000, roughness: 0.35 });
+    this.rcLedMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x052e16, roughness: 0.3 });
+
+    const { headGeo, headBasePos } = this.buildHeadPulley();
+    this.headShellGeo = headGeo;
+    this.headShellBasePos = headBasePos;
+    this.updateHeadPulleyProfile(0, 'concave');
+
+    this.buildTailPulley();
+
+    const { carryPos } = this.buildCarryIdlers();
+    this.baseCarryPos = carryPos;
+
+    this.buildReturnRollers();
+    this.buildSkirtboard();
+    this.beltObj = this.buildClosedLoopBelt();
+    this.updateBeltGeometry(0);
+    this.buildMotors();
+    this.buildGuidesAndTrc();
+    this.buildChute();
+
+    // Smooth calm fine-sand parabolic stream (belt + seamless curved CEMA gravity waterfall off active discharge pulley)
+    this.streamTex = createFineSandTexture();
+    this.streamMat = new THREE.MeshStandardMaterial({
+      map: this.streamTex,
+      bumpMap: this.streamTex,
+      bumpScale: 0.0055,
+      color: 0xffffff,
+      roughness: 0.96,
+      metalness: 0.01,
+      side: THREE.DoubleSide
+    });
+    const streamVerts = STREAM_TOTAL_NX * STREAM_NZ;
+    this.streamPos = new Float32Array(streamVerts * 3);
+    this.streamUv = new Float32Array(streamVerts * 2);
+    const streamIdx: number[] = [];
+    for (let k = 0; k < STREAM_TOTAL_NX - 1; k++) {
+      for (let j = 0; j < STREAM_NZ - 1; j++) {
+        const a = k * STREAM_NZ + j;
+        const b = k * STREAM_NZ + (j + 1);
+        const c = (k + 1) * STREAM_NZ + j;
+        const d = (k + 1) * STREAM_NZ + (j + 1);
+        streamIdx.push(a, b, c, c, b, d);
+      }
+    }
+    this.streamGeo = new THREE.BufferGeometry();
+    this.streamGeo.setAttribute('position', new THREE.BufferAttribute(this.streamPos, 3));
+    this.streamGeo.setAttribute('uv', new THREE.BufferAttribute(this.streamUv, 2));
+    this.streamGeo.setIndex(streamIdx);
+    this.streamMesh = new THREE.Mesh(this.streamGeo, this.streamMat);
+    this.streamMesh.castShadow = true;
+    this.streamMesh.receiveShadow = true;
+    this.conveyor.add(this.streamMesh);
+    this.initStream();
+
+    // Fine silica sand grains (~5-9 mm, low-poly 8-tri octahedra) + crisp crushed float-glass cullet shards
+    this.sandMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.93,
+      metalness: 0.01,
+      flatShading: true
+    });
+    this.sandMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.0046, 0), this.sandMat, N_SAND);
+    this.sandMesh.castShadow = false;
+    this.root.add(this.sandMesh);
+
+    const culletGeo = createCulletShardGeometry();
+    this.culletMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.14,
+      metalness: 0.14,
+      flatShading: true
+    });
+    this.culletMesh = new THREE.InstancedMesh(culletGeo, this.culletMat, N_CULLET);
+    this.culletMesh.castShadow = false;
+    this.root.add(this.culletMesh);
+
+    const tmpCol = new THREE.Color();
+    // Natural silica sand, limestone, & soda-ash grain variation
+    const sandPal = [0xf2ead7, 0xe6d7b9, 0xd8c49e, 0xf7f1e3, 0xcbb690];
+    // Float glass cullet tints (clear emerald green, seafoam aqua, pale soda-lime)
+    const culPal = [0x34d399, 0x6ee7b7, 0x10b981, 0x5eead4, 0xa7f3d0];
+    for (let i = 0; i < N_SAND; i++) {
+      tmpCol.setHex(sandPal[i % sandPal.length]);
+      this.sandMesh.setColorAt(i, tmpCol);
+    }
+    for (let i = 0; i < N_CULLET; i++) {
+      tmpCol.setHex(culPal[i % culPal.length]);
+      this.culletMesh.setColorAt(i, tmpCol);
+    }
+    this.sandMesh.instanceColor!.needsUpdate = true;
+    this.culletMesh.instanceColor!.needsUpdate = true;
+    this.initDEM();
+
+    // Pooled Smoke & Sparks VFX
+    this.smokeMesh = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(0.072, 1),
+      new THREE.MeshBasicMaterial({ color: 0x1e242b, transparent: true, opacity: 0.44, depthWrite: false }),
+      NUM_SMOKE
+    );
+    this.sparkMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.012, 0.012, 0.036),
+      new THREE.MeshBasicMaterial({ color: 0xffa024 }),
+      NUM_SPARKS
+    );
+    this.dummy.position.set(0, -10, 0);
+    this.dummy.scale.setScalar(0.001);
+    this.dummy.updateMatrix();
+    for (let i = 0; i < NUM_SMOKE; i++) this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+    for (let i = 0; i < NUM_SPARKS; i++) this.sparkMesh.setMatrixAt(i, this.dummy.matrix);
+    this.smokeMesh.instanceMatrix.needsUpdate = true;
+    this.sparkMesh.instanceMatrix.needsUpdate = true;
+    this.root.add(this.smokeMesh, this.sparkMesh);
+  }
+
+  public setPaintTheme(theme: PaintTheme): void {
+    this.paintTheme = theme;
+    const { baseFrameHex } = applyConveyorPaintTheme(this.mats, theme);
+    this.baseFrameCol.setHex(baseFrameHex);
+    this.setSelectedPart(this.selectedPart);
+  }
+
+  private clearHighlightClones(): void {
+    PART_IDS.forEach((id) => {
+      this.partMeshes[id].forEach((mesh) => {
+        const orig = mesh.userData.origMat as THREE.Material;
+        mesh.material =
+          this.renderMode === 'thermal'
+            ? this.thermalMats[id]
+            : this.renderMode === 'health'
+              ? this.healthMats[id]
+              : orig;
+      });
+    });
+    while (this.highlightClones.length > 0) {
+      this.highlightClones.pop()?.dispose();
+    }
+  }
+
+  public setSelectedPart(id: PartId | null): void {
+    this.selectedPart = id;
+    this.clearHighlightClones();
+    if (!id || this.renderMode === 'xray') return;
+    const seen = new Map<THREE.Material, THREE.Material>();
+    for (const mesh of this.partMeshes[id]) {
+      const cur = mesh.material as THREE.Material;
+      if (!cur) continue;
+      let cloned = seen.get(cur);
+      if (!cloned) {
+        cloned = cur.clone();
+        if ('emissive' in cloned) {
+          (cloned as THREE.MeshStandardMaterial).emissive.setHex(0xff4655);
+          (cloned as THREE.MeshStandardMaterial).emissiveIntensity = 0.25;
+        }
+        seen.set(cur, cloned);
+        this.highlightClones.push(cloned);
+      }
+      mesh.material = cloned;
+    }
+  }
+
+  public setIsolatedPart(id: PartId | null): void {
+    this.isolatedPart = id;
+    PART_IDS.forEach((pid) => {
+      const visible = id === null || pid === id;
+      for (const mesh of this.partMeshes[pid]) {
+        mesh.visible = visible;
+      }
+    });
+  }
+
+  public setRenderMode(mode: RenderMode): void {
+    this.renderMode = mode;
+    const xr = mode === 'xray';
+    [this.mats.belt, this.mats.chuteSteel, this.mats.ar400Liner, this.mats.frame, this.mats.skirtRubber].forEach((mt) => {
+      mt.transparent = xr;
+      mt.opacity = xr ? 0.28 : 1;
+      mt.depthWrite = !xr;
+      mt.needsUpdate = true;
+    });
+    this.streamMat.transparent = xr;
+    this.streamMat.opacity = xr ? 0.35 : 1;
+    this.streamMat.depthWrite = !xr;
+    this.streamMat.needsUpdate = true;
+    this.setSelectedPart(this.selectedPart);
+  }
+
+  public setBreakdown(id: FaultId): void {
+    this.faults.active = id;
+    this.faults.plcTripped = false;
+    this.faults.tripReason = '';
+    if (id === 'head_wear') {
+      this.updateHeadPulleyProfile(this.faults.head_wear.sev, this.faults.head_wear.profile);
+      this.updateHeadLaggingTexture(this.faults.head_wear.sev, this.faults.head_wear.profile);
+    } else {
+      this.updateHeadPulleyProfile(0, 'concave');
+      this.updateHeadLaggingTexture(0, 'concave');
+    }
+    if ((id === 'wheel' || id === 'rail') && !this.env.isShuttling) {
+      this.env.isShuttling = true;
+    }
+  }
+
+  public resetWear(): void {
+    this.env.simHours = 0;
+    this.faults.hard_batch.gougeMM = 0;
+    this.carrybackRollerFill = 0;
+    this.carrybackFrameFill = 0;
+    this.retCrustMeshes.forEach((m) => {
+      m.visible = false;
+      m.scale.set(1, 1, 1);
+    });
+    this.bottomCrustMeshes.forEach((m) => {
+      m.visible = false;
+      m.scale.set(0.01, 0.01, 0.01);
+    });
+    PART_IDS.forEach((id) => {
+      this.partState[id].wear = 0;
+      this.partState[id].corrosion = 0;
+    });
+  }
+
+  public getFaultCameraPose(): { pos: [number, number, number]; tgt: [number, number, number] } {
+    const cx = this.conveyor.position.x;
+    let pos: [number, number, number] = [-5.6, 3.1, 5.8];
+    let tgt: [number, number, number] = [0, 0.78, 0];
+    const f = this.faults.active;
+    if (f === 'jam') {
+      const jr = this.carryRollers[this.faults.jam.st][this.faults.jam.rol];
+      tgt = [cx + jr.localPos.x, jr.localPos.y + 0.05, jr.localPos.z];
+      pos = [cx + jr.localPos.x + 0.72, jr.localPos.y + 0.42, jr.localPos.z + 1.05];
+    } else if (f === 'hard_batch') {
+      const bx = cx + (this.faults.hard_batch.bogie === 'front' ? -WHEELBASE / 2 : WHEELBASE / 2);
+      const bz = this.faults.hard_batch.zMM * 0.001;
+      tgt = [bx, 0.43, bz];
+      pos = [bx + 0.95, 0.46, bz + 1.45];
+    } else if (f === 'tail_skew') {
+      tgt = [cx + X_TAIL, Y_DRUM + 0.08, 0];
+      pos = [cx + X_TAIL + 1.45, 1.35, 1.25];
+    } else if (f === 'head_wear') {
+      tgt = [cx + X_HEAD, Y_DRUM + 0.04, 0];
+      pos = [cx + X_HEAD - 1.35, 1.15, 1.25];
+    } else if (f === 'ret') {
+      tgt = [cx - 0.8, 0.43, 0];
+      pos = [cx - 0.8, 0.38, 2.35];
+    } else if (f === 'wheel' || f === 'rail') {
+      const isF = f === 'wheel' ? this.faults.wheel.idx < 2 : true;
+      const isL = f === 'wheel' ? this.faults.wheel.idx % 2 === 0 : this.faults.rail.side !== 'right';
+      const wx = cx + (isF ? -2.0 : 2.0);
+      const wz = isL ? -RAIL_GAUGE / 2 : RAIL_GAUGE / 2;
+      tgt = [wx, 0.22, wz];
+      pos = [wx - 1.0, 0.52, wz + (isL ? -1.25 : 1.25)];
+    } else if (f === 'mis' || f === 'guide') {
+      tgt = [cx + TRC_X, 0.98, 0.5];
+      pos = [cx + TRC_X + 0.95, 1.18, 1.45];
+    }
+    return { pos, tgt };
+  }
+
+  public getPickableMeshes(): THREE.Mesh[] {
+    if (this.isolatedPart === null) return this.inspectableMeshes;
+    return this.partMeshes[this.isolatedPart];
+  }
+
+  public getPinWorldPosition(partId: PartId, out: THREE.Vector3): THREE.Vector3 {
+    const a = PARTS_SPEC[partId].anchor;
+    const isStaticRailOrChute = partId === 'rails' || partId === 'skirtboard';
+    const ex = PARTS_SPEC[partId].explodeOffset;
+    out.set(
+      a[0] + (isStaticRailOrChute ? 0 : this.conveyor.position.x) + ex[0] * this.explodeRatio,
+      a[1] + (partId === 'skirtboard' ? this.explodeRatio * 0.45 : ex[1] * this.explodeRatio),
+      a[2] + ex[2] * this.explodeRatio
+    );
+    return out;
+  }
+
+  private tagPart(obj: THREE.Object3D, id: PartId): void {
+    obj.traverse((c) => {
+      if ((c as THREE.Mesh).isMesh) {
+        const mesh = c as THREE.Mesh;
+        mesh.userData.partId = id;
+        mesh.userData.origMat = mesh.material;
+        this.partMeshes[id].push(mesh);
+        this.inspectableMeshes.push(mesh);
+        if (id === 'skirtboard' || id === 'frame' || id === 'belt') {
+          this.occluderMeshes.push(mesh);
+        }
+      }
+    });
+  }
+
+  // ===========================================================================
+  // PROCEDURAL TEXTURES & MESH DEFORMATION
+  // ===========================================================================
+  public updateHeadLaggingTexture(wearPct: number, profile: 'concave' | 'asym'): void {
+    const w = 512;
+    const h = 256;
+    const ctx = this.headLagCtx;
+    ctx.fillStyle = '#1e2228';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#0d1014';
+    ctx.lineWidth = 4;
+    for (let x = -h; x < w + h; x += 28) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + h, h);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + h, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    if (wearPct > 0.05) {
+      const wN = Math.min(1, wearPct / 100);
+      const yStart = profile === 'asym' ? h * 0.08 : h * (0.5 - 0.36 * wN);
+      const ySpan = profile === 'asym' ? h * (0.45 * wN + 0.12) : h * (0.72 * wN);
+      ctx.fillStyle = `rgba(48,54,62,${0.85 * wN})`;
+      ctx.fillRect(0, yStart - 10, w, ySpan + 20);
+      if (wN > 0.3) {
+        const mAlpha = Math.min(1, (wN - 0.3) / 0.55);
+        const grad = ctx.createLinearGradient(0, yStart, 0, yStart + ySpan);
+        grad.addColorStop(0, `rgba(148,163,184,${mAlpha * 0.7})`);
+        grad.addColorStop(0.5, `rgba(226,232,240,${mAlpha * 0.95})`);
+        grad.addColorStop(1, `rgba(148,163,184,${mAlpha * 0.7})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, yStart + 6, w, Math.max(8, ySpan - 12));
+        ctx.strokeStyle = `rgba(71,85,105,${mAlpha * 0.65})`;
+        ctx.lineWidth = 1.5;
+        for (let y = yStart + 10; y < yStart + ySpan - 8; y += 6) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+        }
+      }
+    }
+    this.headLagMap.needsUpdate = true;
+    this.mats.headLag.metalness = 0.25 + (wearPct / 100) * 0.58;
+    this.mats.headLag.roughness = Math.max(0.18, 0.68 - (wearPct / 100) * 0.45);
+  }
+
+  public updateHeadPulleyProfile(wearPct: number, profile: 'concave' | 'asym'): void {
+    const pos = this.headShellGeo.attributes.position;
+    const wN = Math.max(0, Math.min(1, wearPct / 100));
+    for (let i = 0; i < pos.count; i++) {
+      const bx = this.headShellBasePos[i * 3];
+      const by = this.headShellBasePos[i * 3 + 1];
+      const bz = this.headShellBasePos[i * 3 + 2];
+      const r = Math.hypot(bx, bz);
+      if (r > 0.05) {
+        const u = by / (DRUM_W * 0.5);
+        const healthyCrown = -0.003 * u * u;
+        let wearDelta = 0;
+        if (wN > 0.01) {
+          if (profile === 'concave') wearDelta = -wN * (0.014 * Math.exp(-u * u * 3.8));
+          else {
+            const asym = Math.max(0, 0.5 - u * 0.5);
+            wearDelta = -wN * (0.015 * asym * asym);
+          }
+        }
+        const scale = (DRUM_R + healthyCrown + wearDelta) / r;
+        pos.setXYZ(i, bx * scale, by, bz * scale);
+      }
+    }
+    pos.needsUpdate = true;
+    this.headShellGeo.computeVertexNormals();
+  }
+
+  private updateBeltTexture(wearPct: number, tempC: number, moistPct: number, scratchU = -1, scratchDepthMM = 0): void {
+    const w = 512;
+    const h = 512;
+    const d = this.beltCtx;
+    const heat = Math.max(0, Math.min(1, (tempC - 85) / 80));
+    const wet = Math.max(0, Math.min(1, moistPct / 20));
+    const wear = Math.max(0, Math.min(1, wearPct / 100));
+    d.fillStyle = `rgb(${Math.round(21 + heat * 34 + wear * 18 - wet * 10)},${Math.round(24 + heat * 16 + wear * 15 - wet * 10)},${Math.round(29 + heat * 4 + wear * 11 - wet * 8)})`;
+    d.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 128) {
+      d.fillStyle = 'rgba(255,255,255,0.06)';
+      d.fillRect(0, y, w, 6);
+      d.fillStyle = 'rgba(0,0,0,0.28)';
+      d.fillRect(0, y + 6, w, 4);
+      d.strokeStyle = 'rgba(148,163,184,0.18)';
+      d.lineWidth = 4;
+      d.beginPath();
+      d.moveTo(w * 0.38, y + 76);
+      d.lineTo(w * 0.5, y + 52);
+      d.lineTo(w * 0.62, y + 76);
+      d.stroke();
+    }
+    if (wear > 0.04) {
+      d.fillStyle = `rgba(150,142,130,${wear * 0.34})`;
+      d.fillRect(w * 0.28, 0, w * 0.44, h);
+    }
+    if (wet > 0.18) {
+      d.fillStyle = `rgba(74,58,42,${wet * 0.42})`;
+      d.fillRect(w * 0.18, 0, w * 0.64, h);
+    }
+    if (scratchU >= 0 && scratchDepthMM > 0.05) {
+      const sc = Math.min(1, scratchDepthMM / 4.5);
+      const cxU = scratchU * w;
+      d.fillStyle = `rgba(182,165,138,${0.32 + sc * 0.25})`;
+      d.fillRect(cxU - (18 + sc * 12), 0, 36 + sc * 24, h);
+      d.fillStyle = `rgba(10,10,12,${0.78 + sc * 0.22})`;
+      d.fillRect(cxU - (8 + sc * 8), 0, 16 + sc * 16, h);
+      const plyVis = Math.max(0, Math.min(1, (scratchDepthMM - 1.5) / 2.2));
+      for (let k = -3; k <= 3; k++) {
+        const sx = cxU + k * 3.2;
+        d.strokeStyle =
+          plyVis > 0.1 && Math.abs(k) <= 1
+            ? `rgba(235,226,208,${plyVis * 0.94})`
+            : `rgba(110,98,86,${0.55 + sc * 0.4})`;
+        d.lineWidth = Math.abs(k) <= 1 ? 2.2 : 1.3;
+        d.beginPath();
+        for (let y = 0; y <= h; y += 16) {
+          const jx = sx + Math.sin(y * 0.08 + k * 2.1) * 1.6;
+          if (y === 0) d.moveTo(jx, y);
+          else d.lineTo(jx, y);
+        }
+        d.stroke();
+      }
+    }
+    this.beltMap.needsUpdate = true;
+    this.mats.belt.roughness = Math.max(0.28, 0.88 - wet * 0.45 + wear * 0.12);
+  }
+
+  // ===========================================================================
+  // 3D GEOMETRY BUILDERS (EXACT PDF SP81515010 DATUMS)
+  // ===========================================================================
+  private buildRails(): void {
+    const s = new THREE.Shape();
+    s.moveTo(-0.04, 0);
+    s.lineTo(0.04, 0);
+    s.lineTo(0.04, 0.01);
+    s.lineTo(0.012, 0.018);
+    s.lineTo(0.007, 0.024);
+    s.lineTo(0.007, 0.064);
+    s.lineTo(0.022, 0.072);
+    s.lineTo(0.022, 0.086);
+    s.lineTo(0.018, 0.09);
+    s.lineTo(-0.018, 0.09);
+    s.lineTo(-0.022, 0.086);
+    s.lineTo(-0.022, 0.072);
+    s.lineTo(-0.007, 0.064);
+    s.lineTo(-0.007, 0.024);
+    s.lineTo(-0.012, 0.018);
+    s.lineTo(-0.04, 0.01);
+    s.closePath();
+    const railGeo = new THREE.ExtrudeGeometry(s, { depth: TRACK_LEN, bevelEnabled: false });
+    railGeo.rotateY(Math.PI / 2);
+    railGeo.translate(-TRACK_LEN / 2, 0, 0);
+
+    this.railWearLeft.visible = false;
+    this.railWearRight.visible = false;
+    const tieGeo = new THREE.BoxGeometry(0.16, 0.012, 0.16);
+    const clipGeo = new THREE.BoxGeometry(0.045, 0.022, 0.032);
+    const wearPatchMat = new THREE.MeshStandardMaterial({ color: 0x452210, roughness: 0.92, metalness: 0.25 });
+
+    const stopGeo = new THREE.BoxGeometry(0.11, 0.14, 0.12);
+    [-RAIL_GAUGE / 2, RAIL_GAUGE / 2].forEach((z, rIdx) => {
+      const r = new THREE.Mesh(railGeo, this.mats.rail);
+      r.position.set(0, 0, z);
+      r.castShadow = true;
+      r.receiveShadow = true;
+      this.railsGroup.add(r);
+      [-TRACK_LEN / 2 + 0.12, TRACK_LEN / 2 - 0.12].forEach((sx) => {
+        const sb = new THREE.Mesh(stopGeo, this.mats.yellow);
+        sb.position.set(sx, RAIL_H + 0.06, z);
+        this.railsGroup.add(sb);
+      });
+      for (let x = -5.4; x <= 5.41; x += 0.6) {
+        const p = new THREE.Mesh(tieGeo, this.mats.darkSteel);
+        p.position.set(x, 0.006, z);
+        p.receiveShadow = true;
+        this.railsGroup.add(p);
+        [-0.048, 0.048].forEach((dz) => {
+          const cl = new THREE.Mesh(clipGeo, this.mats.machined);
+          cl.position.set(x, 0.018, z + dz);
+          this.railsGroup.add(cl);
+        });
+      }
+      const targetGrp = rIdx === 0 ? this.railWearLeft : this.railWearRight;
+      for (let x = -5.1; x <= 5.11; x += 0.42) {
+        const wp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.005, 0.044), wearPatchMat);
+        wp.position.set(x, RAIL_H + 0.001, z);
+        targetGrp.add(wp);
+      }
+    });
+    this.railsGroup.add(this.railWearLeft, this.railWearRight);
+    this.root.add(this.railsGroup);
+    this.tagPart(this.railsGroup, 'rails');
+  }
+
+  private buildWheelsAndFrame(): void {
+    const wheelsGroup = new THREE.Group();
+    const frameGroup = new THREE.Group();
+    const flatSpotMat = new THREE.MeshStandardMaterial({ color: 0x3b1e12, roughness: 0.92, metalness: 0.3 });
+
+    [-WHEELBASE / 2, WHEELBASE / 2].forEach((xPos) => {
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, xPos < 0 ? 1.84 : 1.66, 20), this.mats.machined);
+      axle.rotation.x = Math.PI / 2;
+      axle.position.set(xPos, WHEEL_Y, xPos < 0 ? -0.09 : 0);
+      axle.castShadow = true;
+      wheelsGroup.add(axle);
+
+      [-RAIL_GAUGE / 2, RAIL_GAUGE / 2].forEach((zW) => {
+        const wp = new THREE.Group();
+        wp.position.set(xPos, WHEEL_Y, zW);
+        const ws = new THREE.Group();
+        ws.rotation.x = Math.PI / 2;
+        const tread = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.056, 24), this.mats.machined);
+        tread.castShadow = true;
+        ws.add(tread);
+        [-0.034, 0.034].forEach((fy) => {
+          const fl = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R + 0.022, WHEEL_R + 0.022, 0.012, 24), this.mats.darkSteel);
+          fl.position.y = fy;
+          ws.add(fl);
+        });
+        const fs = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.06, 0.02), flatSpotMat);
+        fs.position.set(WHEEL_R - 0.004, 0, 0);
+        fs.visible = false;
+        ws.add(fs);
+        this.wheelWearMarkers.push(fs);
+        ws.add(new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.095, 16), this.mats.castIron));
+        wp.add(ws);
+        this.spinWheels.push(ws);
+        wheelsGroup.add(wp);
+      });
+
+      [-PEDESTAL_GAUGE / 2, PEDESTAL_GAUGE / 2].forEach((zP) => {
+        const sgn = Math.sign(zP);
+        // Inverted (hanging) SNL/UCP plummer block bolted under the pedestal foot plate (SP81515010 section)
+        const pb = this.createPillowBlock(0.294 - WHEEL_Y, 0.032, true);
+        pb.rotation.z = Math.PI;
+        pb.position.set(xPos, WHEEL_Y, zP);
+        frameGroup.add(pb);
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.02, 0.1), this.mats.frame);
+        foot.position.set(xPos, 0.304, zP);
+        foot.castShadow = true;
+        frameGroup.add(foot);
+        // Through-bolts & hex nuts protruding cleanly above the foot plate (per section view)
+        [-0.088, 0.088].forEach((bx) => {
+          const washer = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.004, 16), this.mats.darkSteel);
+          washer.position.set(xPos + bx, 0.316, zP);
+          const topNut = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.014, 6), this.mats.machined);
+          topNut.position.set(xPos + bx, 0.325, zP);
+          const studTop = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.022, 8), this.mats.machined);
+          studTop.position.set(xPos + bx, 0.33, zP);
+          frameGroup.add(washer, topNut, studTop);
+        });
+        // Bent side pedestal leg per SP81515010 section view: vertical drop from outer web (0.569) then angled to foot (0.535)
+        const legTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.11, 0.018), this.mats.frame);
+        legTop.position.set(xPos, 0.475, sgn * (FRAME_W / 2 - 0.009));
+        legTop.castShadow = true;
+        const legAngH = 0.116;
+        const legAngDz = FRAME_W / 2 - 0.009 - Math.abs(zP);
+        const legAngLen = Math.hypot(legAngH, legAngDz);
+        const legAng = new THREE.Mesh(new THREE.BoxGeometry(0.14, legAngLen, 0.018), this.mats.frame);
+        legAng.position.set(xPos, 0.314 + legAngH / 2, sgn * (Math.abs(zP) + legAngDz / 2));
+        legAng.rotation.x = sgn * Math.atan2(legAngDz, legAngH);
+        legAng.castShadow = true;
+        frameGroup.add(legTop, legAng);
+      });
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.065, PEDESTAL_GAUGE - 0.09), this.mats.frame);
+      cross.position.set(xPos, Y_CROSSBEAM - 0.0325, 0);
+      frameGroup.add(cross);
+    });
+    const midCross = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.065, PEDESTAL_GAUGE - 0.09), this.mats.frame);
+    midCross.position.set(0, Y_CROSSBEAM - 0.0325, 0);
+    frameGroup.add(midCross);
+    this.conveyor.add(wheelsGroup);
+    this.tagPart(wheelsGroup, 'wheels');
+
+    // Inward-facing steel C-channel helper: web on outer face (z = 0), flanges pointing toward dir * -Z
+    const createCChannel = (len: number, webH: number, flW: number, th: number, dir: number) => {
+      const s = new THREE.Shape();
+      const hw = webH / 2;
+      s.moveTo(0, -hw);
+      s.lineTo(dir * flW, -hw);
+      s.lineTo(dir * flW, -hw + th);
+      s.lineTo(dir * th, -hw + th);
+      s.lineTo(dir * th, hw - th);
+      s.lineTo(dir * flW, hw - th);
+      s.lineTo(dir * flW, hw);
+      s.lineTo(0, hw);
+      s.closePath();
+      const g = new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false });
+      g.rotateY(Math.PI / 2);
+      g.translate(-len / 2, 0, 0);
+      return g;
+    };
+
+    // Main carrying-section inward-facing C-channels (exact 1150 mm outer-to-outer width, top at y = 0.690 m)
+    // Spans x = -2.60 .. +2.52 (length 5.12 m, centered at -0.04)
+    const midLen = 5.12;
+    const midCx = -0.04;
+    const midH = 0.16;
+    const midY = Y_FRAME_TOP - midH / 2; // 0.610 (0.530..0.690)
+    const strL = new THREE.Mesh(createCChannel(midLen, midH, FRAME_FLANGE_W, 0.012, -1), this.mats.frame);
+    strL.position.set(midCx, midY, -FRAME_W / 2);
+    strL.castShadow = true;
+    const strR = new THREE.Mesh(createCChannel(midLen, midH, FRAME_FLANGE_W, 0.012, 1), this.mats.frame);
+    strR.position.set(midCx, midY, FRAME_W / 2);
+    strR.castShadow = true;
+    frameGroup.add(strL, strR);
+
+    // Stepped-down head (-3.36..-2.60) & tail (+2.52..+3.36) bearing-seat channels (top at Y_DRUM - PB_H = 0.614 m)
+    const seatTop = Y_DRUM - PB_H; // 0.614 m
+    const seatH = 0.11;
+    const seatY = seatTop - seatH / 2; // 0.559 m (0.504..0.614)
+    [
+      { cx: -2.98, len: 0.76 },
+      { cx: 2.94, len: 0.84 }
+    ].forEach((seg) => {
+      const chL = new THREE.Mesh(createCChannel(seg.len, seatH, FRAME_FLANGE_W, 0.012, -1), this.mats.frame);
+      chL.position.set(seg.cx, seatY, -FRAME_W / 2);
+      chL.castShadow = true;
+      const chR = new THREE.Mesh(createCChannel(seg.len, seatH, FRAME_FLANGE_W, 0.012, 1), this.mats.frame);
+      chR.position.set(seg.cx, seatY, FRAME_W / 2);
+      chR.castShadow = true;
+      frameGroup.add(chL, chR);
+    });
+
+    // Lower longitudinal side chords (y = 0.300..0.365 -> exact 390 mm deep side frame per SP81515010)
+    [-1, 1].forEach((side) => {
+      const low = new THREE.Mesh(new THREE.BoxGeometry(6.72, 0.065, 0.055), this.mats.frame);
+      low.position.set(0, 0.3325, side * (PEDESTAL_GAUGE / 2));
+      low.castShadow = true;
+      frameGroup.add(low);
+
+      // Vertical girder stiffeners / pedestal columns tying upper channel to lower chord (head, bogies, mid, tail)
+      [-3.34, -3.14, -2.86, -2.6, 0, 2.52, 2.8, 3.34].forEach((vx) => {
+        const isEnd = vx < -2.6 || vx > 2.52;
+        const topY = isEnd ? seatTop - 0.012 : Y_FRAME_TOP - 0.012;
+        const colH = topY - 0.365;
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.055, colH, 0.048), this.mats.frame);
+        col.position.set(vx, 0.365 + colH / 2, side * STR_Z);
+        col.castShadow = true;
+        frameGroup.add(col);
+      });
+
+      // Under-frame rubber rail buffer stops (SP81515010 elevation @ head & tail step-downs)
+      [-2.62, 2.56].forEach((bx) => {
+        const bBrk = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.08, 0.055), this.mats.darkSteel);
+        bBrk.position.set(bx, 0.26, side * (PEDESTAL_GAUGE / 2));
+        const bPad = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.052, 0.048), this.mats.skirtRubber);
+        bPad.position.set(bx + Math.sign(bx) * 0.05, 0.26, side * (PEDESTAL_GAUGE / 2));
+        frameGroup.add(bBrk, bPad);
+      });
+    });
+
+    // Head & tail end cross-channels closing the frame at x = ±3.34 (below Ø400 pulley bottom 0.490 m)
+    [-3.34, 3.34].forEach((ex) => {
+      const endBeam = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.065, FRAME_W - 0.04), this.mats.frame);
+      endBeam.position.set(ex, 0.3325, 0);
+      frameGroup.add(endBeam);
+    });
+
+    // Cable / power festoon mast (1945 mm height, 250 mm top arm) clamped to outer web near head bogie (SP81515010)
+    const mastH = 1.945;
+    const mastX = -1.72;
+    const mastZ = FRAME_W / 2 + 0.038;
+    const mastBot = 0.42;
+    const mastPost = new THREE.Mesh(new THREE.BoxGeometry(0.055, mastH - mastBot, 0.055), this.mats.frame);
+    mastPost.position.set(mastX, mastBot + (mastH - mastBot) / 2, mastZ);
+    mastPost.castShadow = true;
+    [0.56, 0.66].forEach((cy) => {
+      const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.032, 0.032), this.mats.darkSteel);
+      clamp.position.set(mastX, cy, FRAME_W / 2 + 0.016);
+      frameGroup.add(clamp);
+    });
+    const mastArm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.25), this.mats.frame);
+    mastArm.position.set(mastX, mastH - 0.025, mastZ + 0.125);
+    frameGroup.add(mastPost, mastArm);
+    this.conveyor.add(frameGroup);
+    this.tagPart(frameGroup, 'frame');
+  }
+
+  private buildHardBatchMound(): void {
+    this.hardBatchGroup.visible = false;
+    const crustMat = new THREE.MeshStandardMaterial({ color: 0xbcae96, roughness: 0.94, metalness: 0.04, flatShading: true });
+    const moundGeo = new THREE.DodecahedronGeometry(0.115, 2);
+    const mp = moundGeo.attributes.position;
+    for (let i = 0; i < mp.count; i++) {
+      const vx = mp.getX(i);
+      const vy = mp.getY(i);
+      const vz = mp.getZ(i);
+      const yNorm = Math.max(0, (vy + 0.115) / 0.23);
+      const taper = 1.0 - 0.32 * yNorm * yNorm;
+      const crag = 1.0 + 0.12 * Math.sin(vx * 36 + vz * 28) * Math.cos(vy * 32);
+      mp.setXYZ(i, vx * 0.92 * taper * crag, yNorm, vz * 1.18 * taper * crag);
+    }
+    moundGeo.computeVertexNormals();
+    const moundMesh = new THREE.Mesh(moundGeo, crustMat);
+    moundMesh.castShadow = true;
+    moundMesh.receiveShadow = true;
+    this.hardBatchGroup.add(moundMesh);
+
+    const shardMat = new THREE.MeshPhysicalMaterial({
+      color: 0x34d399,
+      roughness: 0.08,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.88,
+      flatShading: true
+    });
+    const shardGeo = new THREE.OctahedronGeometry(0.022, 0);
+    [
+      [0.01, 0.94, 0.01],
+      [-0.025, 0.88, -0.02],
+      [0.03, 0.82, 0.035],
+      [-0.035, 0.72, 0.04],
+      [0.04, 0.65, -0.03],
+      [-0.01, 0.96, -0.015],
+      [0.02, 0.76, -0.045],
+      [-0.045, 0.58, 0.01]
+    ].forEach(([sx, sy, sz], idx) => {
+      const sh = new THREE.Mesh(shardGeo, shardMat);
+      sh.position.set(sx, sy, sz);
+      sh.scale.set(1.2, 1.8, 0.55);
+      sh.rotation.set(idx * 0.7, idx * 1.1, idx * 0.5);
+      this.hardBatchGroup.add(sh);
+    });
+    this.conveyor.add(this.hardBatchGroup);
+  }
+
+  /** Authentic SNL/UCP split-cap plummer (pillow) block. Shaft along Z through origin; base face at y = -h. */
+  private createPillowBlock(h: number, shaftR = 0.032, splitCap = true): THREE.Group {
+    const g = new THREE.Group();
+    const baseT = 0.022;
+    const baseL = 0.24;
+    const baseW = 0.064;
+    const houseR = shaftR + 0.03;
+    const houseW = 0.07;
+
+    // Cast-iron mounting base with rounded bolt-slot ears
+    const base = new THREE.Mesh(new THREE.BoxGeometry(baseL - 0.056, baseT, baseW), this.mats.castIron);
+    base.position.y = -h + baseT / 2;
+    base.castShadow = true;
+    g.add(base);
+    [-1, 1].forEach((sx) => {
+      const earX = sx * (baseL / 2 - 0.032);
+      const end = new THREE.Mesh(new THREE.CylinderGeometry(baseW / 2, baseW / 2, baseT, 20), this.mats.castIron);
+      end.position.set(earX, -h + baseT / 2, 0);
+      end.castShadow = true;
+      g.add(end);
+      // Recessed bolt washer + hex hold-down bolt
+      const washer = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.004, 14), this.mats.darkSteel);
+      washer.position.set(earX, -h + baseT + 0.002, 0);
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.012, 6), this.mats.machined);
+      nut.position.set(earX, -h + baseT + 0.01, 0);
+      const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.022, 8), this.mats.machined);
+      stud.position.set(earX, -h + baseT + 0.016, 0);
+      g.add(washer, nut, stud);
+    });
+
+    // Sculpted arched cast-iron lower housing pedestal rising smoothly from base up to the circular bore
+    const pedH = h - baseT;
+    const ped = new THREE.Shape();
+    ped.moveTo(-0.082, 0);
+    ped.lineTo(0.082, 0);
+    ped.quadraticCurveTo(0.072, pedH * 0.52, houseR * 0.98, pedH);
+    ped.lineTo(-houseR * 0.98, pedH);
+    ped.quadraticCurveTo(-0.072, pedH * 0.52, -0.082, 0);
+    ped.closePath();
+    const pedGeo = new THREE.ExtrudeGeometry(ped, { depth: baseW * 0.84, bevelEnabled: false });
+    pedGeo.translate(0, -h + baseT, -baseW * 0.42);
+    const pedMesh = new THREE.Mesh(pedGeo, this.mats.castIron);
+    pedMesh.castShadow = true;
+    g.add(pedMesh);
+
+    // Central strengthening rib on front/back faces of the pedestal
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.022, pedH * 0.85, baseW * 0.96), this.mats.castIron);
+    rib.position.y = -h + baseT + pedH * 0.425;
+    g.add(rib);
+
+    // Circular arched bearing housing + crowned outer boss
+    const house = new THREE.Mesh(new THREE.CylinderGeometry(houseR, houseR, houseW, 30), this.mats.castIron);
+    house.rotation.x = Math.PI / 2;
+    house.castShadow = true;
+    g.add(house);
+    const crownBand = new THREE.Mesh(new THREE.TorusGeometry(houseR - 0.003, 0.0085, 10, 30), this.mats.castIron);
+    g.add(crownBand);
+
+    // Split-cap SNL horizontal parting flanges + vertical cap bolts (distinctive plummer-block silhouette)
+    if (splitCap) {
+      [-1, 1].forEach((sx) => {
+        const earX = sx * (houseR + 0.011);
+        const capEar = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.036, 0.044), this.mats.castIron);
+        capEar.position.set(earX, 0, 0);
+        capEar.castShadow = true;
+        g.add(capEar);
+        const seam = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.003, 0.046), this.mats.darkSteel);
+        seam.position.set(earX, 0, 0);
+        g.add(seam);
+        const capBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.012, 6), this.mats.machined);
+        capBolt.position.set(earX, 0.024, 0);
+        g.add(capBolt);
+      });
+    }
+
+    // Bearing insert dark V-ring seals + machined eccentric locking collars + set screw
+    const insert = new THREE.Mesh(new THREE.CylinderGeometry(shaftR + 0.014, shaftR + 0.014, houseW + 0.01, 24), this.mats.darkSteel);
+    insert.rotation.x = Math.PI / 2;
+    g.add(insert);
+    [-1, 1].forEach((sz) => {
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(shaftR + 0.011, shaftR + 0.011, 0.014, 24), this.mats.machined);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.z = sz * (houseW / 2 + 0.011);
+      g.add(collar);
+    });
+    const setScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.01, 6), this.mats.darkSteel);
+    setScrew.position.set(0, shaftR + 0.014, houseW / 2 + 0.011);
+    g.add(setScrew);
+
+    // Brass grease nipple on housing crown
+    const nip = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.0055, 0.015, 8), this.mats.yellow);
+    nip.position.set(0, houseR + 0.008, 0);
+    g.add(nip);
+    return g;
+  }
+
+  private buildHeadPulley() {
+    const headPulleyGroup = new THREE.Group();
+    headPulleyGroup.position.set(X_HEAD, Y_DRUM, 0);
+    this.headSpinGroup.rotation.x = Math.PI / 2;
+    const headGeo = new THREE.CylinderGeometry(DRUM_R, DRUM_R, DRUM_W, 36, 16);
+    const headBasePos = Float32Array.from(headGeo.attributes.position.array);
+    const headShellMesh = new THREE.Mesh(headGeo, this.mats.headLag);
+    headShellMesh.castShadow = true;
+    this.headSpinGroup.add(headShellMesh);
+    // Drive shaft: non-drive end at +0.615 m, drive end into SEW KA77 hollow-shaft gearbox at -0.89 m
+    const headShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.505, 16), this.mats.machined);
+    headShaft.position.y = -0.1375;
+    this.headSpinGroup.add(headShaft);
+    headPulleyGroup.add(this.headSpinGroup);
+    // Split-cap SNL/UCP plummer blocks seated directly ON TOP of the stepped-down 1150 mm stringers
+    [-1, 1].forEach((side) => {
+      const pb = this.createPillowBlock(PB_H, 0.032, true);
+      pb.position.set(0, 0, side * PB_Z);
+      headPulleyGroup.add(pb);
+    });
+    this.conveyor.add(headPulleyGroup);
+    this.tagPart(headPulleyGroup, 'head_pulley');
+    return { headGeo, headBasePos };
+  }
+
+  private buildTailPulley(): void {
+    const tailPulleyRoot = new THREE.Group();
+    this.tailDrumPivot.position.set(X_TAIL, Y_DRUM, 0);
+    this.tailSpinGroup.rotation.x = Math.PI / 2;
+    const tailShell = new THREE.Mesh(new THREE.CylinderGeometry(DRUM_R, DRUM_R, DRUM_W, 32), this.mats.tailPlain);
+    tailShell.castShadow = true;
+    this.tailSpinGroup.add(tailShell);
+    this.tailSpinGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.26, 16), this.mats.machined));
+    this.tailDrumPivot.add(this.tailSpinGroup);
+    tailPulleyRoot.add(this.tailDrumPivot);
+
+    // Screw take-up seated directly on top of the stepped-down 1150 mm tail stringers (y = 0.614 m).
+    // Threaded adjuster bolt runs INWARD (-X, opposite of outward) from the sliding plummer block through
+    // a welded anchor lug at x = +2.60 m, with adjusting & lock nuts seated cleanly against the fixed lug.
+    const pairs: Array<[number, THREE.Group, THREE.MeshStandardMaterial]> = [
+      [-1, this.tailAdjL, this.tailAdjMatL],
+      [1, this.tailAdjR, this.tailAdjMatR]
+    ];
+    const ANCHOR_DX = -0.4; // x = 2.60 m (on the stepped-down tail seat)
+    const SCREW_Y = -0.042;
+    pairs.forEach(([side, grp, ringMat]) => {
+      grp.position.set(X_TAIL, Y_DRUM, side * PB_Z);
+      grp.add(this.createPillowBlock(PB_H, 0.032, true));
+
+      // Inboard thrust collar on the plummer block receiving the take-up screw
+      const clevis = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.046, 0.046), this.mats.castIron);
+      clevis.position.set(-0.11, SCREW_Y, 0);
+      grp.add(clevis);
+
+      // Threaded take-up bolt pointing INWARD (-X) from the bearing block through the fixed anchor lug
+      const screwLen = 0.42;
+      const scr = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, screwLen, 14), this.mats.machined);
+      scr.rotation.z = Math.PI / 2;
+      scr.position.set(-0.11 - screwLen / 2, SCREW_Y, 0);
+      grp.add(scr);
+      // Subtle thread rings along the exposed screw shaft for crisp mechanical detail
+      for (let tx = -0.16; tx >= -0.5; tx -= 0.032) {
+        const tr = new THREE.Mesh(new THREE.TorusGeometry(0.0132, 0.0018, 6, 14), this.mats.darkSteel);
+        tr.rotation.y = Math.PI / 2;
+        tr.position.set(tx, SCREW_Y, 0);
+        grp.add(tr);
+      }
+      // Hex bolt drive head at the inward (-X) end of the adjuster screw
+      const boltHead = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.018, 6), this.mats.darkSteel);
+      boltHead.rotation.z = Math.PI / 2;
+      boltHead.position.set(-0.11 - screwLen - 0.008, SCREW_Y, 0);
+      grp.add(boltHead);
+      tailPulleyRoot.add(grp);
+
+      // Static take-up slide rails, anchor lug & adjusting nuts welded to the stepped-down stringer top
+      const fixed = new THREE.Group();
+      fixed.position.set(X_TAIL, Y_DRUM, side * PB_Z);
+      [-0.038, 0.038].forEach((dz) => {
+        const guide = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.022, 0.01), this.mats.darkSteel);
+        guide.position.set(-0.04, -PB_H + 0.011, dz);
+        fixed.add(guide);
+      });
+      const lug = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.072, 0.075), this.mats.darkSteel);
+      lug.position.set(ANCHOR_DX, -PB_H + 0.036, 0);
+      lug.castShadow = true;
+      fixed.add(lug);
+      // Primary adjusting hex nut & jam nut seated flush on either side of the anchor lug (glows in tail_skew)
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.024, 6), ringMat);
+      nut.rotation.z = Math.PI / 2;
+      nut.position.set(ANCHOR_DX - 0.024, SCREW_Y, 0);
+      const jamNut = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.016, 6), ringMat);
+      jamNut.rotation.z = Math.PI / 2;
+      jamNut.position.set(ANCHOR_DX + 0.02, SCREW_Y, 0);
+      fixed.add(nut, jamNut);
+      tailPulleyRoot.add(fixed);
+    });
+
+    // Rotary-check (RC) speed sensor bracket bolted to the +Z tail plummer block cap
+    const rcBrk = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.01, 0.095), this.mats.darkSteel);
+    rcBrk.position.set(0, 0.065, 0.048);
+    const rcBox = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.042), this.mats.yellow);
+    rcBox.position.set(0, 0.032, 0.092);
+    const rcLed = new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 12), this.rcLedMat);
+    rcLed.position.set(0, 0.066, 0.092);
+    this.tailAdjR.add(rcBrk, rcBox, rcLed);
+    this.conveyor.add(tailPulleyRoot);
+    this.tagPart(tailPulleyRoot, 'tail_pulley');
+  }
+
+  private buildCarryIdlers() {
+    const carryGroup = new THREE.Group();
+    const baseCarryGeo = new THREE.CylinderGeometry(CARRY_R, CARRY_R, CARRY_LEN, 28, 1);
+    const carryPos = Float32Array.from(baseCarryGeo.attributes.position.array);
+    const cShaftGeo = new THREE.CylinderGeometry(0.011, 0.011, CARRY_LEN + 0.05, 10);
+    const cosA = Math.cos(TROUGH_A);
+    const sinA = Math.sin(TROUGH_A);
+    const uMid = U_START + CARRY_LEN * 0.5;
+    const z0Wing = S_KNUCKLE + uMid * cosA;
+    const y0Wing = Y_BASE + uMid * sinA;
+    const zWingC = z0Wing + CARRY_R * sinA;
+    const yWingC = y0Wing - CARRY_R * cosA;
+    const uOut = U_START + CARRY_LEN + 0.022;
+    const zOut = S_KNUCKLE + uOut * cosA + CARRY_R * sinA;
+    const yOut = Y_BASE + uOut * sinA - CARRY_R * cosA;
+    const yTransom = Y_FRAME_TOP + 0.0225; // Transom bottom rests flush on top of 0.690 m C-channel flange
+    const boltGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.022, 6);
+
+    for (let i = 0; i < 9; i++) {
+      const stX = -2.4 + i * 0.6;
+      const st = new THREE.Group();
+      st.position.set(stX, 0, 0);
+      const tr = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.045, FRAME_W - 0.01), this.mats.darkSteel);
+      tr.position.set(0, yTransom, 0);
+      st.add(tr);
+      // Mounting flange hex bolts securing each carrying idler transom onto the C-channel top flange
+      [-STR_Z, STR_Z].forEach((zb) => {
+        const hb = new THREE.Mesh(boltGeo, this.mats.machined);
+        hb.position.set(0, yTransom + 0.028, zb);
+        st.add(hb);
+      });
+      const stArr: CarryRollerRef[] = [];
+      const addCR = (zPos: number, yPos: number, axisRotX: number) => {
+        const aw = new THREE.Group();
+        aw.position.set(0, yPos, zPos);
+        aw.rotation.x = axisRotX;
+        const rGeo = baseCarryGeo.clone();
+        const rMat = this.mats.roller.clone();
+        const rMesh = new THREE.Mesh(rGeo, rMat);
+        rMesh.castShadow = true;
+        aw.add(rMesh, new THREE.Mesh(cShaftGeo, this.mats.machined));
+        st.add(aw);
+        stArr.push({ mesh: rMesh, geo: rGeo, mat: rMat, flatDepth: 0, localPos: new THREE.Vector3(stX, yPos, zPos) });
+      };
+      addCR(0, Y_BASE - CARRY_R, Math.PI / 2);
+      addCR(-zWingC, yWingC, Math.PI / 2 + TROUGH_A);
+      addCR(zWingC, yWingC, Math.PI / 2 - TROUGH_A);
+      this.carryRollers.push(stArr);
+
+      const inH = Y_BASE - CARRY_R - yTransom;
+      const outH = yOut - yTransom;
+      [-S_KNUCKLE - 0.012, S_KNUCKLE + 0.012].forEach((zb) => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.032, inH, 0.016), this.mats.darkSteel);
+        b.position.set(0, yTransom + inH / 2, zb);
+        st.add(b);
+      });
+      [-zOut, zOut].forEach((zb) => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.034, outH, 0.018), this.mats.darkSteel);
+        b.position.set(0, yTransom + outH / 2, zb);
+        st.add(b);
+      });
+      carryGroup.add(st);
+    }
+    this.conveyor.add(carryGroup);
+    this.tagPart(carryGroup, 'carry_idlers');
+    return { carryPos };
+  }
+
+  private applyCarryFlatWear(obj: CarryRollerRef, depthM: number): void {
+    if (Math.abs(obj.flatDepth - depthM) < 0.0002) return;
+    obj.flatDepth = depthM;
+    const pos = obj.geo.attributes.position;
+    if (depthM <= 0.0002) {
+      (pos.array as Float32Array).set(this.baseCarryPos);
+    } else {
+      const zLimit = -(CARRY_R - depthM);
+      for (let i = 0; i < pos.count; i++) {
+        const bx = this.baseCarryPos[i * 3];
+        const by = this.baseCarryPos[i * 3 + 1];
+        const bz = this.baseCarryPos[i * 3 + 2];
+        pos.setXYZ(i, bx, by, bz < zLimit ? zLimit : bz);
+      }
+    }
+    pos.needsUpdate = true;
+    obj.geo.computeVertexNormals();
+  }
+
+  private buildReturnRollers(): void {
+    const returnGroup = new THREE.Group();
+    const crustMat = new THREE.MeshStandardMaterial({ color: 0xa38e6d, roughness: 0.94, metalness: 0.02 });
+    const crustBandGeo = new THREE.CylinderGeometry(RET_R + 0.002, RET_R + 0.002, 0.72, 20);
+    [
+      { x: TENS_X, y: Y_RET_1, isTens: true },
+      { x: RET_MID_X, y: Y_RET_2, isTens: false },
+      { x: RET_TAIL_X, y: Y_RET_3, isTens: false }
+    ].forEach((cfg) => {
+      const g = new THREE.Group();
+      g.position.set(cfg.x, cfg.y, 0);
+      const a = new THREE.Group();
+      a.rotation.x = Math.PI / 2;
+      const rMesh = new THREE.Mesh(new THREE.CylinderGeometry(RET_R, RET_R, 0.95, 24), this.mats.roller);
+      rMesh.castShadow = true;
+      // Wet carryback crust sleeve that grows around return rollers when moisture > 3%
+      const crustRing = new THREE.Mesh(crustBandGeo, crustMat);
+      crustRing.visible = false;
+      a.add(rMesh, crustRing, new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.18, 14), this.mats.machined));
+      g.add(a);
+      this.spinReturn.push({ mesh: rMesh, r: RET_R });
+      this.spinReturn.push({ mesh: crustRing, r: RET_R });
+      this.returnRollers.push(a);
+      this.retCrustMeshes.push(crustRing);
+
+      // Return roller hangers bolted under the inward-facing C-channel bottom flange (y = 0.530 m)
+      const strBotY = Y_FRAME_TOP - 0.16; // 0.530 m
+      [-STR_Z + 0.015, STR_Z - 0.015].forEach((z) => {
+        if (cfg.isTens) {
+          const guideTop = Y_FRAME_TOP - 0.016 - cfg.y;
+          const guideH = guideTop + 0.045;
+          const guide = new THREE.Mesh(new THREE.BoxGeometry(0.072, guideH, 0.028), this.mats.darkSteel);
+          guide.position.set(0, (guideTop - 0.045) / 2, z);
+          g.add(guide);
+          const slot = new THREE.Mesh(new THREE.BoxGeometry(0.02, guideH - 0.036, 0.032), this.mats.castIron);
+          slot.position.set(0, (guideTop - 0.045) / 2, z);
+          g.add(slot);
+          const block = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.068, 0.048), this.mats.castIron);
+          block.position.set(0, 0, z);
+          g.add(block);
+          const screw = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, guideH, 12), this.mats.machined);
+          screw.position.set(0, (guideTop - 0.045) / 2 + 0.01, z);
+          g.add(screw);
+          [guideTop - 0.038, guideTop - 0.014].forEach((ny) => {
+            const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.015, 6), this.mats.yellow);
+            nut.position.set(0, ny, z);
+            g.add(nut);
+          });
+        } else {
+          const dropH = Math.max(0.05, strBotY - cfg.y + 0.02);
+          const h = new THREE.Mesh(new THREE.BoxGeometry(0.048, dropH, 0.018), this.mats.darkSteel);
+          h.position.set(0, strBotY - cfg.y - dropH / 2 + 0.01, z);
+          g.add(h);
+          const foot = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.012, 0.048), this.mats.darkSteel);
+          foot.position.set(0, strBotY - cfg.y - 0.006, z);
+          g.add(foot);
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.044, 0.034), this.mats.castIron);
+          cap.position.set(0, 0, z);
+          g.add(cap);
+        }
+      });
+      returnGroup.add(g);
+    });
+
+    // Return belt cleaner (diagonal plough on clean side of return strand @ x = +0.30 m, per SP81515010)
+    {
+      const cx = 0.3;
+      const beltTopY = Y_RET_UNDER + LIFT_2 + BELT_THICK;
+      const ang = (30 * Math.PI) / 180;
+      const span = 0.84;
+      const bladeLen = span / Math.cos(ang);
+      const pl = new THREE.Group();
+      pl.position.set(cx, beltTopY, 0);
+      pl.rotation.y = ang;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.06, bladeLen), this.mats.skirtRubber);
+      blade.position.y = 0.03;
+      const holder = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.042, bladeLen + 0.02), this.mats.darkSteel);
+      holder.position.y = 0.081;
+      holder.castShadow = true;
+      pl.add(blade, holder);
+      returnGroup.add(pl);
+      // Hanger brackets welded to inner face of the C-channel webs (z = ±0.563 m) at holder height
+      [-1, 1].forEach((s) => {
+        const ex = cx + s * Math.tan(ang) * (span / 2);
+        const armY = beltTopY + 0.081;
+        const armLen = FRAME_W / 2 - 0.012 - (span / 2 - 0.01);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.024, armLen), this.mats.darkSteel);
+        arm.position.set(ex, armY, s * (span / 2 - 0.01 + armLen / 2));
+        returnGroup.add(arm);
+      });
+    }
+
+    // Rotary cleaning brush under the head end (dirty face of return strand, hung from stepped head channel)
+    {
+      const bx = X_HEAD + 0.32;
+      const bR = 0.055;
+      const bY = Y_RET_UNDER - bR - 0.002;
+      const brushMat = new THREE.MeshStandardMaterial({ color: 0x1d2229, roughness: 0.98, metalness: 0 });
+      const bAxis = new THREE.Group();
+      bAxis.position.set(bx, bY, 0);
+      bAxis.rotation.x = Math.PI / 2;
+      const brush = new THREE.Mesh(new THREE.CylinderGeometry(bR, bR, 0.86, 20, 1), brushMat);
+      bAxis.add(brush, new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, FRAME_W - 0.04, 12), this.mats.machined));
+      returnGroup.add(bAxis);
+      this.spinReturn.push({ mesh: brush, r: bR });
+      const headChanBot = Y_DRUM - PB_H - 0.11; // 0.504 m
+      [-1, 1].forEach((s) => {
+        const hang = new THREE.Mesh(new THREE.BoxGeometry(0.068, headChanBot - bY + 0.032, 0.012), this.mats.darkSteel);
+        hang.position.set(bx, (headChanBot + bY - 0.032) / 2, s * (STR_Z - 0.01));
+        const brg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.028, 16), this.mats.castIron);
+        brg.rotation.x = Math.PI / 2;
+        brg.position.set(bx, bY, s * (STR_Z - 0.03));
+        returnGroup.add(hang, brg);
+      });
+    }
+    this.conveyor.add(returnGroup);
+    this.tagPart(returnGroup, 'return_rollers');
+
+    // Bottom crossbeam carryback drop piles (flat-bottomed irregular damp silica/cullet cakes strictly ON TOP of crossbeams at X = -2.0, 0.0, +2.0)
+    const dropMat = new THREE.MeshStandardMaterial({ color: 0x9b8667, roughness: 0.95, metalness: 0.02 });
+    const dropGeo = new THREE.SphereGeometry(0.11, 16, 12);
+    const dPos = dropGeo.attributes.position as THREE.BufferAttribute;
+    for (let vi = 0; vi < dPos.count; vi++) {
+      let vx = dPos.getX(vi);
+      let vy = dPos.getY(vi);
+      let vz = dPos.getZ(vi);
+      // Flatten bottom hemisphere strictly to y = 0 so nothing protrudes below Y_CROSSBEAM
+      const yNorm = Math.max(0, (vy + 0.11) / 0.22);
+      const lump = 0.84 + 0.24 * Math.sin(vx * 36 + vz * 22) * Math.cos(vz * 19 - vx * 14);
+      vx *= 0.72 * lump;
+      vz *= 2.15 * (0.88 + 0.18 * Math.cos(vx * 28));
+      vy = Math.pow(yNorm, 1.35) * 0.068 * lump;
+      dPos.setXYZ(vi, vx, vy, vz);
+    }
+    dropGeo.computeVertexNormals();
+    [-WHEELBASE / 2, 0, WHEELBASE / 2].forEach((bx, idx) => {
+      const pile = new THREE.Mesh(dropGeo, dropMat);
+      pile.position.set(bx, Y_CROSSBEAM, idx === 1 ? -0.04 : 0.03);
+      pile.scale.set(0.01, 0.01, 0.01);
+      pile.visible = false;
+      pile.castShadow = true;
+      this.conveyor.add(pile);
+      this.bottomCrustMeshes.push(pile);
+    });
+  }
+
+  private buildSkirtboard(): void {
+    const boltGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.024, 6);
+    [-1, 1].forEach((side) => {
+      // Per SP81515010 section view: skirt support posts stand directly ON TOP of the inward-facing
+      // 1150 mm C-channel top flange (y = 0.690 m, outer edge flush with 1150 mm web), bolted via base plates.
+      const flangeTopY = Y_FRAME_TOP;
+      const postZ = STR_Z;
+      const baseT = 0.012;
+      const upH = SKIRT_Y_TOP - (flangeTopY + baseT);
+      const upY = flangeTopY + baseT + upH / 2;
+      for (let x = -2.1; x <= 2.11; x += 0.6) {
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.11, baseT, 0.075), this.mats.frame);
+        base.position.set(x, flangeTopY + baseT / 2, side * postZ);
+        this.skirtboardGroup.add(base);
+        [-0.038, 0.038].forEach((bx) => {
+          const hb = new THREE.Mesh(boltGeo, this.mats.machined);
+          hb.position.set(x + bx, flangeTopY + baseT + 0.006, side * postZ);
+          this.skirtboardGroup.add(hb);
+        });
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.055, upH, 0.05), this.mats.frame);
+        post.position.set(x, upY, side * postZ);
+        post.castShadow = true;
+        this.skirtboardGroup.add(post);
+        [1.155, 1.075].forEach((yg) => {
+          const zAtY = SKIRT_Z_SEAL + (yg - SKIRT_Y_SEAL) * Math.tan(SKIRT_ANGLE);
+          const span = postZ - 0.025 - (zAtY + 0.012);
+          const gus = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.018, span), this.mats.frame);
+          gus.position.set(x, yg, side * (zAtY + 0.012 + span / 2));
+          this.skirtboardGroup.add(gus);
+        });
+      }
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(SKIRT_LEN, 0.025, 0.055), this.mats.frame);
+      topRail.position.set(0, SKIRT_Y_TOP - 0.0125, side * postZ);
+      this.skirtboardGroup.add(topRail);
+
+      const pv = new THREE.Group();
+      pv.position.set(0, SKIRT_Y_TOP, side * SKIRT_Z_TOP);
+      pv.rotation.x = side * SKIRT_ANGLE;
+      const stPl = new THREE.Mesh(new THREE.BoxGeometry(SKIRT_LEN, SKIRT_STEEL_LEN, 0.01), this.mats.frame);
+      stPl.position.set(0, -SKIRT_STEEL_LEN / 2, side * 0.005);
+      stPl.castShadow = true;
+      pv.add(stPl);
+      const arL = new THREE.Mesh(new THREE.BoxGeometry(SKIRT_LEN - 0.04, SKIRT_STEEL_LEN - 0.01, 0.008), this.mats.ar400Liner);
+      arL.position.set(0, -SKIRT_STEEL_LEN / 2, -side * 0.004);
+      pv.add(arL);
+      const clampY = -SKIRT_STEEL_LEN + 0.048;
+      const clamp = new THREE.Mesh(new THREE.BoxGeometry(SKIRT_LEN, 0.052, 0.026), this.mats.darkSteel);
+      clamp.position.set(0, clampY, side * 0.032);
+      pv.add(clamp);
+      for (let x = -2.0; x <= 2.01; x += 0.4) {
+        const cb = new THREE.Mesh(boltGeo, this.mats.machined);
+        cb.rotation.x = Math.PI / 2;
+        cb.position.set(x, clampY, side * 0.048);
+        pv.add(cb);
+      }
+      const seal = new THREE.Mesh(new THREE.BoxGeometry(SKIRT_LEN, 0.105, 0.012), this.mats.skirtRubber);
+      seal.position.set(0, -SKIRT_SLOPE_LEN + 0.0525, side * 0.016);
+      pv.add(seal);
+      this.skirtboardGroup.add(pv);
+    });
+    this.conveyor.add(this.skirtboardGroup);
+    this.tagPart(this.skirtboardGroup, 'skirtboard');
+  }
+
+  private buildClosedLoopBelt() {
+    const rings: Array<{ x: number; y: number; nx: number; ny: number; ang?: number; tf: number; zone: 'top' | 'tail' | 'bottom' | 'head' }> = [];
+    for (let i = 0; i <= 64; i++) {
+      const x = X_HEAD + (L_CC * i) / 64;
+      rings.push({ x, y: Y_BASE, nx: 0, ny: 1, tf: troughAmtAt(x), zone: 'top' });
+    }
+    for (let i = 1; i <= 32; i++) {
+      const a = Math.PI / 2 - (Math.PI * i) / 32;
+      rings.push({
+        x: X_TAIL + Math.cos(a) * DRUM_R,
+        y: Y_DRUM + Math.sin(a) * DRUM_R,
+        nx: Math.cos(a),
+        ny: Math.sin(a),
+        ang: a,
+        tf: 0,
+        zone: 'tail'
+      });
+    }
+    for (let i = 1; i < 64; i++) {
+      rings.push({ x: X_TAIL - (L_CC * i) / 64, y: Y_DRUM - DRUM_R, nx: 0, ny: -1, tf: 0, zone: 'bottom' });
+    }
+    for (let i = 0; i <= 32; i++) {
+      const a = -Math.PI / 2 - (Math.PI * i) / 32;
+      rings.push({
+        x: X_HEAD + Math.cos(a) * DRUM_R,
+        y: Y_DRUM + Math.sin(a) * DRUM_R,
+        nx: Math.cos(a),
+        ny: Math.sin(a),
+        ang: a,
+        tf: 0,
+        zone: 'head'
+      });
+    }
+
+    const arc = [0];
+    for (let i = 1; i < rings.length; i++) {
+      arc.push(arc[i - 1] + Math.hypot(rings[i].x - rings[i - 1].x, rings[i].y - rings[i - 1].y));
+    }
+    const totalPerim = arc[arc.length - 1];
+    const uvRepeatV = 12;
+    const positions = new Float32Array(rings.length * RING_VERTS * 3);
+    const uvs = new Float32Array(rings.length * RING_VERTS * 2);
+    const indices: number[] = [];
+
+    for (let i = 0; i < rings.length; i++) {
+      const vCoord = (arc[i] / totalPerim) * uvRepeatV;
+      const baseV = i * RING_VERTS;
+      for (let k = 0; k <= W_SEGS; k++) {
+        const uCoord = k / W_SEGS;
+        uvs[(baseV + k) * 2] = uCoord;
+        uvs[(baseV + k) * 2 + 1] = vCoord;
+        const bIdx = (baseV + (W_SEGS + 1) + (W_SEGS - k)) * 2;
+        uvs[bIdx] = uCoord;
+        uvs[bIdx + 1] = vCoord;
+      }
+    }
+    for (let i = 0; i < rings.length - 1; i++) {
+      const r0 = i * RING_VERTS;
+      const r1 = (i + 1) * RING_VERTS;
+      for (let k = 0; k < RING_VERTS; k++) {
+        const kn = (k + 1) % RING_VERTS;
+        indices.push(r0 + k, r1 + k, r1 + kn, r0 + k, r1 + kn, r0 + kn);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    const mesh = new THREE.Mesh(geo, this.mats.belt);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.conveyor.add(mesh);
+    this.tagPart(mesh, 'belt');
+    return { mesh, geo, rings, totalPerim, uvRepeatV };
+  }
+
+  private buildMotors(): void {
+    const beltMotorGroup = new THREE.Group();
+    {
+      const m = new THREE.Group();
+      m.position.set(X_HEAD, Y_DRUM, -0.76);
+      m.add(new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.22), this.mats.sewBlue));
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.42, 20), this.mats.sewBlue);
+      body.rotation.z = Math.PI / 2;
+      body.position.set(0.35, 0.03, -0.02);
+      body.castShadow = true;
+      m.add(body);
+      // Cooling fins along the 4.0 kW SEW motor barrel (per SP81515010 elevation)
+      for (let f = 0; f < 8; f++) {
+        const a = (f / 8) * Math.PI * 2;
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.012, 0.022), this.mats.sewBlue);
+        fin.position.set(0.35, 0.03 + Math.sin(a) * 0.118, -0.02 + Math.cos(a) * 0.118);
+        fin.rotation.x = -a;
+        m.add(fin);
+      }
+      const tbox = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.12), this.mats.sewBlue);
+      tbox.position.set(0.28, 0.16, -0.02);
+      m.add(tbox);
+      const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.114, 0.1, 18), this.mats.darkSteel);
+      cowl.rotation.z = Math.PI / 2;
+      cowl.position.set(0.61, 0.03, -0.02);
+      m.add(cowl);
+      // Torque arm: gearbox bottom lug -> rubber-bushed link -> strut bolted to head side-frame web (-0.575)
+      const taLink = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.03), this.mats.darkSteel);
+      taLink.position.set(X_HEAD + 0.08, Y_DRUM - 0.165, -0.76);
+      const taBush = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.036, 14), this.mats.skirtRubber);
+      taBush.rotation.x = Math.PI / 2;
+      taBush.position.set(X_HEAD + 0.08, Y_DRUM - 0.175, -0.76);
+      const taStrut = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.032, 0.2), this.mats.darkSteel);
+      taStrut.position.set(X_HEAD + 0.08, Y_DRUM - 0.175, -0.67);
+      beltMotorGroup.add(m, taLink, taBush, taStrut);
+    }
+    this.conveyor.add(beltMotorGroup);
+    this.tagPart(beltMotorGroup, 'belt_motor');
+
+    const travelMotorGroup = new THREE.Group();
+    {
+      const s = 0.84;
+      const m = new THREE.Group();
+      m.position.set(-WHEELBASE / 2, WHEEL_Y, -0.92);
+      m.add(new THREE.Mesh(new THREE.BoxGeometry(0.22 * s, 0.24 * s, 0.18 * s), this.mats.sewBlue));
+      const bodyH = 0.4 * s;
+      const bodyY = 0.14 * s + bodyH / 2;
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.105 * s, 0.105 * s, bodyH, 20), this.mats.sewBlue);
+      body.position.set(0, bodyY, 0);
+      body.castShadow = true;
+      m.add(body);
+      for (let f = 0; f < 8; f++) {
+        const a = (f / 8) * Math.PI * 2;
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.012 * s, bodyH * 0.85, 0.022 * s), this.mats.sewBlue);
+        fin.position.set(Math.sin(a) * 0.11 * s, bodyY, Math.cos(a) * 0.11 * s);
+        fin.rotation.y = a;
+        m.add(fin);
+      }
+      const tbox = new THREE.Mesh(new THREE.BoxGeometry(0.11 * s, 0.12 * s, 0.08 * s), this.mats.sewBlue);
+      tbox.position.set(0, bodyY + 0.02, -0.12 * s);
+      m.add(tbox);
+      const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.102 * s, 0.106 * s, 0.09 * s, 18), this.mats.darkSteel);
+      cowl.position.set(0, bodyY + bodyH / 2 + 0.045 * s, 0);
+      m.add(cowl);
+      // Torque-arm reaction bracket anchoring travel gearbox cleanly to the -Z main C-channel web
+      const tArm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.028, 0.35), this.mats.darkSteel);
+      tArm.position.set(-WHEELBASE / 2 + 0.06, 0.56, -0.75);
+      const tDrop = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.27, 0.024), this.mats.darkSteel);
+      tDrop.position.set(-WHEELBASE / 2 + 0.06, 0.425, -0.92);
+      travelMotorGroup.add(m, tArm, tDrop);
+    }
+    this.conveyor.add(travelMotorGroup);
+    this.tagPart(travelMotorGroup, 'travel_motor');
+  }
+
+  private buildGuidesAndTrc(): void {
+    const guidesTrcGroup = new THREE.Group();
+    const trcHousingMat = new THREE.MeshStandardMaterial({ color: 0x2c333c, metalness: 0.45, roughness: 0.52 });
+    const trcCoverMat = new THREE.MeshStandardMaterial({ color: 0x3b444f, metalness: 0.52, roughness: 0.48 });
+    const trcRollerMat = new THREE.MeshStandardMaterial({ map: makeRollerTexture('#c2cbd4', '#9aa3ae', 3), metalness: 0.88, roughness: 0.24 });
+    const trcBootMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, metalness: 0.05, roughness: 0.9 });
+    const boltGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.024, 6);
+
+    [-2.55, 2.48].forEach((x) => {
+      [-0.43, 0.43].forEach((z) => {
+        // Small Ø38x130 belt edge guide roller (SP81515010 right detail): post bolted on 0.690 m stringer flange
+        const sg = Math.sign(z);
+        const postZ = STR_Z;
+        const postH = Y_BASE + 0.01 - Y_FRAME_TOP;
+        const gBase = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.01, 0.068), this.mats.darkSteel);
+        gBase.position.set(x, Y_FRAME_TOP + 0.005, sg * postZ);
+        guidesTrcGroup.add(gBase);
+        const gPost = new THREE.Mesh(new THREE.BoxGeometry(0.042, postH, 0.042), this.mats.darkSteel);
+        gPost.position.set(x, Y_FRAME_TOP + postH / 2, sg * postZ);
+        guidesTrcGroup.add(gPost);
+        const armSpan = postZ + 0.021 - (Math.abs(z) - 0.02);
+        const brk = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.024, armSpan), this.mats.darkSteel);
+        brk.position.set(x, Y_BASE + 0.01, sg * (Math.abs(z) - 0.02 + armSpan / 2));
+        guidesTrcGroup.add(brk);
+        const gr = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.13, 12), this.mats.machined);
+        gr.position.set(x, Y_BASE + 0.08, z);
+        guidesTrcGroup.add(gr);
+        this.guideRollers.push(gr);
+      });
+    });
+
+    // Pull-Rope Emergency Switch (RSW) & red trip cord mounted cleanly outboard of +Z C-channel web (SP81515010 left detail)
+    {
+      const ropeZ = FRAME_W / 2 + 0.105; // 0.680 m (clears 1945 mm cable mast at +0.613..0.641 m)
+      const ropeY = Y_FRAME_TOP + 0.065; // 0.755 m
+      const rswBrk = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.016, 0.12), this.mats.darkSteel);
+      rswBrk.position.set(-0.22, Y_FRAME_TOP - 0.03, FRAME_W / 2 + 0.06);
+      guidesTrcGroup.add(rswBrk);
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.07), this.mats.yellow);
+      sw.position.set(-0.22, Y_FRAME_TOP + 0.033, ropeZ - 0.01);
+      guidesTrcGroup.add(sw);
+      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 5.04, 8), this.mats.red);
+      rope.rotation.z = Math.PI / 2;
+      rope.position.set(-0.04, ropeY, ropeZ);
+      guidesTrcGroup.add(rope);
+      // Rope end anchors + intermediate guide eyes bolted directly to the outer web of the +Z C-channel
+      [-2.56, -1.18, 1.18, 2.48].forEach((ex) => {
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.012, ropeZ - FRAME_W / 2 + 0.012), this.mats.darkSteel);
+        plate.position.set(ex, Y_FRAME_TOP - 0.006, FRAME_W / 2 + (ropeZ - FRAME_W / 2) / 2);
+        guidesTrcGroup.add(plate);
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, ropeY - Y_FRAME_TOP, 8), this.mats.machined);
+        stem.position.set(ex, Y_FRAME_TOP + (ropeY - Y_FRAME_TOP) / 2, ropeZ);
+        guidesTrcGroup.add(stem);
+        const eye = new THREE.Mesh(new THREE.TorusGeometry(0.01, 0.003, 8, 14), this.mats.machined);
+        eye.rotation.y = Math.PI / 2;
+        eye.position.set(ex, ropeY, ropeZ);
+        guidesTrcGroup.add(eye);
+      });
+    }
+
+    ([-1, 1] as const).forEach((side) => {
+      // Per SP81515010 / M005325 Rev B TRC installation detail: switch stands directly ON TOP of the
+      // inward-facing white C-channel top flange (y = 0.690 m, |z| = 0.5375 m), arm reaching the 35° belt edge.
+      const swRoot = new THREE.Group();
+      swRoot.position.set(TRC_X, Y_FRAME_TOP, side * STR_Z);
+
+      const basePl = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.012, 0.072), this.mats.darkSteel);
+      basePl.position.set(0, 0.006, 0);
+      basePl.castShadow = true;
+      swRoot.add(basePl);
+
+      [
+        [-0.058, -0.024],
+        [0.058, -0.024],
+        [-0.058, 0.024],
+        [0.058, 0.024]
+      ].forEach(([bx, bz]) => {
+        const b = new THREE.Mesh(boltGeo, this.mats.machined);
+        b.position.set(bx, 0.018, bz);
+        swRoot.add(b);
+      });
+
+      const house = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.148, 0.068), trcHousingMat);
+      house.position.set(0, 0.086, 0);
+      house.castShadow = true;
+      swRoot.add(house);
+
+      const cover = new THREE.Mesh(new THREE.BoxGeometry(0.096, 0.134, 0.012), trcCoverMat);
+      cover.position.set(0, 0.086, side * 0.04);
+      swRoot.add(cover);
+
+      [
+        [-0.036, 0.05],
+        [0.036, 0.05],
+        [-0.036, -0.05],
+        [0.036, -0.05]
+      ].forEach(([sx, sy]) => {
+        const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.01, 8), this.mats.machined);
+        sc.rotation.x = Math.PI / 2;
+        sc.position.set(sx, 0.086 + sy, side * 0.048);
+        swRoot.add(sc);
+      });
+
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.003), this.mats.machined);
+      plate.position.set(0, 0.1, side * 0.048);
+      swRoot.add(plate);
+
+      const gland = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, 0.028, 12), this.mats.machined);
+      gland.rotation.z = Math.PI / 2;
+      gland.position.set(0.068, 0.045, 0);
+      swRoot.add(gland);
+
+      const conduit = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.05, 10), trcBootMat);
+      conduit.rotation.z = Math.PI / 2;
+      conduit.position.set(0.104, 0.045, 0);
+      swRoot.add(conduit);
+
+      const beaconMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x052e16, roughness: 0.25 });
+      const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.024, 14), beaconMat);
+      beacon.position.set(0.036, 0.14, side * 0.049);
+      beacon.rotation.x = Math.PI / 2;
+      swRoot.add(beacon);
+
+      const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.026, 20), this.mats.machined);
+      turret.position.set(0, 0.173, 0);
+      swRoot.add(turret);
+
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.008, 20), this.mats.yellow);
+      bezel.position.set(0, 0.163, 0);
+      swRoot.add(bezel);
+
+      for (let b = 0; b < 3; b++) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(0.02 - b * 0.002, 0.005, 8, 18), trcBootMat);
+        rib.rotation.x = Math.PI / 2;
+        rib.position.set(0, 0.19 + b * 0.01, 0);
+        swRoot.add(rib);
+      }
+
+      // Rotating trigger pivot & crank arm rising cleanly from turret (y=0.896, z=±0.5375) to belt wing edge (y=1.043, z=±0.357)
+      const pv = new THREE.Group();
+      pv.position.set(0, 0.206, 0);
+
+      const pointer = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.008, 0.04), this.mats.red);
+      pointer.position.set(0, -0.02, side * 0.018);
+      pv.add(pointer);
+
+      const armHub = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.028, 16), this.mats.darkSteel);
+      armHub.position.set(0, 0.014, 0);
+      pv.add(armHub);
+
+      // Diagonal arm from hub (0, 0.015, 0) up & inward to roller base (0, 0.09, -side * 0.115)
+      const armDz = 0.115;
+      const armDy = 0.075;
+      const armLen = Math.hypot(armDz, armDy);
+      const armStem = new THREE.Mesh(new THREE.BoxGeometry(0.02, armLen, 0.016), this.mats.darkSteel);
+      armStem.position.set(0, 0.015 + armDy * 0.5, -side * (armDz * 0.5));
+      armStem.rotation.x = -side * Math.atan2(armDz, armDy);
+      pv.add(armStem);
+
+      const rollerMount = new THREE.Group();
+      // Feeler roller sits right outside the 35° belt wing edge, normal to the wing plane (SP81515010 center detail)
+      rollerMount.position.set(0, 0.158, -side * 0.162);
+      rollerMount.rotation.x = -side * TROUGH_A;
+
+      const rollerSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.165, 22), trcRollerMat);
+      rollerSleeve.castShadow = true;
+      rollerMount.add(rollerSleeve);
+      [-0.083, 0.083].forEach((cy) => {
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.008, 18), this.mats.machined);
+        cap.position.y = cy;
+        rollerMount.add(cap);
+        const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.004, 16), trcBootMat);
+        seal.position.y = cy + Math.sign(cy) * 0.005;
+        rollerMount.add(seal);
+      });
+      rollerMount.add(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.205, 12), this.mats.machined));
+      const topNut = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.012, 6), this.mats.machined);
+      topNut.position.y = 0.098;
+      rollerMount.add(topNut);
+
+      pv.add(rollerMount);
+      swRoot.add(pv);
+      guidesTrcGroup.add(swRoot);
+      this.trcArms.push({ pivot: pv, rollerMesh: rollerSleeve, beaconMat, side, x: TRC_X });
+    });
+    this.conveyor.add(guidesTrcGroup);
+    this.tagPart(guidesTrcGroup, 'guides_trc');
+  }
+
+  private buildChute(): void {
+    const makeHopper = (wTX: number, wTZ: number, wBX: number, wBZ: number, yT: number, yB: number) => {
+      const xt = wTX / 2;
+      const zt = wTZ / 2;
+      const xb = wBX / 2;
+      const zb = wBZ / 2;
+      const v = [
+        -xt, yT, zt, -xb, yB, zb, xb, yB, zb, -xt, yT, zt, xb, yB, zb, xt, yT, zt,
+        xt, yT, -zt, xb, yB, -zb, -xb, yB, -zb, xt, yT, -zt, -xb, yB, -zb, -xt, yT, -zt,
+        xt, yT, zt, xb, yB, zb, xb, yB, -zb, xt, yT, zt, xb, yB, -zb, xt, yT, -zt,
+        -xt, yT, -zt, -xb, yB, -zb, -xb, yB, zb, -xt, yT, -zt, -xb, yB, zb, -xt, yT, zt
+      ];
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+      g.computeVertexNormals();
+      return g;
+    };
+    this.chuteGroup.add(new THREE.Mesh(makeHopper(0.96, 0.86, 0.58, 0.46, 2.05, 1.48), this.mats.chuteSteel));
+    this.chuteGroup.add(new THREE.Mesh(makeHopper(0.93, 0.83, 0.555, 0.435, 2.03, 1.49), this.mats.ar400Liner));
+    this.chuteGroup.add(new THREE.Mesh(makeHopper(0.58, 0.46, 0.58, 0.46, 1.48, 1.24), this.mats.chuteSteel));
+    [-0.232, 0.232].forEach((zs) => {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.055, 0.008), this.mats.skirtRubber);
+      c.position.set(0, 1.215, zs);
+      this.chuteGroup.add(c);
+    });
+    [-0.292, 0.292].forEach((xs) => {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.055, 0.46), this.mats.skirtRubber);
+      c.position.set(xs, 1.215, 0);
+      this.chuteGroup.add(c);
+    });
+    this.root.add(this.chuteGroup);
+    this.tagPart(this.chuteGroup, 'skirtboard');
+  }
+
+  // ===========================================================================
+  // CONTINUUM MASS-FLOW BURDEN & DEM KINEMATICS
+  // ===========================================================================
+  private beltSurfaceY(z: number, lx: number, sShift = 0): number {
+    const az = Math.abs(z - sShift);
+    const tf = troughAmtAt(lx);
+    return Y_BELT_TOP + (az > S_KNUCKLE ? (az - S_KNUCKLE) * Math.tan(tf * TROUGH_A) : 0);
+  }
+
+  private getBulkDensity(): number {
+    const culletFrac = Math.max(0, Math.min(1, this.env.culletRatio / 100));
+    const moistFrac = Math.max(0, Math.min(1, this.env.moisture / 25));
+    return (1460 + 220 * culletFrac) * (1 + 0.16 * moistFrac);
+  }
+
+  private computeStreamSlice(areaM2: number, lx: number, moistFrac: number, culletFrac: number): { w: number; hC: number } {
+    if (areaM2 <= 1e-4) return { w: 0.04, hC: 0 };
+    const inSkirt = smoothstep(0, 1, (SKIRT_LEN * 0.5 + 0.22 - Math.abs(lx)) / 0.22);
+    const wMaxFree = 0.285; // stays strictly well inside pulley face & belt edges (zero edge overflow)
+    const wMaxSkirt = SKIRT_Z_SEAL - 0.012;
+    const wCap = wMaxFree * (1 - inSkirt) + wMaxSkirt * inSkirt;
+    const areaRatio = Math.min(1.8, areaM2 / 0.022);
+    const wSpread = (0.045 + Math.pow(areaRatio, 0.72) * 0.24) * (1.04 - moistFrac * 0.15 + culletFrac * 0.06);
+    const w = Math.min(wCap, wSpread);
+    const hC = Math.min(0.13, areaM2 / Math.max(0.06, 1.24 * w));
+    return { w, hC };
+  }
+
+  private evalStreamTopY(lx: number, z: number, sShift = 0): number {
+    const baseY = this.beltSurfaceY(z, lx, sShift);
+    const kf = Math.max(0, Math.min(STREAM_BELT_NX - 1.0001, (lx - X_HEAD) / STREAM_DX));
+    const k0 = Math.floor(kf);
+    const frac = kf - k0;
+    const w = this.streamHalfW[k0] * (1 - frac) + this.streamHalfW[k0 + 1] * frac;
+    const hC = this.streamCrownH[k0] * (1 - frac) + this.streamCrownH[k0 + 1] * frac;
+    if (hC <= 1e-4 || w <= 1e-4) return baseY;
+    const u = (z - sShift) / w;
+    if (Math.abs(u) >= 1) return baseY;
+    return baseY + hC * Math.pow(1 - u * u, 1.25);
+  }
+
+  private initStream(): void {
+    const rho = this.getBulkDensity();
+    const qVol = ((this.env.feedRate * 1000) / 3600) / rho;
+    const steadyA = qVol / Math.max(0.25, Math.abs(this.env.beltSpeed));
+    for (let k = 0; k < STREAM_BELT_NX; k++) {
+      const lx = X_HEAD + k * STREAM_DX;
+      this.streamArea[k] = steadyA * smoothstep(-0.24, 0.16, lx);
+    }
+    this.updateStreamContinuum(0.016, 0);
+  }
+
+  /** Advance calm fine-sand continuum along the belt AND seamlessly around the CEMA parabolic discharge waterfall. */
+  private updateStreamContinuum(dt: number, elapsed: number): void {
+    const cx = this.conveyor.position.x;
+    const culletFrac = Math.max(0, Math.min(1, this.env.culletRatio / 100));
+    const moistFrac = Math.max(0, Math.min(1, (this.env.moisture - 0.5) / 22));
+    const rho = this.getBulkDensity();
+    const vBelt = this.env.beltSpeed;
+    const vAbs = Math.abs(vBelt);
+    const qVol = vAbs > 0.04 ? ((this.env.feedRate * 1000) / 3600) / rho : 0;
+    const chuteLx = -cx;
+
+    const cflSteps = Math.max(1, Math.min(8, Math.ceil((vAbs * dt) / (STREAM_DX * 0.65))));
+    const aDt = dt / cflSteps;
+    const sigma = 0.16;
+    let wSum = 0;
+    for (let k = 0; k < STREAM_BELT_NX; k++) {
+      const dx = X_HEAD + k * STREAM_DX - chuteLx;
+      if (Math.abs(dx) < 0.42) wSum += Math.exp(-(dx * dx) / (2 * sigma * sigma)) * STREAM_DX;
+    }
+    wSum = Math.max(0.12, wSum);
+
+    for (let s = 0; s < cflSteps; s++) {
+      const courant = (vAbs * aDt) / STREAM_DX;
+      if (vBelt >= 0) {
+        for (let k = 0; k < STREAM_BELT_NX; k++) {
+          const leftA = k > 0 ? this.streamArea[k - 1] : 0;
+          this.streamAreaNext[k] = this.streamArea[k] - courant * (this.streamArea[k] - leftA);
+        }
+      } else {
+        for (let k = 0; k < STREAM_BELT_NX; k++) {
+          const rightA = k < STREAM_BELT_NX - 1 ? this.streamArea[k + 1] : 0;
+          this.streamAreaNext[k] = this.streamArea[k] - courant * (this.streamArea[k] - rightA);
+        }
+      }
+      for (let k = 0; k < STREAM_BELT_NX; k++) {
+        const dx = X_HEAD + k * STREAM_DX - chuteLx;
+        const src = Math.abs(dx) < 0.42 ? (qVol / wSum) * Math.exp(-(dx * dx) / (2 * sigma * sigma)) * aDt : 0;
+        this.streamArea[k] = Math.max(0, Math.min(0.064, this.streamAreaNext[k] + src));
+      }
+    }
+
+    // Update belt slice profiles & total live belt mass (kg)
+    let totalVol = 0;
+    for (let k = 0; k < STREAM_BELT_NX; k++) {
+      const lx = X_HEAD + k * STREAM_DX;
+      totalVol += this.streamArea[k] * STREAM_DX;
+      const { w, hC } = this.computeStreamSlice(this.streamArea[k], lx, moistFrac, culletFrac);
+      this.streamHalfW[k] = w;
+      this.streamCrownH[k] = hC;
+    }
+    this.lastBedLoadKg = totalVol * rho;
+
+    // Order stations in flow direction so the 18 parabolic waterfall stations append seamlessly to the active discharge end!
+    const fwd = vBelt >= 0;
+    let sArc = 0;
+    let prevX = fwd ? X_HEAD : X_TAIL;
+    let prevY = Y_BELT_TOP;
+
+    for (let s = 0; s < STREAM_BELT_NX; s++) {
+      const k = fwd ? s : STREAM_BELT_NX - 1 - s;
+      const lx = X_HEAD + k * STREAM_DX;
+      const w = this.streamHalfW[k];
+      const hC = this.streamCrownH[k];
+      const sShift = this.getBeltArcShift(lx, elapsed);
+      const tf = troughAmtAt(lx);
+      if (s > 0) sArc += Math.hypot(lx - prevX, Y_BELT_TOP - prevY);
+      prevX = lx;
+      prevY = Y_BELT_TOP;
+      for (let j = 0; j < STREAM_NZ; j++) {
+        const uNorm = j / (STREAM_NZ - 1);
+        const u = -1 + uNorm * 2;
+        const z = sShift + u * w;
+        const az = Math.abs(u * w);
+        const yBelt = Y_BELT_TOP + (az > S_KNUCKLE ? (az - S_KNUCKLE) * Math.tan(tf * TROUGH_A) : 0);
+        const dome = Math.pow(Math.max(0, 1 - u * u), 1.25);
+        const y = yBelt + hC * dome + (hC > 0.002 ? 0.001 : -0.016);
+        const vIdx = s * STREAM_NZ + j;
+        this.streamPos[vIdx * 3] = lx;
+        this.streamPos[vIdx * 3 + 1] = y;
+        this.streamPos[vIdx * 3 + 2] = z;
+        this.streamUv[vIdx * 2] = uNorm;
+        this.streamUv[vIdx * 2 + 1] = sArc * 2.8;
+      }
+    }
+
+    // Exact CEMA discharge trajectory: wrap around curved pulley until g*cos(theta) = v^2/R, then launch tangentially!
+    const endK = fwd ? STREAM_BELT_NX - 1 : 0;
+    const endX = fwd ? X_TAIL : X_HEAD;
+    const endW = this.streamHalfW[endK];
+    const endH = this.streamCrownH[endK];
+    const endShift = this.getBeltArcShift(endX, elapsed);
+    const vLaunch = Math.max(0.08, vAbs);
+    const dir = fwd ? 1 : -1;
+    const R_WRAP = R_PULLEY_OUT + 0.002;
+    const cosDetach = Math.min(1, (vLaunch * vLaunch) / (9.81 * R_WRAP));
+    const thetaDetach = Math.acos(cosDetach); // 0° if v >= 1.46 m/s; up to ~88° when v < 0.3 m/s (never clips pulley!)
+    const wrapSegs = thetaDetach > 0.05 ? Math.max(2, Math.min(9, Math.round((thetaDetach / (Math.PI * 0.5)) * 8))) : 0;
+    const fallSegs = STREAM_FALL_NX - wrapSegs;
+    const xD = endX + dir * R_WRAP * Math.sin(thetaDetach);
+    const yD = Y_DRUM + R_WRAP * Math.cos(thetaDetach);
+    const vxD = dir * vLaunch * Math.cos(thetaDetach);
+    const vyD = -vLaunch * Math.sin(thetaDetach);
+    const dropH = Math.max(0.05, yD - 0.05);
+    const tMaxFall = (vyD + Math.sqrt(vyD * vyD + 2 * 9.81 * dropH)) / 9.81;
+
+    for (let m = 1; m <= STREAM_FALL_NX; m++) {
+      const s = STREAM_BELT_NX - 1 + m;
+      const activeFall = vAbs > 0.04 && endH > 0.002;
+      let cxFall = endX;
+      let cyFall = Y_BELT_TOP;
+      let nxF = 0;
+      let nyF = 1;
+      let hFall = 0;
+      let wFall = 0.02;
+
+      if (activeFall) {
+        if (m <= wrapSegs) {
+          // Clinging smoothly to the outer belt surface around the curved pulley face
+          const theta = (m / wrapSegs) * thetaDetach;
+          cxFall = endX + dir * R_WRAP * Math.sin(theta);
+          cyFall = Y_DRUM + R_WRAP * Math.cos(theta);
+          nxF = dir * Math.sin(theta);
+          nyF = Math.cos(theta);
+          hFall = endH;
+          wFall = endW;
+        } else {
+          // Free-fall tangential CEMA parabola after detachment angle thetaDetach
+          const f = (m - wrapSegs) / fallSegs;
+          const t = f * tMaxFall;
+          cxFall = xD + vxD * t;
+          cyFall = yD + vyD * t - 0.5 * 9.81 * t * t;
+          // Radial non-penetration safety clamp so slow streams can never intersect the drum
+          if (cyFall > Y_DRUM - R_WRAP) {
+            const dxC = cxFall - endX;
+            const dyC = cyFall - Y_DRUM;
+            const distC = Math.hypot(dxC, dyC);
+            if (distC < R_WRAP && distC > 1e-5) {
+              cxFall = endX + (dxC / distC) * R_WRAP;
+              cyFall = Y_DRUM + (dyC / distC) * R_WRAP;
+            }
+          }
+          const vxF = vxD;
+          const vyF = vyD - 9.81 * t;
+          const vMag = Math.hypot(vxF, vyF);
+          nxF = (-vyF / vMag) * dir;
+          nyF = (vxF / vMag) * dir;
+          const feather = 1 - smoothstep(0.72, 1.0, f);
+          hFall = endH * (vLaunch / Math.max(0.08, vMag)) * feather;
+          wFall = endW * (1 + f * 0.08);
+        }
+      }
+
+      sArc += Math.hypot(cxFall - prevX, cyFall - prevY);
+      prevX = cxFall;
+      prevY = cyFall;
+
+      for (let j = 0; j < STREAM_NZ; j++) {
+        const uNorm = j / (STREAM_NZ - 1);
+        const u = -1 + uNorm * 2;
+        const z = endShift + u * wFall;
+        const dome = Math.pow(Math.max(0, 1 - u * u), 1.25);
+        const thick = hFall * dome;
+        const vIdx = s * STREAM_NZ + j;
+        this.streamPos[vIdx * 3] = cxFall + nxF * thick;
+        this.streamPos[vIdx * 3 + 1] = activeFall ? cyFall + nyF * thick : Y_BELT_TOP - 0.018;
+        this.streamPos[vIdx * 3 + 2] = z;
+        this.streamUv[vIdx * 2] = uNorm;
+        this.streamUv[vIdx * 2 + 1] = sArc * 2.8;
+      }
+    }
+
+    this.streamGeo.attributes.position.needsUpdate = true;
+    this.streamGeo.attributes.uv.needsUpdate = true;
+    if ((this.streamNormTick++ % 3) === 0) {
+      this.streamGeo.computeVertexNormals();
+    }
+
+    if (this.renderMode === 'thermal') {
+      tempToFlir(this.env.matTemp, this.streamMat.color);
+    } else {
+      this.streamMat.color.copy(this.wetSandDryCol).lerp(this.wetSandDarkCol, moistFrac);
+      this.streamMat.roughness = 0.96 - moistFrac * 0.44;
+    }
+  }
+
+  private spawnInChute(i: number, rndY = false): void {
+    const flowNorm = Math.max(0.1, Math.min(1, this.env.feedRate / 150));
+    const spreadScale = 0.26 + 0.46 * Math.sqrt(flowNorm);
+    const y = rndY ? 1.04 + Math.random() * 0.86 : 1.72 + Math.random() * 0.18;
+    const t = Math.max(0, Math.min(1, (y - 1.48) / 0.57));
+    this.px[i] = (Math.random() - 0.5) * 2 * (0.16 + t * 0.11) * spreadScale;
+    this.py[i] = y;
+    this.pz[i] = (Math.random() - 0.5) * 2 * (0.14 + t * 0.11) * spreadScale;
+    this.vx[i] = this.env.beltSpeed * 0.35 + (Math.random() - 0.5) * 0.03;
+    this.vy[i] = -(0.55 + flowNorm * 0.45) - Math.random() * 0.18;
+    this.vz[i] = (Math.random() - 0.5) * 0.025;
+    this.pStateArr[i] = 0;
+    this.floorAge[i] = 0;
+    if (i >= N_SAND) {
+      const ci = i - N_SAND;
+      this.wx[ci] = (Math.random() - 0.5) * 1.6;
+      this.wy[ci] = (Math.random() - 0.5) * 1.6;
+      this.wz[ci] = (Math.random() - 0.5) * 1.6;
+    }
+  }
+
+  private initDEM(): void {
+    const flowNorm = Math.max(0.08, Math.min(1, this.env.feedRate / 150));
+    const initActive = Math.round(N_TOTAL * flowNorm);
+    const initCullet = Math.min(N_CULLET, Math.round(initActive * (this.env.culletRatio / 100)));
+    const initSand = Math.min(N_SAND, initActive - initCullet);
+    this.prevActiveSand = initSand;
+    this.prevActiveCullet = initCullet;
+
+    for (let i = 0; i < N_TOTAL; i++) {
+      const isC = i >= N_SAND;
+      this.scArr[i] = isC ? 0.65 + Math.random() * 0.5 : 0.65 + Math.random() * 0.5;
+      this.rad[i] = (isC ? 0.008 : 0.0045) * this.scArr[i];
+      this.layerFrac[i] = Math.random();
+      if (isC) {
+        const ci = i - N_SAND;
+        this.qx[ci] = 0;
+        this.qy[ci] = 0;
+        this.qz[ci] = 0;
+        this.qw[ci] = 1;
+      }
+      const r = Math.random();
+      if (r < 0.74) {
+        const lx = -0.15 + Math.random() * (X_TAIL + 0.15);
+        const kf = Math.max(0, Math.min(STREAM_BELT_NX - 1.0001, (lx - X_HEAD) / STREAM_DX));
+        const hw = Math.max(0.09, this.streamHalfW[Math.floor(kf)] * 0.9);
+        const u = (Math.random() + Math.random() - 1) * hw;
+        this.px[i] = lx;
+        this.pz[i] = u;
+        this.py[i] = this.evalStreamTopY(lx, u, 0) + this.rad[i] * 0.6 + this.layerFrac[i] * 0.006;
+        this.vx[i] = this.env.beltSpeed;
+        this.vy[i] = 0;
+        this.vz[i] = 0;
+        this.pStateArr[i] = 1;
+      } else if (r < 0.88) {
+        const tFall = Math.random() * 0.41;
+        const hw = Math.max(0.09, this.streamHalfW[STREAM_BELT_NX - 1] * 0.9);
+        const z = (Math.random() + Math.random() - 1) * hw;
+        this.px[i] = X_TAIL + this.env.beltSpeed * tFall;
+        this.py[i] = Y_BELT_TOP + 0.015 - 0.5 * 9.81 * tFall * tFall;
+        this.pz[i] = z;
+        this.vx[i] = this.env.beltSpeed;
+        this.vy[i] = -9.81 * tFall;
+        this.vz[i] = 0;
+        this.pStateArr[i] = 2;
+      } else {
+        this.spawnInChute(i, true);
+      }
+    }
+  }
+
+  private emitSmoke(x: number, y: number, z: number): void {
+    this.smokeActive = true;
+    const s = this.smokePool[this.smokeCur++ % NUM_SMOKE];
+    s.x = x + (Math.random() - 0.5) * 0.08;
+    s.y = y;
+    s.z = z + (Math.random() - 0.5) * 0.08;
+    s.vx = (Math.random() - 0.5) * 0.16;
+    s.vy = 0.45 + Math.random() * 0.4;
+    s.vz = (Math.random() - 0.5) * 0.16;
+    s.life = 0;
+    s.max = 0.85 + Math.random() * 0.6;
+  }
+
+  private emitSpark(x: number, y: number, z: number, dx = 0): void {
+    this.sparkActive = true;
+    const p = this.sparkPool[this.sparkCur++ % NUM_SPARKS];
+    p.x = x;
+    p.y = y;
+    p.z = z;
+    p.vx = dx + (Math.random() - 0.5) * 1.4;
+    p.vy = 0.45 + Math.random() * 1.2;
+    p.vz = (Math.random() - 0.5) * 1.1;
+    p.life = 0;
+    p.max = 0.25 + Math.random() * 0.25;
+  }
+
+  private getBeltArcShift(x: number, elapsed: number): number {
+    let s = 0;
+    if (this.faults.active === 'tail_skew') {
+      const diffMM = this.faults.tail_skew.dxR - this.faults.tail_skew.dxL;
+      const driftSign = -Math.sign(diffMM);
+      const mag = Math.min(0.072, (Math.abs(diffMM) / 80) * 0.072);
+      const uTail = Math.max(0, Math.min(1, (x - X_HEAD) / L_CC));
+      s = driftSign * mag * (0.18 + 0.82 * uTail);
+    } else if (this.faults.active === 'head_wear') {
+      const wN = this.faults.head_wear.sev / 100;
+      const uHead = Math.max(0, Math.min(1, (X_TAIL - x) / L_CC));
+      s =
+        this.faults.head_wear.profile === 'asym'
+          ? -0.068 * wN * (0.25 + 0.75 * uHead)
+          : Math.sin(elapsed * 1.45 - x * 0.4) * (0.048 * wN) * (0.25 + 0.75 * uHead);
+    } else if (this.faults.active === 'mis') {
+      const maxShift = (this.faults.mis.sev / 100) * 0.072 * this.faults.mis.dir;
+      const bow = Math.cos(Math.min(1, Math.abs(x) / 3.0) * (Math.PI / 2));
+      s = maxShift * (0.19 + 0.81 * bow);
+    } else if (this.faults.active === 'guide') {
+      const vAbs = Math.abs(this.env.beltSpeed);
+      const amp = (this.faults.guide.front && this.faults.guide.back ? 0.07 : 0.048) * Math.min(1, 0.35 + vAbs / 1.25);
+      s = Math.sin(elapsed * 1.15 - x * 0.35) * amp;
+    }
+    return Math.max(-0.072, Math.min(0.072, s));
+  }
+
+  private sampleRailElevation(xWorld: number, isLeft: boolean): number {
+    if (this.faults.active !== 'rail') return 0;
+    if (this.faults.rail.side === 'left' && !isLeft) return 0;
+    if (this.faults.rail.side === 'right' && isLeft) return 0;
+    const amp = (this.faults.rail.sev / 100) * 0.0085;
+    return amp * (0.6 * Math.sin(xWorld * 7.5 + (isLeft ? 0 : 1.7)) + 0.4 * Math.sin(xWorld * 16.5));
+  }
+
+  private evalReturnLift(x: number): number {
+    const pts = [{ x: X_HEAD, l: 0 }];
+    if (!(this.faults.active === 'ret' && this.faults.ret.miss[0])) pts.push({ x: TENS_X, l: LIFT_1 });
+    if (!(this.faults.active === 'ret' && this.faults.ret.miss[1])) pts.push({ x: RET_MID_X, l: LIFT_2 });
+    if (!(this.faults.active === 'ret' && this.faults.ret.miss[2])) pts.push({ x: RET_TAIL_X, l: LIFT_3 });
+    pts.push({ x: X_TAIL, l: 0 });
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (x >= pts[i].x && x <= pts[i + 1].x) {
+        const t = (x - pts[i].x) / (pts[i + 1].x - pts[i].x);
+        return pts[i].l + t * (pts[i + 1].l - pts[i].l);
+      }
+    }
+    return 0;
+  }
+
+  private evalReturnSag(x: number, elapsed: number): number {
+    if (this.faults.active !== 'ret') return 0;
+    const supports = [X_HEAD];
+    if (!this.faults.ret.miss[0]) supports.push(TENS_X);
+    if (!this.faults.ret.miss[1]) supports.push(RET_MID_X);
+    if (!this.faults.ret.miss[2]) supports.push(RET_TAIL_X);
+    supports.push(X_TAIL);
+    let xL = X_HEAD;
+    let xR = X_TAIL;
+    for (let i = 0; i < supports.length - 1; i++) {
+      if (x >= supports[i] && x <= supports[i + 1]) {
+        xL = supports[i];
+        xR = supports[i + 1];
+        break;
+      }
+    }
+    const L = xR - xL;
+    if (L <= 2.15) return 0;
+    const maxSag = (162 * L * L) / (8 * 1550);
+    const u = (x - xL) / L;
+    const shape = 4 * u * (1 - u);
+    const flap = Math.abs(this.env.beltSpeed) > 0.05 ? 0.008 * Math.sin(elapsed * 14 - x * 2.5) * shape : 0;
+    return Math.max(0, maxSag * shape + flap);
+  }
+
+  private updateBeltGeometry(elapsed: number, force = false): void {
+    const f = this.faults.active;
+    const isDynamic =
+      f === 'mis' ||
+      f === 'guide' ||
+      (f === 'head_wear' && this.faults.head_wear.profile === 'concave') ||
+      (f === 'ret' && Math.abs(this.env.beltSpeed) > 0.05);
+
+    if (isDynamic && !force && this.lastBeltGeoT >= 0 && elapsed - this.lastBeltGeoT < 0.032) {
+      return;
+    }
+
+    const key = isDynamic
+      ? ''
+      : `${f}|${this.faults.tail_skew.dxL}|${this.faults.tail_skew.dxR}|${this.faults.head_wear.sev}|${this.faults.head_wear.profile}|${this.faults.hard_batch.bogie}|${this.faults.hard_batch.zMM}|${this.faults.hard_batch.sev}|${this.faults.ret.preset}`;
+
+    if (!isDynamic && !force && key === this.lastBeltGeoKey) {
+      return;
+    }
+    this.lastBeltGeoKey = key;
+    this.lastBeltGeoT = elapsed;
+
+    const pos = this.beltObj.geo.attributes.position;
+    const rings = this.beltObj.rings;
+    const isSkew = this.faults.active === 'tail_skew';
+    const dxL = isSkew ? this.faults.tail_skew.dxL * 0.001 : 0;
+    const dxR = isSkew ? this.faults.tail_skew.dxR * 0.001 : 0;
+    const dxTailAvg = (dxL + dxR) * 0.5;
+    const yawRad = Math.atan2(dxR - dxL, FRAME_W);
+    const cosY = Math.cos(yawRad);
+    const sinY = Math.sin(yawRad);
+    const rIn = DRUM_R + BELT_CLEAR;
+    const rOut = DRUM_R + BELT_CLEAR + BELT_THICK;
+
+    const hb = this.faults.hard_batch;
+    const isHB = this.faults.active === 'hard_batch';
+    const moundX = hb.bogie === 'front' ? -WHEELBASE / 2 : WHEELBASE / 2;
+    const moundZ = hb.zMM * 0.001;
+    const penM = isHB ? Math.max(0, hb.apexY - (Y_RET_UNDER + this.evalReturnLift(moundX))) : 0;
+
+    for (let i = 0; i < rings.length; i++) {
+      const r = rings[i];
+      const baseV = i * RING_VERTS;
+      const sShift = this.getBeltArcShift(r.x, elapsed);
+      const lift = r.zone === 'bottom' ? this.evalReturnLift(r.x) : 0;
+      const sag = r.zone === 'bottom' ? this.evalReturnSag(r.x, elapsed) : 0;
+      const baseY = r.zone === 'bottom' ? Math.max(Y_CROSSBEAM + 0.004 + BELT_CLEAR + BELT_THICK, r.y + lift - sag) : r.y;
+
+      for (let k = 0; k <= W_SEGS; k++) {
+        const sOrig = -BELT_HALF_W + (k / W_SEGS) * (2 * BELT_HALF_W);
+        let xIn: number;
+        let yIn: number;
+        let zIn: number;
+        let xOut: number;
+        let yOut: number;
+        let zOut: number;
+
+        if (r.zone === 'tail') {
+          const zLocal = Math.max(-0.468, Math.min(0.468, sOrig + sShift));
+          const ang = r.ang ?? 0;
+          const ca = Math.cos(ang);
+          const sa = Math.sin(ang);
+          const lxIn = ca * rIn;
+          const lxOut = ca * rOut;
+          xIn = X_TAIL + dxTailAvg + lxIn * cosY + zLocal * sinY;
+          zIn = -lxIn * sinY + zLocal * cosY;
+          yIn = Y_DRUM + sa * rIn;
+          xOut = X_TAIL + dxTailAvg + lxOut * cosY + zLocal * sinY;
+          zOut = -lxOut * sinY + zLocal * cosY;
+          yOut = Y_DRUM + sa * rOut;
+        } else if (r.zone === 'top') {
+          const tp = evalTrough(sOrig + sShift, r.tf);
+          const uT = smoothstep(0, 1, (r.x - (X_TAIL - 0.65)) / 0.65);
+          const skewX = uT * (dxTailAvg + tp.z * sinY);
+          xIn = r.x + skewX;
+          xOut = r.x + skewX;
+          zIn = tp.z + tp.nz * BELT_CLEAR;
+          yIn = tp.y + tp.ny * BELT_CLEAR;
+          zOut = tp.z + tp.nz * (BELT_CLEAR + BELT_THICK);
+          yOut = tp.y + tp.ny * (BELT_CLEAR + BELT_THICK);
+        } else if (r.zone === 'bottom') {
+          const zFlat = Math.max(-0.468, Math.min(0.468, sOrig + sShift * 0.72));
+          const uT = smoothstep(0, 1, (r.x - (X_TAIL - 0.65)) / 0.65);
+          const skewX = uT * (dxTailAvg + zFlat * sinY);
+          let hbLift = 0;
+          if (penM > 0) {
+            const dxH = r.x - moundX;
+            const dzH = zFlat - moundZ;
+            hbLift = penM * Math.exp(-(dxH * dxH) / 0.045 - (dzH * dzH) / 0.025);
+          }
+          xIn = r.x + skewX;
+          xOut = r.x + skewX;
+          zIn = zFlat;
+          zOut = zFlat;
+          yIn = baseY + hbLift - BELT_CLEAR;
+          yOut = baseY + hbLift - (BELT_CLEAR + BELT_THICK);
+        } else {
+          const zFlat = Math.max(-0.468, Math.min(0.468, sOrig + sShift * 0.65));
+          xIn = r.x + r.nx * BELT_CLEAR;
+          xOut = r.x + r.nx * (BELT_CLEAR + BELT_THICK);
+          zIn = zFlat;
+          zOut = zFlat;
+          yIn = r.y + r.ny * BELT_CLEAR;
+          yOut = r.y + r.ny * (BELT_CLEAR + BELT_THICK);
+        }
+        pos.setXYZ(baseV + k, xOut, yOut, zOut);
+        pos.setXYZ(baseV + (W_SEGS + 1) + (W_SEGS - k), xIn, yIn, zIn);
+      }
+    }
+    pos.needsUpdate = true;
+    this.beltObj.geo.computeVertexNormals();
+  }
+
+  private stepDEM(dt: number, elapsed: number): void {
+    // Advance smooth calm fine-sand continuum + parabolic waterfall first
+    this.updateStreamContinuum(dt, elapsed);
+
+    const flowNorm = Math.max(0.06, Math.min(1, this.env.feedRate / 150));
+    const activeTotal = Math.round(N_TOTAL * flowNorm);
+    const activeCullet = Math.min(N_CULLET, Math.round(activeTotal * (this.env.culletRatio / 100)));
+    const activeSand = Math.min(N_SAND, activeTotal - activeCullet);
+
+    // Newly activated particles when increasing Feed Rate enter strictly from the top of the hopper chute
+    for (let i = this.prevActiveSand; i < activeSand; i++) this.spawnInChute(i, false);
+    for (let ci = this.prevActiveCullet; ci < activeCullet; ci++) this.spawnInChute(N_SAND + ci, false);
+    this.prevActiveSand = activeSand;
+    this.prevActiveCullet = activeCullet;
+
+    this.sandMesh.count = activeSand;
+    this.culletMesh.count = activeCullet;
+
+    // Visually darken & dampen silica sand color/roughness proportionally with moisture (or FLIR thermal tint)
+    const moistFrac = Math.max(0, Math.min(1, (this.env.moisture - 0.5) / 22));
+    if (this.renderMode === 'thermal') {
+      tempToFlir(this.env.matTemp, this.sandMat.color);
+    } else {
+      this.sandMat.color.copy(this.wetSandDryCol).lerp(this.wetSandDarkCol, moistFrac);
+      this.sandMat.roughness = 0.93 - moistFrac * 0.45;
+    }
+
+    const cx = this.conveyor.position.x;
+    const vBeltWorld = this.env.beltSpeed + this.env.shuttleVel;
+    const vBeltAbs = Math.abs(this.env.beltSpeed);
+    const muBelt = 0.68 + Math.min(0.32, this.env.moisture * 0.015);
+    const skirtWear = this.partState.skirtboard.wear;
+    const tanSkirt = Math.tan(SKIRT_ANGLE);
+    // Wet carryback adhesion probability scales cleanly above the 3.0% moisture threshold
+    const stickProb =
+      this.env.moisture > 2.8 ? Math.min(0.42, ((this.env.moisture - 2.8) / 22.2) * 0.42) : 0;
+
+    const isSkew = this.faults.active === 'tail_skew';
+    const dxL = isSkew ? this.faults.tail_skew.dxL * 0.001 : 0;
+    const dxR = isSkew ? this.faults.tail_skew.dxR * 0.001 : 0;
+    const tailXCur = X_TAIL + (dxL + dxR) * 0.5;
+    const yawRad = Math.atan2(dxR - dxL, FRAME_W);
+    const cosY = Math.cos(yawRad);
+    const sinY = Math.sin(yawRad);
+
+    // Calm laminar O(N) integration (2 substeps for fast gravity drops, zero chaos or wild scatter)
+    const subSteps = dt > 0.018 ? 2 : 1;
+    const h = dt / subSteps;
+
+    for (let step = 0; step < subSteps; step++) {
+      for (let pass = 0; pass < 2; pass++) {
+        const st = pass === 0 ? 0 : N_SAND;
+        const en = pass === 0 ? activeSand : N_SAND + activeCullet;
+        for (let i = st; i < en; i++) {
+          const isC = i >= N_SAND;
+          const state = this.pStateArr[i];
+
+          // State 3: Sticky wet carryback riding underside return strand toward return rollers & bottom frame
+          if (state === 3) {
+            this.px[i] += (-this.env.beltSpeed + this.env.shuttleVel) * h;
+            const lxC = this.px[i] - cx;
+            this.py[i] = Y_RET_UNDER + this.evalReturnLift(lxC) - this.evalReturnSag(lxC, elapsed) - this.rad[i];
+
+            const nearReturnRoller =
+              (this.returnRollers[0].visible && Math.abs(lxC - TENS_X) < 0.08) ||
+              (this.returnRollers[1].visible && Math.abs(lxC - RET_MID_X) < 0.08) ||
+              (this.returnRollers[2].visible && Math.abs(lxC - RET_TAIL_X) < 0.08);
+            const nearScraperOrBrush = Math.abs(lxC - 0.3) < 0.06 || Math.abs(lxC - (X_HEAD + 0.32)) < 0.07;
+            const dropRate = nearReturnRoller
+              ? 1.9 * h
+              : nearScraperOrBrush
+                ? 2.6 * h
+                : this.env.moisture <= 3.0
+                  ? 3.2 * h
+                  : 0.25 * h;
+
+            if (lxC < X_HEAD + 0.02 || lxC > tailXCur - 0.02 || (vBeltAbs > 0.04 && Math.random() < dropRate)) {
+              this.pStateArr[i] = 2;
+              this.vy[i] = -0.35 - Math.random() * 0.2;
+              this.vx[i] = this.env.shuttleVel - this.env.beltSpeed * 0.12;
+              this.vz[i] = (Math.random() - 0.5) * 0.06;
+            }
+            continue;
+          }
+
+          // State 1: Calm, settled batch grains & glass cullet gliding smoothly with the fine-sand stream
+          if (state === 1) {
+            const lx = this.px[i] - cx;
+            const sShift = this.getBeltArcShift(lx, elapsed);
+            const tf = troughAmtAt(lx);
+            const kf = Math.max(0, Math.min(STREAM_BELT_NX - 1, Math.floor((lx - X_HEAD) / STREAM_DX)));
+            const streamW = Math.max(0.08, this.streamHalfW[kf]);
+
+            // Smooth traction lock to belt speed (calm cohesive mat)
+            const dvx = vBeltWorld - this.vx[i];
+            const maxA = muBelt * 28.0 * h;
+            this.vx[i] += Math.abs(dvx) <= maxA ? dvx : Math.sign(dvx) * maxA;
+
+            // Gentle, heavily-damped centering inside active stream width (zero wild bouncing or side-spraying)
+            const zRel = this.pz[i] - sShift;
+            if (Math.abs(zRel) > streamW * 0.94) {
+              this.vz[i] -= Math.sign(zRel) * 3.2 * h;
+            } else if (Math.abs(zRel) > S_KNUCKLE && tf > 0.05) {
+              this.vz[i] -= Math.sign(zRel) * 9.81 * Math.sin(tf * TROUGH_A) * 0.18 * h;
+            }
+            this.vz[i] *= Math.max(0, 1 - 18 * h);
+
+            this.px[i] += this.vx[i] * h;
+            this.pz[i] += this.vz[i] * h;
+
+            const newLx = this.px[i] - cx;
+            const targetY =
+              this.evalStreamTopY(newLx, this.pz[i], sShift) +
+              this.rad[i] * 0.65 +
+              this.layerFrac[i] * 0.006 +
+              this.faults.bounceY;
+            this.py[i] += (targetY - this.py[i]) * Math.min(1, 22 * h);
+            this.vy[i] = 0;
+
+            // Skirtboard lateral wall containment
+            if (Math.abs(newLx) <= SKIRT_LEN * 0.5) {
+              const wZ = SKIRT_Z_SEAL + Math.max(0, this.py[i] - SKIRT_Y_SEAL) * tanSkirt - this.rad[i];
+              if (Math.abs(this.pz[i]) > wZ) {
+                const lowSideLeak =
+                  Math.abs(sShift) > 0.045 && Math.sign(this.pz[i]) === -Math.sign(sShift) && Math.random() < 0.08;
+                const wearLeak = skirtWear > 80 && !isC && Math.random() < 0.025;
+                if (!lowSideLeak && !wearLeak) {
+                  this.pz[i] = Math.sign(this.pz[i]) * wZ;
+                  this.vz[i] = 0;
+                }
+              }
+            }
+
+            // Calm, tight laminar parabolic launch right off the discharge pulley tangent!
+            const pastTail = newLx > tailXCur + this.pz[i] * sinY;
+            const pastHead = newLx < X_HEAD;
+            if (pastTail || pastHead) {
+              this.pStateArr[i] = 2;
+              this.vy[i] = -0.04;
+              this.vz[i] *= 0.2;
+            }
+            continue;
+          }
+
+          // States 0 (Calm Chute Funnel Pour) & 2 (Laminar Parabolic Discharge / Dropped Carryback)
+          const prevPy = this.py[i];
+          this.vy[i] -= 9.81 * h;
+          this.px[i] += this.vx[i] * h;
+          this.py[i] += this.vy[i] * h;
+          this.pz[i] += this.vz[i] * h;
+          const lx = this.px[i] - cx;
+
+          // Fixed overhead feed chute + rubber boot confinement (seamless down into skirtboard pocket)
+          if (state === 0 && this.py[i] >= SKIRT_Y_SEAL + 0.03 && this.py[i] <= 2.08) {
+            const tC = Math.max(0, Math.min(1, (this.py[i] - 1.48) / 0.57));
+            const mX = 0.25 + tC * 0.16 - this.rad[i];
+            const mZ = 0.2 + tC * 0.16 - this.rad[i];
+            if (Math.abs(this.px[i]) > mX) {
+              this.px[i] = Math.sign(this.px[i]) * mX;
+              this.vx[i] *= -0.1;
+            }
+            if (Math.abs(this.pz[i]) > mZ) {
+              this.pz[i] = Math.sign(this.pz[i]) * mZ;
+              this.vz[i] *= -0.1;
+            }
+          }
+
+          // Impermeable swept top-belt catch for falling chute grains (zero center-belt leakage)
+          if (state === 0 && lx >= X_HEAD && lx <= tailXCur + this.pz[i] * sinY) {
+            const sShift = this.getBeltArcShift(lx, elapsed);
+            const tf = troughAmtAt(lx);
+            const leftEdgeZ = evalTrough(-BELT_HALF_W + sShift, tf).z;
+            const rightEdgeZ = evalTrough(BELT_HALF_W + sShift, tf).z;
+            if (this.pz[i] >= leftEdgeZ && this.pz[i] <= rightEdgeZ) {
+              const beltFloorY = this.beltSurfaceY(this.pz[i], lx, sShift) + this.rad[i] + this.faults.bounceY;
+              const landY = this.evalStreamTopY(lx, this.pz[i], sShift) + this.rad[i] * 0.65 + this.faults.bounceY;
+              if (prevPy >= beltFloorY - 0.18 && this.py[i] <= landY) {
+                this.py[i] = landY;
+                this.vy[i] = 0;
+                this.pStateArr[i] = 1;
+                this.vx[i] = vBeltWorld * 0.7 + this.vx[i] * 0.3;
+                this.vz[i] = (Math.random() - 0.5) * 0.035;
+                continue;
+              }
+            }
+          }
+
+          // Pulley drum wrap & wet carryback adhesion + bottom crossbeam interaction
+          if (state === 2 && Math.abs(this.pz[i]) <= 0.44 + this.rad[i]) {
+            const curLx = this.px[i] - cx;
+            // Head pulley wrap
+            if (curLx < X_HEAD + 0.35) {
+              const dx = curLx - X_HEAD;
+              const dy = this.py[i] - Y_DRUM;
+              const rMin = R_PULLEY_OUT + this.rad[i];
+              const d2 = dx * dx + dy * dy;
+              if (d2 < rMin * rMin && d2 > 1e-8) {
+                const d = Math.sqrt(d2);
+                const nx = dx / d;
+                const ny = dy / d;
+                this.px[i] = cx + X_HEAD + nx * rMin;
+                this.py[i] = Y_DRUM + ny * rMin;
+                const vtX = this.env.shuttleVel + this.env.beltSpeed * ny;
+                const vtY = -this.env.beltSpeed * nx;
+                const vn = (this.vx[i] - this.env.shuttleVel) * nx + this.vy[i] * ny;
+                if (vn < 0) {
+                  this.vx[i] -= vn * nx;
+                  this.vy[i] -= vn * ny;
+                }
+                this.vx[i] += (vtX - this.vx[i]) * Math.min(1, 14 * h);
+                this.vy[i] += (vtY - this.vy[i]) * Math.min(1, 14 * h);
+                if (ny < -0.55 && stickProb > 0 && Math.random() < stickProb) this.pStateArr[i] = 3;
+              }
+            }
+            // Tail pulley wrap
+            if (curLx > tailXCur - 0.35) {
+              const rx = curLx - tailXCur;
+              const rz = this.pz[i];
+              const dxLoc = rx * cosY - rz * sinY;
+              const dy = this.py[i] - Y_DRUM;
+              const rMin = R_PULLEY_OUT + this.rad[i];
+              const d2 = dxLoc * dxLoc + dy * dy;
+              if (d2 < rMin * rMin && d2 > 1e-8) {
+                const d = Math.sqrt(d2);
+                const nxL = dxLoc / d;
+                const ny = dy / d;
+                const push = rMin - d;
+                this.px[i] += nxL * cosY * push;
+                this.pz[i] += -nxL * sinY * push;
+                this.py[i] = Y_DRUM + ny * rMin;
+                const vtX = this.env.shuttleVel + this.env.beltSpeed * ny;
+                const vtY = -this.env.beltSpeed * nxL;
+                this.vx[i] += (vtX - this.vx[i]) * Math.min(1, 14 * h);
+                this.vy[i] += (vtY - this.vy[i]) * Math.min(1, 14 * h);
+                if (ny < -0.55 && stickProb > 0 && Math.random() < stickProb) this.pStateArr[i] = 3;
+              }
+            }
+            // Dropped wet carryback grains interact with bottom crossbeams (-2.0, 0.0, +2.0)
+            if (this.py[i] <= Y_CROSSBEAM + this.rad[i] && prevPy >= Y_CROSSBEAM - 0.04) {
+              const nearBeam =
+                Math.abs(curLx + WHEELBASE / 2) < 0.1 ||
+                Math.abs(curLx) < 0.1 ||
+                Math.abs(curLx - WHEELBASE / 2) < 0.1;
+              if (nearBeam) {
+                this.py[i] = Y_CROSSBEAM + this.rad[i];
+                this.vy[i] = 0;
+                this.vx[i] *= 0.85;
+                this.vz[i] *= 0.85;
+              }
+            }
+          }
+
+          // Recycle smoothly once discharged into receiving bunker below (interlocked when belt is running)
+          if (this.py[i] <= 0.06) {
+            if (vBeltAbs > 0.04) {
+              this.spawnInChute(i, false);
+            } else {
+              this.py[i] = this.rad[i];
+              this.vy[i] = 0;
+              this.vx[i] *= 0.72;
+              this.vz[i] *= 0.72;
+            }
+          } else if (this.py[i] < -1) {
+            this.spawnInChute(i, false);
+          }
+        }
+      }
+    }
+
+    const sandMatArr = this.sandMesh.instanceMatrix.array as Float32Array;
+    for (let i = 0; i < activeSand; i++) {
+      const lxP = this.px[i] - cx;
+      {
+        const dx = lxP - X_HEAD;
+        const dy = this.py[i] - Y_DRUM;
+        const rMin = R_PULLEY_OUT + this.rad[i];
+        const d2 = dx * dx + dy * dy;
+        if (d2 < rMin * rMin && d2 > 1e-8) {
+          const d = Math.sqrt(d2);
+          this.px[i] = cx + X_HEAD + (dx / d) * rMin;
+          this.py[i] = Y_DRUM + (dy / d) * rMin;
+        }
+      }
+      {
+        const rx = lxP - tailXCur;
+        const rz = this.pz[i];
+        const dxL2 = rx * cosY - rz * sinY;
+        const dy = this.py[i] - Y_DRUM;
+        const rMin = R_PULLEY_OUT + this.rad[i];
+        const d2 = dxL2 * dxL2 + dy * dy;
+        if (d2 < rMin * rMin && d2 > 1e-8) {
+          const d = Math.sqrt(d2);
+          const push = rMin - d;
+          this.px[i] += (dxL2 / d) * cosY * push;
+          this.py[i] = Y_DRUM + (dy / d) * rMin;
+        }
+      }
+      const base = i * 16;
+      const sc = this.scArr[i];
+      sandMatArr[base] = sc;
+      sandMatArr[base + 1] = 0;
+      sandMatArr[base + 2] = 0;
+      sandMatArr[base + 3] = 0;
+      sandMatArr[base + 4] = 0;
+      sandMatArr[base + 5] = sc;
+      sandMatArr[base + 6] = 0;
+      sandMatArr[base + 7] = 0;
+      sandMatArr[base + 8] = 0;
+      sandMatArr[base + 9] = 0;
+      sandMatArr[base + 10] = sc;
+      sandMatArr[base + 11] = 0;
+      sandMatArr[base + 12] = this.px[i];
+      sandMatArr[base + 13] = this.py[i];
+      sandMatArr[base + 14] = this.pz[i];
+      sandMatArr[base + 15] = 1;
+    }
+    this.sandMesh.instanceMatrix.needsUpdate = true;
+
+    const culMatArr = this.culletMesh.instanceMatrix.array as Float32Array;
+    for (let ci = 0; ci < activeCullet; ci++) {
+      const i = N_SAND + ci;
+      const lxP = this.px[i] - cx;
+      {
+        const dx = lxP - X_HEAD;
+        const dy = this.py[i] - Y_DRUM;
+        const rMin = R_PULLEY_OUT + this.rad[i];
+        const d2 = dx * dx + dy * dy;
+        if (d2 < rMin * rMin && d2 > 1e-8) {
+          const d = Math.sqrt(d2);
+          this.px[i] = cx + X_HEAD + (dx / d) * rMin;
+          this.py[i] = Y_DRUM + (dy / d) * rMin;
+        }
+      }
+      {
+        const rx = lxP - tailXCur;
+        const rz = this.pz[i];
+        const dxL2 = rx * cosY - rz * sinY;
+        const dy = this.py[i] - Y_DRUM;
+        const rMin = R_PULLEY_OUT + this.rad[i];
+        const d2 = dxL2 * dxL2 + dy * dy;
+        if (d2 < rMin * rMin && d2 > 1e-8) {
+          const d = Math.sqrt(d2);
+          const push = rMin - d;
+          this.px[i] += (dxL2 / d) * cosY * push;
+          this.py[i] = Y_DRUM + (dy / d) * rMin;
+        }
+      }
+      this.tmpQ.set(this.qx[ci], this.qy[ci], this.qz[ci], this.qw[ci]);
+      this.dqQ.set(this.wx[ci] * dt * 0.5, this.wy[ci] * dt * 0.5, this.wz[ci] * dt * 0.5, 1).normalize();
+      this.tmpQ.multiply(this.dqQ).normalize();
+      const qx = (this.qx[ci] = this.tmpQ.x);
+      const qy = (this.qy[ci] = this.tmpQ.y);
+      const qz = (this.qz[ci] = this.tmpQ.z);
+      const qw = (this.qw[ci] = this.tmpQ.w);
+      const sc = this.scArr[i];
+      const x2 = qx + qx;
+      const y2 = qy + qy;
+      const z2 = qz + qz;
+      const xx = qx * x2;
+      const xy = qx * y2;
+      const xz = qx * z2;
+      const yy = qy * y2;
+      const yz = qy * z2;
+      const zz = qz * z2;
+      const wx2 = qw * x2;
+      const wy2 = qw * y2;
+      const wz2 = qw * z2;
+      const base = ci * 16;
+      culMatArr[base] = (1 - (yy + zz)) * sc;
+      culMatArr[base + 1] = (xy + wz2) * sc;
+      culMatArr[base + 2] = (xz - wy2) * sc;
+      culMatArr[base + 3] = 0;
+      culMatArr[base + 4] = (xy - wz2) * sc;
+      culMatArr[base + 5] = (1 - (xx + zz)) * sc;
+      culMatArr[base + 6] = (yz + wx2) * sc;
+      culMatArr[base + 7] = 0;
+      culMatArr[base + 8] = (xz + wy2) * sc;
+      culMatArr[base + 9] = (yz - wx2) * sc;
+      culMatArr[base + 10] = (1 - (xx + yy)) * sc;
+      culMatArr[base + 11] = 0;
+      culMatArr[base + 12] = this.px[i];
+      culMatArr[base + 13] = this.py[i];
+      culMatArr[base + 14] = this.pz[i];
+      culMatArr[base + 15] = 1;
+    }
+    this.culletMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  private stepEngineering(dt: number, elapsed: number): TelemetrySnapshot {
+    const simDtH = (dt * this.env.timeScale) / 3600;
+    this.env.simHours += simDtH;
+
+    for (let r = 0; r < 3; r++) this.returnRollers[r].visible = !(this.faults.active === 'ret' && this.faults.ret.miss[r]);
+    for (let g = 0; g < 4; g++) {
+      this.guideRollers[g].visible = !(
+        this.faults.active === 'guide' &&
+        ((g < 2 && this.faults.guide.front) || (g >= 2 && this.faults.guide.back))
+      );
+    }
+    this.wheelWearMarkers.forEach((m, idx) => {
+      m.visible = this.faults.active === 'wheel' && idx === this.faults.wheel.idx;
+    });
+    this.railWearLeft.visible = this.faults.active === 'rail' && (this.faults.rail.side === 'left' || this.faults.rail.side === 'both');
+    this.railWearRight.visible = this.faults.active === 'rail' && (this.faults.rail.side === 'right' || this.faults.rail.side === 'both');
+
+    // Tail Pulley Take-Up Adjuster Kinematics
+    const dxL = this.faults.active === 'tail_skew' ? this.faults.tail_skew.dxL * 0.001 : 0;
+    const dxR = this.faults.active === 'tail_skew' ? this.faults.tail_skew.dxR * 0.001 : 0;
+    const yawRad = Math.atan2(dxR - dxL, FRAME_W);
+    this.tailAdjL.position.x = X_TAIL + dxL;
+    this.tailAdjR.position.x = X_TAIL + dxR;
+    this.tailDrumPivot.position.x = X_TAIL + (dxL + dxR) * 0.5;
+    this.tailDrumPivot.rotation.y = yawRad;
+    this.faults.tail_skew.yawDeg = yawRad * (180 / Math.PI);
+    this.faults.tail_skew.diffT = Math.abs(dxR - dxL) * 42;
+    this.tailAdjMatL.emissive.setHex(this.faults.active === 'tail_skew' ? 0x0891b2 : 0x000000);
+    this.tailAdjMatR.emissive.setHex(this.faults.active === 'tail_skew' ? 0xb45309 : 0x000000);
+    if (dxR - dxL > 0.002) this.faults.tail_skew.guideTxt = 'Tighten Left (-Z) or Loosen Right (+Z)';
+    else if (dxL - dxR > 0.002) this.faults.tail_skew.guideTxt = 'Tighten Right (+Z) or Loosen Left (-Z)';
+    else this.faults.tail_skew.guideTxt = 'Square (Aligned)';
+
+    // Environmental multipliers coupling every slider parameter to real physics
+    const culletFrac = this.env.culletRatio / 100; // 0..0.70
+    const moistFrac = Math.max(0, Math.min(1, this.env.moisture / 25)); // 0..1
+    const excessMoist = Math.max(0, this.env.moisture - 3.0) / 22.0; // > 3% carryback regime
+    const alpha = (17.27 * this.env.roomTemp) / (237.7 + this.env.roomTemp) + Math.log(Math.max(0.01, this.env.humidity / 100));
+    const dewPt = (237.7 * alpha) / (17.27 - alpha);
+    const dewProximity = Math.max(0, Math.min(1, (8 - (this.env.roomTemp - dewPt)) / 8)); // condensation risk 0..1
+
+    // Inertial motor ramp-up/coast-down
+    const cmdV = this.env.isRunning && !this.faults.plcTripped ? this.env.targetSpeed * this.env.beltDir : 0;
+    this.env.drumSpeed += Math.max(-1.4 * dt, Math.min(1.4 * dt, cmdV - this.env.drumSpeed));
+    const cmdTV = this.env.isShuttling && !this.faults.plcTripped ? this.env.shuttleDir * 0.55 : 0;
+    this.env.shuttleVel += Math.max(-0.65 * dt, Math.min(0.65 * dt, cmdTV - this.env.shuttleVel));
+    this.conveyor.position.x += this.env.shuttleVel * dt;
+    if (this.conveyor.position.x > 1.6) this.env.shuttleDir = -1;
+    if (this.conveyor.position.x < -1.6) this.env.shuttleDir = 1;
+    const dW = (this.env.shuttleVel * dt) / WHEEL_R;
+    this.faults.wheelAng += dW;
+    this.spinWheels.forEach((w) => {
+      w.rotation.y -= dW;
+    });
+
+    const vDrumAbs = Math.abs(this.env.drumSpeed);
+    const vTAbs = Math.abs(this.env.shuttleVel);
+
+    // Live integrated burden weight on belt from exact continuum solver (reflects surge waves & stalls dynamically)
+    const loadKg = Math.max(8, this.lastBedLoadKg);
+
+    // Wet carryback buildup accumulation on return rollers & bottom crossbeams
+    if (vDrumAbs > 0.04) {
+      if (excessMoist > 0) {
+        const buildRate = excessMoist * (0.14 + 0.16 * (this.env.feedRate / 115)) * (1 + (this.env.timeScale > 1 ? 0.8 : 0));
+        this.carrybackRollerFill = Math.min(1, this.carrybackRollerFill + dt * buildRate);
+        this.carrybackFrameFill = Math.min(1, this.carrybackFrameFill + dt * buildRate * 0.65);
+      } else {
+        // Self-cleaning dry running slowly flakes off accumulated return-roller crust
+        this.carrybackRollerFill = Math.max(0, this.carrybackRollerFill - dt * 0.06);
+        this.carrybackFrameFill = Math.max(0, this.carrybackFrameFill - dt * 0.015);
+      }
+    }
+    this.retCrustMeshes.forEach((cm) => {
+      cm.visible = this.carrybackRollerFill > 0.03;
+      if (cm.visible) {
+        const rSc = 1 + this.carrybackRollerFill * 0.16;
+        cm.scale.set(rSc, 1, rSc);
+      }
+    });
+    this.bottomCrustMeshes.forEach((pm) => {
+      pm.visible = this.carrybackFrameFill > 0.04;
+      if (pm.visible) {
+        const s = 0.35 + this.carrybackFrameFill * 0.75;
+        pm.scale.set(s, 0.28 + this.carrybackFrameFill * 0.78, s);
+      }
+    });
+
+    // CEMA Rankine active skirtboard shear (scales nonlinearly with bed height^2), material acceleration force, & carryback drag
+    const loadNorm = Math.max(0.1, loadKg / 155);
+    const F_acc = vDrumAbs > 0.02 ? ((this.env.feedRate * 1000) / 3600) * Math.abs(this.env.beltSpeed) * 1.4 : 0;
+    const F_sb_est =
+      vDrumAbs > 0.01
+        ? (180 + Math.pow(loadNorm, 1.65) * 380) * (1 + culletFrac * 0.28 + moistFrac * 0.22)
+        : 0;
+    const F_carryback_drag = vDrumAbs > 0.01 ? this.carrybackRollerFill * 195 + excessMoist * 75 : 0;
+    // Reversible drive: pulling away from fixed tail or pushing changes idler flex slightly
+    const revDragMult = this.env.beltDir < 0 ? 1.04 : 1.0;
+    const Te_req = (0.042 * 9.81 * loadKg + 0.025 * 9.81 * 174 + 340 + F_acc + F_sb_est + F_carryback_drag) * revDragMult;
+
+    // Head Pulley Capstan Friction (coupled to BOTH lagging wear AND wet water-film lubrication)
+    const wetMuLoss = Math.max(0, (this.env.moisture - 8.0) / 17.0) * 0.085;
+    const heatGlazeLoss = Math.max(0, (this.env.matTemp - 115) / 65) * 0.04;
+    if (this.faults.active === 'head_wear' && vDrumAbs > 0.05) {
+      const wN = this.faults.head_wear.sev / 100;
+      const mu = Math.max(0.11, 0.38 - wN * 0.23 - wetMuLoss - heatGlazeLoss);
+      this.faults.head_wear.mu = mu;
+      const Te_max = 1550 * (Math.exp(mu * 3.14) - 1);
+      if (Te_req > Te_max) {
+        const deficit = Math.min(0.78, (Te_req - Te_max) / Te_req);
+        const slipFrac = Math.max(0.05, Math.min(0.8, deficit + 0.08 * Math.sin(elapsed * 9.5) * wN));
+        this.env.beltSpeed = this.env.drumSpeed * (1 - slipFrac);
+        this.faults.head_wear.slipPct = slipFrac * 100;
+        this.faults.head_wear.slipHeatW = Te_max * Math.abs(this.env.drumSpeed - this.env.beltSpeed);
+        const tEq = Math.min(220, this.env.roomTemp + 15 + this.faults.head_wear.slipHeatW * 0.095);
+        this.faults.head_wear.temp += (tEq - this.faults.head_wear.temp) * Math.min(1, dt * 0.5);
+        this.faults.head_wear.rcAlarm = this.faults.head_wear.slipPct > 15;
+        if (Math.random() < 0.48)
+          this.emitSmoke(this.conveyor.position.x + X_HEAD, Y_DRUM + DRUM_R + 0.02, (Math.random() - 0.5) * 0.5);
+      } else {
+        this.env.beltSpeed = this.env.drumSpeed;
+        this.faults.head_wear.slipPct = 0;
+        this.faults.head_wear.slipHeatW = 0;
+        this.faults.head_wear.rcAlarm = false;
+        this.faults.head_wear.temp += (this.env.roomTemp + 12 - this.faults.head_wear.temp) * Math.min(1, dt * 0.5);
+      }
+    } else if (vDrumAbs > 0.05) {
+      // Even healthy head pulley experiences wet-film micro-slip if moisture & feed load exceed capstan grip!
+      const muHealthy = Math.max(0.24, 0.38 - wetMuLoss - heatGlazeLoss);
+      this.faults.head_wear.mu = muHealthy;
+      const Te_max = 1550 * (Math.exp(muHealthy * 3.14) - 1);
+      if (Te_req > Te_max * 0.92 && wetMuLoss > 0.02) {
+        const microSlip = Math.min(0.09, Math.max(0, (Te_req - Te_max * 0.92) / Te_req) * 0.45);
+        this.env.beltSpeed = this.env.drumSpeed * (1 - microSlip);
+        this.faults.head_wear.slipPct = microSlip * 100;
+        this.faults.head_wear.slipHeatW = Te_req * Math.abs(this.env.drumSpeed - this.env.beltSpeed);
+      } else {
+        this.env.beltSpeed = this.env.drumSpeed;
+        this.faults.head_wear.slipPct = 0;
+        this.faults.head_wear.slipHeatW = 0;
+      }
+      this.faults.head_wear.rcAlarm = false;
+      this.faults.head_wear.temp += (this.env.roomTemp + 8 + this.faults.head_wear.slipHeatW * 0.08 - this.faults.head_wear.temp) * Math.min(1, dt * 0.6);
+    } else {
+      this.env.beltSpeed = 0;
+      this.faults.head_wear.mu = 0.38;
+      this.faults.head_wear.slipPct = 0;
+      this.faults.head_wear.slipHeatW = 0;
+      this.faults.head_wear.rcAlarm = false;
+      this.faults.head_wear.temp += (this.env.roomTemp - this.faults.head_wear.temp) * Math.min(1, dt * 0.6);
+    }
+    this.rcLedMat.color.setHex(this.faults.head_wear.rcAlarm ? 0xef4444 : 0x22c55e);
+    this.rcLedMat.emissive.setHex(this.faults.head_wear.rcAlarm && Math.sin(elapsed * 14) > 0 ? 0xef4444 : 0x052e16);
+
+    const vAbs = Math.abs(this.env.beltSpeed);
+
+    // Worn & Jammed Carry Roller
+    if (this.faults.active === 'jam' && vAbs > 0.05) {
+      const sevN = this.faults.jam.sev / 100;
+      const pitchLoadN = (loadKg / 10 + 14) * 9.81;
+      const share = this.faults.jam.rol === 0 ? 0.65 : 0.28;
+      const Fjam = (0.55 + 0.35 * sevN) * pitchLoadN * share;
+      this.faults.jam.dragN = Fjam;
+      this.faults.jam.heatW = Fjam * vAbs;
+      this.faults.jam.flatMM = 2.0 + sevN * 8.5;
+      const tEq = Math.min(285, this.env.roomTemp + this.faults.jam.heatW * 0.38);
+      this.faults.jam.temp += (tEq - this.faults.jam.temp) * Math.min(1, dt * 0.5);
+      const jr = this.carryRollers[this.faults.jam.st][this.faults.jam.rol];
+      if (this.faults.jam.temp > 90 && Math.random() < 0.6) {
+        this.emitSmoke(this.conveyor.position.x + jr.localPos.x, jr.localPos.y + CARRY_R, jr.localPos.z);
+      }
+      if (Math.random() < 0.5 * sevN) {
+        this.emitSpark(this.conveyor.position.x + jr.localPos.x, jr.localPos.y + CARRY_R, jr.localPos.z, this.env.beltSpeed * 1.1);
+      }
+    } else {
+      this.faults.jam.dragN = 0;
+      this.faults.jam.heatW = 0;
+      this.faults.jam.flatMM = this.faults.active === 'jam' ? 2.0 + (this.faults.jam.sev / 100) * 8.5 : 0;
+      this.faults.jam.temp += (this.env.roomTemp - this.faults.jam.temp) * Math.min(1, dt * 0.65);
+    }
+    for (let s = 0; s < 9; s++) {
+      for (let r = 0; r < 3; r++) {
+        const obj = this.carryRollers[s][r];
+        const isJ = this.faults.active === 'jam' && this.faults.jam.st === s && this.faults.jam.rol === r;
+        if (isJ) {
+          obj.mesh.rotation.y = 0;
+          this.applyCarryFlatWear(obj, this.faults.jam.flatMM * 0.001);
+          const g = Math.max(0, Math.min(1, (this.faults.jam.temp - 80) / 180));
+          obj.mat.emissive.setRGB(g * 1.45, g * g * 0.3, 0);
+        } else {
+          this.applyCarryFlatWear(obj, 0);
+          obj.mat.emissive.setRGB(0, 0, 0);
+        }
+      }
+    }
+
+    // Hardened Batch Buildup on Bottom Structure Steel
+    const hb = this.faults.hard_batch;
+    const hbMoundX = hb.bogie === 'front' ? -WHEELBASE / 2 : WHEELBASE / 2;
+    const hbMoundZ = hb.zMM * 0.001;
+    const hbRetY = Y_RET_UNDER + this.evalReturnLift(hbMoundX);
+    const hbGapM = hbRetY - Y_CROSSBEAM;
+    const hbHeightM = hbGapM - 0.045 + ((hb.sev - 10) / 90) * 0.095;
+    hb.apexY = Y_CROSSBEAM + hbHeightM;
+    const hbPenM = Math.max(0, hb.apexY - hbRetY);
+    hb.penMM = hbPenM * 1000;
+    hb.contacting = this.faults.active === 'hard_batch' && hbPenM > 0;
+    this.hardBatchGroup.visible = this.faults.active === 'hard_batch';
+    if (this.faults.active === 'hard_batch') {
+      this.hardBatchGroup.position.set(hbMoundX, Y_CROSSBEAM, hbMoundZ);
+      this.hardBatchGroup.scale.set(1, hbHeightM, 1);
+    }
+    if (hb.contacting && vAbs > 0.05) {
+      const Fn = 160 + hb.penMM * 14;
+      hb.dragN = Fn * 0.85;
+      hb.heatW = hb.dragN * vAbs;
+      hb.gougeMM = Math.min(4.5, hb.gougeMM + dt * 0.25 * (hb.sev / 100) * (vAbs / 1.25));
+      if (Math.random() < 0.55) this.emitSmoke(this.conveyor.position.x + hbMoundX, hbRetY - 0.01, hbMoundZ);
+      if (Math.random() < 0.45) this.emitSpark(this.conveyor.position.x + hbMoundX, hbRetY - 0.01, hbMoundZ, -this.env.beltSpeed * 0.6);
+    } else {
+      hb.dragN = 0;
+      hb.heatW = 0;
+      if (this.faults.active !== 'hard_batch') hb.gougeMM = 0;
+    }
+
+    // Tracking & TRC Deflection
+    this.faults.sShiftMid = this.getBeltArcShift(0, elapsed);
+    const absShiftMM = Math.max(Math.abs(this.faults.sShiftMid), Math.abs(this.getBeltArcShift(2.2, elapsed))) * 1000;
+    this.faults.guide.snakeMM = this.faults.active === 'guide' ? absShiftMM : 0;
+    let maxTrcDeg = 0;
+    this.trcArms.forEach((a) => {
+      const sLocal = this.getBeltArcShift(a.x, elapsed);
+      const outerZ = evalTrough(a.side * BELT_HALF_W + sLocal, 1).z;
+      const pen = a.side * outerZ - 0.362;
+      const deg = pen > 0 ? Math.min(34, pen * 1150) : 0;
+      a.pivot.rotation.x = +a.side * ((deg * Math.PI) / 180);
+      if (deg > 0.5 && vAbs > 0.02) a.rollerMesh.rotation.y += a.side * ((this.env.beltSpeed * dt) / 0.022);
+      if (deg > 20) {
+        const flash = Math.sin(elapsed * 14) > 0;
+        a.beaconMat.color.setHex(0xef4444);
+        a.beaconMat.emissive.setHex(flash ? 0xdc2626 : 0x450a0a);
+      } else if (deg > 12) {
+        a.beaconMat.color.setHex(0xf59e0b);
+        a.beaconMat.emissive.setHex(0xb45309);
+      } else {
+        a.beaconMat.color.setHex(0x22c55e);
+        a.beaconMat.emissive.setHex(0x052e16);
+      }
+      if (deg > maxTrcDeg) maxTrcDeg = deg;
+    });
+    this.faults.mis.trcDeg = maxTrcDeg;
+    this.faults.mis.edgeN = absShiftMM > 60 && vAbs > 0.05 ? (absShiftMM - 60) * 18 : 0;
+    if (absShiftMM > 60 && vAbs > 0.05 && Math.random() < 0.35) {
+      const sgn = Math.sign(this.getBeltArcShift(1.5, elapsed));
+      this.emitSmoke(this.conveyor.position.x + (Math.random() - 0.5) * 2.5, Y_BASE + 0.16, sgn * 0.44);
+      this.emitSpark(this.conveyor.position.x + 1.0, Y_BASE + 0.14, sgn * 0.44, this.env.beltSpeed * 0.4);
+    }
+
+    // Vibration baseline driven by belt speed, heavy cullet impact shocks & carryback crust eccentricity
+    const culletVib = (vAbs > 0.05 ? culletFrac * (0.45 + 0.5 * (this.env.feedRate / 115)) : 0);
+    const carrybackVib = vAbs > 0.05 ? this.carrybackRollerFill * 1.45 : 0;
+    let vib = 0.85 + vAbs * 0.48 + culletVib + carrybackVib + this.faults.head_wear.slipPct * 0.08;
+    let bY = 0;
+    let rX = 0;
+    let rZ = 0;
+    let trvExtraKW = 0;
+
+    if (this.faults.active === 'wheel' && vTAbs > 0.02) {
+      const fHz = vTAbs / (Math.PI * 2 * WHEEL_R);
+      const sev = this.faults.wheel.sev / 100;
+      const thump = Math.pow(Math.max(0, Math.sin(this.faults.wheelAng)), 14);
+      this.faults.wheel.freqHz = fHz;
+      this.faults.wheel.impactG = sev * thump * (vTAbs / 0.55) * 3.8;
+      const isFront = this.faults.wheel.idx < 2;
+      const isLeft = this.faults.wheel.idx % 2 === 0;
+      bY = -thump * 0.015 * sev;
+      rX = (isLeft ? 1 : -1) * thump * 0.012 * sev;
+      rZ = (isFront ? 1 : -1) * thump * 0.005 * sev;
+      vib += (4.5 + thump * 9.5) * sev * (vTAbs / 0.55) * (vTAbs / 0.55);
+      trvExtraKW = 0.42 * sev;
+      if (thump > 0.72) {
+        this.emitSpark(this.conveyor.position.x + (isFront ? -2.0 : 2.0), RAIL_H + 0.01, isLeft ? -RAIL_GAUGE / 2 : RAIL_GAUGE / 2, -this.env.shuttleVel);
+      }
+    } else {
+      this.faults.wheel.freqHz = 0;
+      this.faults.wheel.impactG = 0;
+    }
+
+    if (this.faults.active === 'rail' && vTAbs > 0.02) {
+      const yFL = this.sampleRailElevation(this.conveyor.position.x - 2.0, true);
+      const yFR = this.sampleRailElevation(this.conveyor.position.x - 2.0, false);
+      const yRL = this.sampleRailElevation(this.conveyor.position.x + 2.0, true);
+      const yRR = this.sampleRailElevation(this.conveyor.position.x + 2.0, false);
+      bY = (yFL + yFR + yRL + yRR) * 0.25;
+      rX = (yFR + yRR - (yFL + yRL)) / (2 * RAIL_GAUGE);
+      rZ = (yRL + yRR - (yFL + yFR)) / (2 * WHEELBASE);
+      this.faults.rail.elevMM = Math.abs(bY) * 1000;
+      vib += 6.8 * (this.faults.rail.sev / 100) * (vTAbs / 0.55);
+      trvExtraKW = 0.55 * (this.faults.rail.sev / 100);
+      if (Math.random() < 0.28) {
+        this.emitSpark(
+          this.conveyor.position.x + (Math.random() < 0.5 ? -2.0 : 2.0),
+          RAIL_H + 0.01,
+          this.faults.rail.side === 'left' ? -RAIL_GAUGE / 2 : RAIL_GAUGE / 2,
+          -this.env.shuttleVel
+        );
+      }
+    } else {
+      this.faults.rail.elevMM = 0;
+    }
+
+    this.chuteGroup.position.y = this.explodeRatio * 0.72;
+    this.skirtboardGroup.position.y = this.explodeRatio * 0.36;
+
+    this.faults.bounceY = bY;
+    this.conveyor.position.y = bY;
+    this.conveyor.rotation.x = rX;
+    this.conveyor.rotation.z = rZ;
+
+    // Missing Return Roller
+    let retRubN = 0;
+    if (this.faults.active === 'ret') {
+      const maxSagM = Math.max(this.evalReturnSag(TENS_X, elapsed), this.evalReturnSag(RET_MID_X, elapsed), this.evalReturnSag(RET_TAIL_X, elapsed));
+      this.faults.ret.sagMM = Math.min(131, maxSagM * 1000);
+      this.faults.ret.rubbing = Y_DRUM - DRUM_R - maxSagM <= Y_CROSSBEAM + 0.008 + BELT_THICK;
+      if (this.faults.ret.rubbing && vAbs > 0.05) {
+        retRubN = 460;
+        vib += 2.2;
+        if (Math.random() < 0.3) {
+          this.emitSmoke(this.conveyor.position.x, Y_CROSSBEAM + 0.015, 0);
+          this.emitSpark(this.conveyor.position.x, Y_CROSSBEAM + 0.015, 0, -this.env.beltSpeed * 0.45);
+        }
+      }
+    } else {
+      this.faults.ret.sagMM = 8;
+      this.faults.ret.rubbing = false;
+    }
+
+    this.faults.vibRMS = vib;
+    // Wet rails / condensation + full load weight slightly raise rail travel power
+    const travelMassMult = 1 + (this.env.feedRate / 150) * 0.12 + dewProximity * 0.08;
+    this.faults.travelPwrKW = vTAbs > 0.01 ? (0.48 * travelMassMult) + trvExtraKW : 0;
+
+    // CEMA Belt Tension + Ambient-Derated SEW Motor Drive Power
+    const Te = Te_req + this.faults.jam.dragN + hb.dragN + this.faults.mis.edgeN + retRubN;
+    const motorEff = Math.max(0.79, 0.875 - Math.max(0, this.env.roomTemp - 30) * 0.0018);
+    const pwrKW = vDrumAbs > 0.01 ? (Te * vDrumAbs) / 1000 / motorEff : 0;
+
+    const fF = this.env.feedRate / 115;
+    const rF = vAbs / 1.25;
+    const deltaMatT = Math.max(0, this.env.matTemp - this.env.roomTemp);
+
+    // Subtle thermal steam vapor if hot batch (> 110°C) meets wet moisture (> 3%)
+    if (vAbs > 0.05 && this.env.matTemp > 110 && this.env.moisture > 3.5 && Math.random() < 0.18) {
+      this.emitSmoke(this.conveyor.position.x + (Math.random() - 0.5) * 1.4, Y_BELT_TOP + 0.08, (Math.random() - 0.5) * 0.3);
+    }
+
+    PART_IDS.forEach((id) => {
+      const st = this.partState[id];
+      const sp = PARTS_SPEC[id];
+      let tT = this.env.roomTemp;
+      let wearMult = 1.0;
+
+      if (id === 'belt') {
+        // Belt conducts batch heat proportionally to feed load, cooling slightly at higher belt speed, heated by faults
+        tT =
+          this.env.roomTemp +
+          deltaMatT * (0.32 + 0.62 * Math.min(1.25, fF)) +
+          (this.faults.active === 'jam' ? 36 : 0) +
+          (hb.contacting ? 24 : 0) +
+          (this.faults.head_wear.slipPct > 5 ? 32 : 0) -
+          moistFrac * 6;
+        const thermalOver = Math.max(0, st.temp - sp.maxTemp);
+        const arrheniusMult = thermalOver > 0 ? 1 + (thermalOver / 15) * 2.5 : 1;
+        wearMult =
+          (1 + culletFrac * 1.45) *
+          arrheniusMult *
+          (this.faults.active === 'jam' || hb.contacting || this.faults.ret.rubbing ? 8 : 1);
+      } else if (id === 'head_pulley') {
+        tT = Math.max(
+          this.env.roomTemp + deltaMatT * (0.14 + 0.12 * fF) + 10 * rF + this.faults.head_wear.slipHeatW * 0.06,
+          this.faults.head_wear.temp
+        );
+        wearMult = (1 + culletFrac * 0.6 + moistFrac * 0.4) * (this.faults.active === 'head_wear' ? 4.5 : 1);
+      } else if (id === 'tail_pulley') {
+        tT =
+          this.env.roomTemp +
+          deltaMatT * (0.12 + 0.08 * fF) +
+          9 * rF +
+          (this.faults.active === 'tail_skew' ? Math.abs(this.faults.tail_skew.yawDeg) * 14 : 0);
+        wearMult = (1 + culletFrac * 0.4) * (this.faults.active === 'tail_skew' ? 3.5 : 1);
+      } else if (id === 'carry_idlers') {
+        tT = Math.max(
+          this.env.roomTemp + deltaMatT * (0.18 + 0.14 * fF) + 11 * rF + culletFrac * 9,
+          this.faults.active === 'jam' ? this.faults.jam.temp : 0
+        );
+        wearMult = (1 + culletFrac * 1.3 + fF * 0.4) * (this.faults.active === 'jam' ? 6 : 1);
+      } else if (id === 'return_rollers') {
+        tT = this.env.roomTemp + deltaMatT * 0.08 + 8 * rF + this.carrybackRollerFill * 18;
+        wearMult = 1 + this.carrybackRollerFill * 3.2 + excessMoist * 1.8;
+      } else if (id === 'guides_trc') {
+        tT = this.env.roomTemp + 4 * rF + (maxTrcDeg > 5 ? maxTrcDeg * 0.9 : 0);
+        wearMult = 1 + (maxTrcDeg > 5 ? 4.0 : 0.4) + (this.faults.active === 'guide' ? 3.0 : 0);
+      } else if (id === 'skirtboard') {
+        tT = this.env.roomTemp + deltaMatT * (0.48 + 0.25 * Math.min(1.2, fF)) + (absShiftMM > 60 ? 22 : 0);
+        wearMult = (1 + culletFrac * 2.1 + fF * 0.5) * (absShiftMM > 60 ? 3.0 : 1);
+      } else if (id === 'belt_motor') {
+        const ambientDerate = 1 + Math.max(0, this.env.roomTemp - 30) * 0.015;
+        tT = this.env.roomTemp + (vDrumAbs > 0.01 ? 14 : 2) + pwrKW * 11.5 * ambientDerate;
+        wearMult = (1 + (pwrKW / 4.0) * 1.2) * (pwrKW > 3.6 ? 2.5 : 1);
+      } else if (id === 'travel_motor') {
+        const ambientDerate = 1 + Math.max(0, this.env.roomTemp - 30) * 0.015;
+        tT = this.env.roomTemp + (vTAbs > 0.01 ? 10 : 1.5) + this.faults.travelPwrKW * 22 * ambientDerate;
+        wearMult = this.env.isShuttling ? 1.4 + (this.faults.active === 'wheel' || this.faults.active === 'rail' ? 3.0 : 0) : 0.1;
+      } else if (id === 'wheels') {
+        tT = this.env.roomTemp + (vTAbs > 0.01 ? 12 + this.faults.wheel.impactG * 6.5 : 0);
+        wearMult = this.env.isShuttling ? 1.2 + (this.faults.active === 'wheel' ? 5.0 : 0) : 0.1;
+      } else if (id === 'frame') {
+        tT = this.env.roomTemp + deltaMatT * 0.14 + this.carrybackFrameFill * 8;
+        wearMult = 0.25 + this.carrybackFrameFill * 1.5;
+      } else if (id === 'rails') {
+        tT = this.env.roomTemp + (vTAbs > 0.01 ? 6 + this.faults.rail.elevMM * 0.8 : 0);
+        wearMult = this.env.isShuttling ? 0.8 + (this.faults.active === 'rail' ? 4.0 : 0) : 0.1;
+      }
+
+      st.temp += (tT - st.temp) * Math.min(1, dt * 1.4);
+      st.wear = Math.min(100, st.wear + 0.005 * (0.25 + fF * (0.25 + 0.75 * rF)) * wearMult * simDtH);
+
+      if (sp.corr) {
+        // High humidity condensation (dewProximity) + wet batch splash moisture accelerate steel corrosion
+        const corrMult =
+          (Math.max(0, this.env.humidity - 45) / 50) * (1 + dewProximity * 1.4) +
+          moistFrac * 1.35 +
+          (id === 'frame' || id === 'return_rollers' ? this.carrybackFrameFill * 0.9 : 0);
+        st.corrosion = Math.min(100, st.corrosion + 0.005 * corrMult * simDtH);
+      }
+      const deg = Math.min(99.9, Math.max(st.wear, st.corrosion * 0.85));
+      st.lifeH = Math.max(0, Math.round(sp.life * (1 - deg / 100)));
+      tempToFlir(st.temp, this.thermalMats[id].color);
+      this.healthMats[id].color.setRGB(
+        deg < 50 ? 0.13 + (deg / 50) * 0.8 : 0.95,
+        deg < 50 ? 0.77 : 0.77 - ((deg - 50) / 50) * 0.65,
+        0.15
+      );
+    });
+
+    this.mats.frame.color.copy(this.baseFrameCol).lerp(this.rustCol, (this.partState.frame.corrosion / 100) * 0.7);
+    this.mats.rail.color.copy(this.baseRailCol).lerp(this.rustCol, (this.partState.rails.corrosion / 100) * 0.7);
+
+    if (this.faults.autoTrip && !this.faults.plcTripped) {
+      if (this.faults.jam.temp > 180) {
+        this.faults.plcTripped = true;
+        this.faults.tripReason = 'PLC TRIP: SEIZED IDLER >180°C';
+      } else if (this.faults.head_wear.rcAlarm) {
+        this.faults.plcTripped = true;
+        this.faults.tripReason = 'PLC TRIP: RC UNDERSPEED (>15% SLIP)';
+      } else if (maxTrcDeg > 20) {
+        this.faults.plcTripped = true;
+        this.faults.tripReason = 'PLC TRIP: TRC STAGE-2 MISALIGN (>20°)';
+      } else if (pwrKW > 4.2) {
+        this.faults.plcTripped = true;
+        this.faults.tripReason = 'PLC TRIP: 4.0 kW MOTOR OVERLOAD';
+      } else if (this.partState.belt.temp > 155) {
+        this.faults.plcTripped = true;
+        this.faults.tripReason = 'PLC TRIP: BELT THERMAL OVERLIMIT (>155°C)';
+      }
+    }
+
+    let alertMsg = '';
+    if (this.faults.plcTripped) alertMsg = this.faults.tripReason;
+    else if (this.faults.active === 'jam' && this.faults.jam.temp > 90) {
+      alertMsg = `WORN SEIZED ROLLER ST#${this.faults.jam.st + 1} (${this.faults.jam.temp.toFixed(0)}°C • FLAT ${this.faults.jam.flatMM.toFixed(1)} mm)`;
+    } else if (this.faults.active === 'hard_batch' && hb.contacting) {
+      alertMsg = `HARDENED BATCH SCRAPING BELT (GOUGE ${hb.gougeMM.toFixed(1)} mm • +${hb.dragN.toFixed(0)} N)`;
+    } else if (this.faults.active === 'tail_skew' && Math.abs(this.faults.tail_skew.yawDeg) > 0.3) {
+      alertMsg = `TAIL PULLEY SKEWED ${this.faults.tail_skew.yawDeg.toFixed(2)}° • TRC ${maxTrcDeg.toFixed(0)}°`;
+    } else if (this.faults.active === 'head_wear' && this.faults.head_wear.slipPct > 2) {
+      alertMsg = `HEAD PULLEY SLIPPING (${this.faults.head_wear.slipPct.toFixed(0)}% • RC ${this.faults.head_wear.rcAlarm ? 'UNDERSPEED ALARM' : 'WARN'})`;
+    } else if (this.faults.active === 'mis' && maxTrcDeg > 10) {
+      alertMsg = `TRC ALIGNMENT ${maxTrcDeg > 20 ? 'STAGE-2 TRIP' : 'STAGE-1 WARN'} (${maxTrcDeg.toFixed(1)}°)`;
+    } else if (this.faults.active === 'wheel' && vTAbs > 0.02) {
+      alertMsg = `WHEEL FLAT-SPOT SHOCK (${this.faults.wheel.freqHz.toFixed(2)} Hz • ${this.faults.vibRMS.toFixed(1)} mm/s)`;
+    } else if (this.faults.active === 'rail' && vTAbs > 0.02) {
+      alertMsg = `RAIL CORRUGATION VIBRATION (${this.faults.vibRMS.toFixed(1)} mm/s)`;
+    } else if (this.faults.active === 'ret' && this.faults.ret.rubbing) {
+      alertMsg = `RETURN BELT RUBBING CROSSBEAM (SAG ${this.faults.ret.sagMM.toFixed(0)} mm)`;
+    } else if (this.faults.active === 'guide' && vAbs > 0.05) {
+      alertMsg = `UNRESTRAINED BELT SNAKING (±${this.faults.guide.snakeMM.toFixed(0)} mm)`;
+    } else if (this.partState.belt.temp > 110) {
+      alertMsg = `EP200 BELT THERMAL EXCEEDANCE (${this.partState.belt.temp.toFixed(0)}°C > 110°C LIMIT)`;
+    } else if (this.env.moisture > 3.0 && this.carrybackRollerFill > 0.25) {
+      alertMsg = `WET CARRYBACK BUILDUP ON RETURN ROLLERS & FRAME (${this.env.moisture.toFixed(1)}% MOIST • +${F_carryback_drag.toFixed(0)} N)`;
+    } else if (dewProximity > 0.72) {
+      alertMsg = `CONDENSATION RISK (DEW PT ${dewPt.toFixed(1)}°C • CORROSION ACCELERATED)`;
+    }
+
+    const activeMeta = FAULT_META.find((m) => m.id === this.faults.active)!;
+    return {
+      feedRate: this.env.feedRate,
+      beltSpeedAbs: vAbs,
+      slipPct: this.faults.head_wear.slipPct,
+      teKN: Te / 1000,
+      pwrKW,
+      vibRMS: this.faults.vibRMS,
+      dewPt,
+      simHours: this.env.simHours,
+      activeFault: this.faults.active,
+      activeFaultLabel: activeMeta.label,
+      plcTripped: this.faults.plcTripped,
+      alertMsg
+    };
+  }
+
+  public update(dt: number, elapsed: number): TelemetrySnapshot {
+    const snap = this.stepEngineering(dt, elapsed);
+    this.updateBeltGeometry(elapsed);
+    this.stepDEM(dt, elapsed);
+
+    if (this.smokeActive) {
+      let anyAlive = false;
+      for (let i = 0; i < NUM_SMOKE; i++) {
+        const s = this.smokePool[i];
+        if (s.life < s.max) {
+          anyAlive = true;
+          s.life += dt;
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          s.z += s.vz * dt;
+          this.dummy.position.set(s.x, s.y, s.z);
+          this.dummy.scale.setScalar(0.5 + (s.life / s.max) * 2.0);
+        } else {
+          this.dummy.position.set(0, -10, 0);
+          this.dummy.scale.setScalar(0.001);
+        }
+        this.dummy.updateMatrix();
+        this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+      }
+      this.smokeMesh.instanceMatrix.needsUpdate = true;
+      this.smokeActive = anyAlive;
+    }
+
+    if (this.sparkActive) {
+      let anyAlive = false;
+      for (let i = 0; i < NUM_SPARKS; i++) {
+        const p = this.sparkPool[i];
+        if (p.life < p.max) {
+          anyAlive = true;
+          p.life += dt;
+          p.vy -= 9.81 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.z += p.vz * dt;
+          this.dummy.position.set(p.x, p.y, p.z);
+          this.dummy.scale.setScalar(1 - p.life / p.max);
+        } else {
+          this.dummy.position.set(0, -10, 0);
+          this.dummy.scale.setScalar(0.001);
+        }
+        this.dummy.updateMatrix();
+        this.sparkMesh.setMatrixAt(i, this.dummy.matrix);
+      }
+      this.sparkMesh.instanceMatrix.needsUpdate = true;
+      this.sparkActive = anyAlive;
+    }
+
+    const dsDrum = this.env.drumSpeed * dt;
+    const dsBelt = this.env.beltSpeed * dt;
+    if (Math.abs(dsDrum) > 1e-6) this.headSpinGroup.rotation.y -= dsDrum / DRUM_R;
+    if (Math.abs(dsBelt) > 1e-6) {
+      this.beltMap.offset.y -= (dsBelt / this.beltObj.totalPerim) * this.beltObj.uvRepeatV;
+      this.streamTex.offset.y -= Math.abs(dsBelt) * 2.8;
+      this.tailSpinGroup.rotation.y -= dsBelt / DRUM_R;
+      for (let s = 0; s < 9; s++) {
+        for (let r = 0; r < 3; r++) {
+          if (!(this.faults.active === 'jam' && this.faults.jam.st === s && this.faults.jam.rol === r)) {
+            this.carryRollers[s][r].mesh.rotation.y -= dsBelt / CARRY_R;
+          }
+        }
+      }
+      this.spinReturn.forEach((item) => {
+        item.mesh.rotation.y += dsBelt / item.r;
+      });
+    }
+
+    if (elapsed - this.lastTexT > 0.35) {
+      this.lastTexT = elapsed;
+      const scU =
+        this.faults.active === 'hard_batch' && this.faults.hard_batch.gougeMM > 0.05
+          ? Math.max(0.08, Math.min(0.92, 0.5 + (this.faults.hard_batch.zMM * 0.001) / (2 * BELT_HALF_W)))
+          : -1;
+      const texKey = `${Math.round(this.partState.belt.wear)}|${Math.round(this.partState.belt.temp)}|${Math.round(this.env.moisture * 5)}|${scU.toFixed(2)}|${Math.round(this.faults.hard_batch.gougeMM * 5)}`;
+      if (texKey !== this.lastBeltTexKey) {
+        this.lastBeltTexKey = texKey;
+        this.updateBeltTexture(this.partState.belt.wear, this.partState.belt.temp, this.env.moisture, scU, this.faults.hard_batch.gougeMM);
+      }
+    }
+
+    return snap;
+  }
+}

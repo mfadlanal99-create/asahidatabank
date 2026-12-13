@@ -6,8 +6,8 @@ import {
   type PartSpec
 } from '../data/partsData';
 import type { RotexGearboxAssembly, ViewMode } from '../gearbox/RotexGearboxAssembly';
-import type { FinishTheme } from '../scene/materials';
-import { CAMERA_PRESETS, type StudioScene } from '../scene/StudioScene';
+import type { PaintTheme } from '../scene/materials';
+import { CAMERA_PRESETS, type QualityPreset, type StudioScene } from '../scene/StudioScene';
 
 type WorkbenchTab = 'parts' | 'display';
 type RightSubTab = 'specs' | 'service';
@@ -27,9 +27,12 @@ export class AppController {
   private searchTerm = '';
   private pinsVisible = true;
   private wbCollapsed = false;
+  private detailOpen = false;
 
   private tooltipEl!: HTMLDivElement;
+  private partsPaneEl!: HTMLElement;
   private partListEl!: HTMLElement;
+  private dirActiveBarEl!: HTMLButtonElement;
   private inspectorEl!: HTMLElement;
   private runBtnEl!: HTMLButtonElement;
   private rpmValEl!: HTMLElement;
@@ -60,10 +63,9 @@ export class AppController {
       <div class="hud-shell">
         <header class="app-bar">
           <div class="ab-brand">
-            <span class="teka-mark">UNIT // 02</span>
-            <span class="brand-title">ROTEX GEARBOX</span>
+            <span class="brand-title">Rotex Gearbox</span>
             <span class="ab-divider"></span>
-            <span class="brand-sub">SS41 · 316 H × Ø459 · Ø277.62 Pulley</span>
+            <span class="brand-sub">SS41 · Ø459 Drum · Ø277.62 Pulley</span>
           </div>
 
           <div class="ab-center">
@@ -131,13 +133,6 @@ export class AppController {
                 </label>
               </div>
             </div>
-
-            <div class="cb-hints">
-              <span><kbd>Space</kbd> Run</span>
-              <span><kbd>1–5</kbd> Camera</span>
-              <span><kbd>P</kbd> Pins</span>
-              <span><kbd>←</kbd><kbd>→</kbd> Part</span>
-            </div>
           </div>
         </div>
 
@@ -152,7 +147,7 @@ export class AppController {
           <div class="wb-pane" id="wbpane-parts">
             <div class="dir-section">
               <div class="dir-controls">
-                <input type="search" id="part-search" placeholder="Search BOM #1–15, 6410Z, NF410, ulir kiri..." />
+                <input type="search" id="part-search" placeholder="Search assemblies #1–15, 6410Z, NF410, taper..." />
                 <div class="cat-row">
                   ${cats
                     .map(
@@ -163,6 +158,7 @@ export class AppController {
                 </div>
               </div>
               <div class="parts-list" id="parts-list"></div>
+              <button type="button" class="dir-active-bar" id="dir-active-bar" style="display:none"></button>
             </div>
 
             <div class="insp-section" id="inspector-content"></div>
@@ -184,13 +180,21 @@ export class AppController {
               </div>
 
               <div class="opt-group">
-                <div class="opt-title">Appearance &amp; Callouts</div>
+                <div class="opt-title">Appearance &amp; Quality</div>
                 <label class="select-row">
-                  <span>Surface Finish</span>
+                  <span>Paint Finish</span>
                   <select id="sel-theme">
-                    <option value="industrial_slate" selected>Industrial Slate</option>
-                    <option value="machined_raw">Machined SS41</option>
-                    <option value="asahi_teal">Asahi Plant Teal</option>
+                    <option value="teka_modern" selected>Factory Grey (7035)</option>
+                    <option value="teka_classic">TEKA Orange (2004)</option>
+                    <option value="plant_blue">Plant Blue (5015)</option>
+                  </select>
+                </label>
+                <label class="select-row">
+                  <span>Shadow Quality</span>
+                  <select id="sel-quality">
+                    <option value="eco">Eco (Battery)</option>
+                    <option value="balanced" selected>Balanced</option>
+                    <option value="high">High (2K)</option>
                   </select>
                 </label>
                 <label class="chk-row"><input type="checkbox" id="chk-pins" checked /><span>Show 3D Callout Pins</span></label>
@@ -199,14 +203,14 @@ export class AppController {
               </div>
 
               <div class="opt-group">
-                <div class="opt-title">PT. Asahimas Drawing Specs (1:5 Sec A-A)</div>
+                <div class="opt-title">Engineering Drawing Specs (1:5 Section A-A)</div>
                 <dl class="specs-table">
                   <dt>Pulley Box Drum</dt><dd>316.0 H × Ø459.0 mm</dd>
-                  <dt>Tutup Box Lid</dt><dd>340.0 H + 4× 45° Lugs</dd>
+                  <dt>Top Drum Cover</dt><dd>340.0 H + 4× 45° Lugs</dd>
                   <dt>Driven V-Pulley</dt><dd>Ø277.62 mm (47 Base)</dd>
-                  <dt>Shaft Modifikasi</dt><dd>344.0 L · Ø90 Collar</dd>
+                  <dt>Main Drive Shaft</dt><dd>344.0 L · Ø90 Collar</dd>
                   <dt>Eccentric Turret</dt><dd>+20.73 mm (138 / 124)</dd>
-                  <dt>Shaft Tapper</dt><dd>Ø50 → 36.84 + Pin</dd>
+                  <dt>Taper Shaft</dt><dd>Ø50 → 36.84 + Pin</dd>
                   <dt>Base &amp; Skids</dt><dd>470² · Ø115.7 · 2× L50</dd>
                 </dl>
               </div>
@@ -219,12 +223,20 @@ export class AppController {
     `;
 
     this.tooltipEl = this.root.querySelector('#hover-tooltip')!;
+    this.partsPaneEl = this.root.querySelector('#wbpane-parts')!;
     this.partListEl = this.root.querySelector('#parts-list')!;
+    this.dirActiveBarEl = this.root.querySelector('#dir-active-bar')!;
     this.inspectorEl = this.root.querySelector('#inspector-content')!;
     this.runBtnEl = this.root.querySelector('#btn-run')!;
     this.rpmValEl = this.root.querySelector('#lbl-rpm')!;
     this.pinsBtnEl = this.root.querySelector('#btn-pins-toggle')!;
     this.pinsChkEl = this.root.querySelector('#chk-pins')!;
+
+    this.dirActiveBarEl.addEventListener('click', () => {
+      if (this.selectedId) {
+        this.setDetailOpen(true);
+      }
+    });
 
     this.renderPartList();
   }
@@ -234,11 +246,12 @@ export class AppController {
       if (id) {
         if (this.wbCollapsed) this.setWorkbenchCollapsed(false);
         if (this.wbTab !== 'parts') this.setWorkbenchTab('parts');
-        this.selectPart(id, false);
+        this.selectPart(id, false, true);
       } else {
         this.selectedId = null;
         this.gearbox.setSelectedPart(null);
         this.studio.setSelectedPart(null);
+        this.setDetailOpen(false);
         this.renderPartList();
         this.renderEmptyOrSelectedInspector();
       }
@@ -321,13 +334,20 @@ export class AppController {
       rngExplode.value = String(pct);
       lblExplodeDock.textContent = `${pct}%`;
       lblExplode.textContent = `${pct}%`;
+      this.studio.requestRender(true);
     };
     rngExplodeDock.addEventListener('input', () => syncExplode(Number(rngExplodeDock.value)));
     rngExplode.addEventListener('input', () => syncExplode(Number(rngExplode.value)));
 
     const selTheme = this.root.querySelector('#sel-theme') as HTMLSelectElement;
     selTheme.addEventListener('change', () => {
-      this.gearbox.setTheme(selTheme.value as FinishTheme);
+      this.gearbox.setTheme(selTheme.value as PaintTheme);
+      this.studio.requestRender(false);
+    });
+
+    const selQuality = this.root.querySelector('#sel-quality') as HTMLSelectElement;
+    selQuality?.addEventListener('change', () => {
+      this.studio.setQuality(selQuality.value as QualityPreset);
     });
 
     const chkOrbit = this.root.querySelector('#chk-orbit') as HTMLInputElement;
@@ -337,6 +357,7 @@ export class AppController {
       chkOrbit.checked = v;
       chkOrbitDisp.checked = v;
       this.gearbox.applyVisibilityToggles();
+      this.studio.requestRender(false);
     };
     chkOrbit.addEventListener('change', () => syncOrbit(chkOrbit.checked));
     chkOrbitDisp.addEventListener('change', () => syncOrbit(chkOrbitDisp.checked));
@@ -348,6 +369,7 @@ export class AppController {
       chkBelts.checked = v;
       chkBeltsDisp.checked = v;
       this.gearbox.applyVisibilityToggles();
+      this.studio.requestRender(true);
     };
     chkBelts.addEventListener('change', () => syncBelts(chkBelts.checked));
     chkBeltsDisp.addEventListener('change', () => syncBelts(chkBeltsDisp.checked));
@@ -408,7 +430,34 @@ export class AppController {
     window.setTimeout(() => this.studio.handleResize(), 220);
   }
 
+  private setDetailOpen(open: boolean): void {
+    this.detailOpen = open;
+    this.partsPaneEl.classList.toggle('detail-open', open);
+    this.updateDirActiveBar();
+  }
+
+  private updateDirActiveBar(): void {
+    if (!this.dirActiveBarEl) return;
+    if (!this.selectedId || this.detailOpen) {
+      this.dirActiveBarEl.style.display = 'none';
+      return;
+    }
+    const part = this.gearbox.getPartSpec(this.selectedId);
+    this.dirActiveBarEl.style.display = 'flex';
+    this.dirActiveBarEl.innerHTML = `
+      <span class="dir-active-meta">
+        <span class="dir-active-num">${String(part.calloutNumber).padStart(2, '0')}</span>
+        <span class="dir-active-name">${part.name.replace(/^\d+\.\s*/, '')}</span>
+      </span>
+      <span class="dir-active-cta">Details &#8250;</span>
+    `;
+  }
+
   private setWorkbenchTab(next: WorkbenchTab): void {
+    if (next === 'parts' && this.wbTab === 'parts' && this.detailOpen) {
+      this.setDetailOpen(false);
+      return;
+    }
     this.wbTab = next;
     this.root.querySelectorAll<HTMLButtonElement>('[data-wbtab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.wbtab === next);
@@ -451,6 +500,7 @@ export class AppController {
       this.syncRunState(true);
     }
     this.gearbox.setViewMode(mode);
+    this.studio.requestRender(true);
     this.root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => {
       b.classList.toggle('active', b.dataset.view === mode);
     });
@@ -505,6 +555,7 @@ export class AppController {
           <button type="button" class="part-item ${active}" data-partid="${p.id}">
             <span class="num">${String(p.calloutNumber).padStart(2, '0')}</span>
             <span class="label">${p.name.replace(/^\d+\.\s*/, '')}</span>
+            <span class="chev">&#8250;</span>
           </button>
         `);
       }
@@ -513,17 +564,19 @@ export class AppController {
     this.partListEl.innerHTML = html.join('');
     this.partListEl.querySelectorAll<HTMLButtonElement>('[data-partid]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.selectPart(btn.dataset.partid as PartId, true);
+        this.selectPart(btn.dataset.partid as PartId, true, true);
       });
     });
+    this.updateDirActiveBar();
   }
 
-  private selectPart(id: PartId | null, fly: boolean): void {
+  private selectPart(id: PartId | null, fly: boolean, openDetail = true): void {
     this.selectedId = id;
     this.gearbox.setSelectedPart(id);
     this.studio.setSelectedPart(id);
     this.renderPartList();
     this.renderEmptyOrSelectedInspector();
+    this.setDetailOpen(Boolean(id) && openDetail);
 
     if (id) {
       const activeEl = this.partListEl.querySelector(`[data-partid="${id}"]`);
@@ -546,25 +599,35 @@ export class AppController {
 
     const part = this.gearbox.getPartSpec(this.selectedId);
     const isIsolated = this.isolatedId === part.id;
+    const partIdx = ROTEX_PARTS.findIndex((p) => p.id === part.id);
 
     this.inspectorEl.innerHTML = `
-      <div class="insp-top">
-        <div class="insp-header">
-          <div class="insp-callout">${part.calloutNumber}</div>
-          <div class="insp-titles">
-            <span class="insp-cat">${CATEGORY_LABELS[part.category]}</span>
-            <h2>${part.name.replace(/^\d+\.\s*/, '')}</h2>
-            <div class="manual-ref">${part.manualRef}</div>
-          </div>
+      <div class="insp-nav">
+        <button type="button" id="btn-back-parts" class="insp-back-btn">&#8249; All Parts</button>
+        <div class="insp-step-group">
+          <button type="button" id="btn-prev-part" class="insp-nav-arrow" title="Previous">&#8249;</button>
+          <span class="insp-pos-label">${partIdx + 1} / ${ROTEX_PARTS.length}</span>
+          <button type="button" id="btn-next-part" class="insp-nav-arrow" title="Next">&#8250;</button>
         </div>
+      </div>
 
-        <div class="insp-actions">
-          <button type="button" id="btn-prev-part" class="small-btn" title="Previous">&#8249;</button>
-          <button type="button" id="btn-focus-part" class="small-btn primary">Focus View</button>
-          <button type="button" id="btn-isolate-part" class="small-btn ${isIsolated ? 'active' : ''}">
-            ${isIsolated ? 'Show All' : 'Isolate'}
-          </button>
-          <button type="button" id="btn-next-part" class="small-btn" title="Next">&#8250;</button>
+      <div class="insp-top">
+        <div class="insp-hero-card">
+          <div class="insp-header">
+            <div class="insp-callout">${part.calloutNumber}</div>
+            <div class="insp-titles">
+              <span class="insp-cat">${CATEGORY_LABELS[part.category]}</span>
+              <h2>${part.name.replace(/^\d+\.\s*/, '')}</h2>
+              <div class="manual-ref">${part.manualRef}</div>
+            </div>
+          </div>
+
+          <div class="insp-actions">
+            <button type="button" id="btn-focus-part" class="small-btn primary">Focus View</button>
+            <button type="button" id="btn-isolate-part" class="small-btn ${isIsolated ? 'active' : ''}">
+              ${isIsolated ? 'Show All' : 'Isolate'}
+            </button>
+          </div>
         </div>
 
         <div class="sub-tabs">
@@ -577,17 +640,24 @@ export class AppController {
         ${
           this.subTab === 'specs'
             ? `
-              <p class="insp-summary">${part.summary}</p>
+              <div class="insp-section-label">Overview</div>
+              <div class="insp-summary-card">
+                <p class="insp-summary">${part.summary}</p>
+              </div>
+              <div class="insp-section-label">Technical Specifications</div>
               <dl class="specs-table">
                 ${part.specs.map((s) => `<dt>${s.label}</dt><dd>${s.value}</dd>`).join('')}
               </dl>
             `
             : `
-              <ul class="maint-list">
-                ${part.maintenance.map((m) => `<li>${m}</li>`).join('')}
-              </ul>
+              <div class="insp-section-label">Maintenance Checklist</div>
+              <div class="maint-card">
+                <ul class="maint-list">
+                  ${part.maintenance.map((m) => `<li>${m}</li>`).join('')}
+                </ul>
+              </div>
               <div class="safety-box">
-                <strong>Safety &amp; Fitment Protocol</strong>
+                <strong>Safety Protocol</strong>
                 <p>${part.safetyNote}</p>
               </div>
             `
@@ -595,6 +665,9 @@ export class AppController {
       </div>
     `;
 
+    this.inspectorEl.querySelector('#btn-back-parts')?.addEventListener('click', () => {
+      this.setDetailOpen(false);
+    });
     this.inspectorEl.querySelector('#btn-prev-part')?.addEventListener('click', () => this.stepPart(-1));
     this.inspectorEl.querySelector('#btn-next-part')?.addEventListener('click', () => this.stepPart(1));
     this.inspectorEl.querySelector('#btn-focus-part')?.addEventListener('click', () => this.focusPart(part.id));

@@ -799,7 +799,7 @@ export function AdminControlView({
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 12, borderBottom: "1px solid var(--border-subtle)" }}>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>Asahi 3D Machine World Portal</div>
-                <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Enable interactive 3D Machine World (TEKA THZ 4500 A, Rotex Gearbox) on the unified portal</div>
+                <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>Enable interactive 3D Machine World (TEKA THZ 4500 A, Rotex Gearbox, Shuttle Conveyor) on the unified portal</div>
               </div>
               <button
                 type="button"
