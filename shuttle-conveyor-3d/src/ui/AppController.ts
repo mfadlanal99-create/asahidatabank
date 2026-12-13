@@ -13,6 +13,11 @@ import {
 } from '../data/partsData';
 import type { PaintTheme } from '../scene/materials';
 import type { QualityPreset, StudioScene } from '../scene/StudioScene';
+import {
+  PART_SOP_META,
+  getSopSteps,
+  type SopUiSnapshot
+} from '../sim/HeadPulleyReplacementSOP';
 import type { RenderMode, ShuttleConveyorTwin, TelemetrySnapshot } from '../sim/ShuttleConveyorTwin';
 
 type WorkbenchTab = 'parts' | 'breakdown' | 'display';
@@ -46,6 +51,12 @@ export class AppController {
   private clockReadoutEl!: HTMLElement;
   private pinsBtnEl!: HTMLButtonElement;
   private pinsChkEl!: HTMLInputElement;
+  private ctrlBarEl!: HTMLElement;
+  private sopDockEl!: HTMLDivElement;
+  private sopStoryEl!: HTMLDivElement;
+  private sopAutoCam = true;
+  private sopFullscreenActive = false;
+  private lastSopDomKey = '';
 
   private lastDiagHtml = '';
   private lastDiagBadge = '';
@@ -133,7 +144,7 @@ export class AppController {
             <span style="color:#007aff">20°C</span>
           </div>
 
-          <div class="ctrl-bar">
+          <div class="ctrl-bar" id="ctrl-bar">
             <div class="cb-group">
               <span class="cb-label">Drive</span>
               <div class="cb-row">
@@ -171,6 +182,9 @@ export class AppController {
               </div>
             </div>
           </div>
+
+          <div id="sop-story-card" class="sop-story-card hidden"></div>
+          <div id="sop-dock" class="sop-dock hidden"></div>
         </div>
 
         <aside class="workbench">
@@ -325,6 +339,9 @@ export class AppController {
     this.clockReadoutEl = this.root.querySelector('#sim-clock')!;
     this.pinsBtnEl = this.root.querySelector('#btn-pins-toggle')!;
     this.pinsChkEl = this.root.querySelector('#chk-pins')!;
+    this.ctrlBarEl = this.root.querySelector('#ctrl-bar')!;
+    this.sopDockEl = this.root.querySelector('#sop-dock')!;
+    this.sopStoryEl = this.root.querySelector('#sop-story-card')!;
 
     this.dirActiveBarEl.addEventListener('click', () => {
       if (this.selectedId) {
@@ -352,7 +369,7 @@ export class AppController {
     };
 
     this.studio.onHoverPart = (id, x, y) => {
-      if (!id || !this.pinsVisible) {
+      if (!id || !this.pinsVisible || this.conveyor.sop.active) {
         this.tooltipEl.style.display = 'none';
         return;
       }
@@ -374,6 +391,18 @@ export class AppController {
       this.updateTelemetry(snap);
       this.updateDiagnosisCard();
       this.refreshPartLiveStats();
+    };
+
+    this.conveyor.sop.onStateChanged = (snap) => {
+      this.renderSopDock(snap);
+    };
+
+    this.conveyor.sop.onCameraRequest = (pose) => {
+      if (!this.sopAutoCam) return;
+      const cx = this.conveyor.getShuttleOffsetX();
+      this.activePresetId = null;
+      this.syncPresetButtons();
+      this.studio.flyTo([pose.pos[0] + cx, pose.pos[1], pose.pos[2]], [pose.target[0] + cx, pose.target[1], pose.target[2]]);
     };
   }
 
@@ -748,6 +777,11 @@ export class AppController {
               ${isIsolated ? 'Show All' : 'Isolate'}
             </button>
           </div>
+          <button type="button" id="btn-start-sop" class="sop-launch-btn ${this.conveyor.sop.active && this.conveyor.sop.partId === part.id ? 'active' : ''}">
+            <span class="sop-launch-dot"></span>
+            <span>${this.conveyor.sop.active && this.conveyor.sop.partId === part.id ? 'Replacement SOP Active' : '3D Part Replacement SOP'}</span>
+            <span class="sop-trial-tag">2 CREW · ${getSopSteps(part.id).length} STEPS</span>
+          </button>
         </div>
 
         <div class="sub-tabs">
@@ -792,6 +826,16 @@ export class AppController {
                 <strong>Safety Protocol</strong>
                 <p>${part.safetyNote}</p>
               </div>
+              <div class="insp-section-label" style="margin-top:8px">3D Technician Replacement SOP (${getSopSteps(part.id).length} Steps)</div>
+              <div class="maint-card sop-preview-card">
+                <div class="sop-preview-btns">
+                  <button type="button" id="btn-sop-auto" class="small-btn primary">Watch Auto Demo</button>
+                  <button type="button" id="btn-sop-guided" class="small-btn">Interactive Mode</button>
+                </div>
+                <ol class="sop-mini-steps">
+                  ${getSopSteps(part.id).map((stItem) => `<li><strong>${stItem.shortLabel}:</strong> ${stItem.title}</li>`).join('')}
+                </ol>
+              </div>
             `
         }
       </div>
@@ -821,6 +865,217 @@ export class AppController {
       this.conveyor.setIsolatedPart(this.isolatedId);
       this.renderInspector(part);
     });
+
+    this.inspectorEl.querySelector('#btn-start-sop')?.addEventListener('click', () => {
+      if (this.conveyor.sop.active && this.conveyor.sop.partId === part.id) {
+        this.conveyor.stopReplacementSOP();
+        this.setWorkbenchCollapsed(false);
+      } else {
+        this.conveyor.startPartReplacementSOP(part.id, 'auto');
+        this.setWorkbenchCollapsed(true);
+      }
+      this.renderInspector(part);
+    });
+
+    this.inspectorEl.querySelector('#btn-sop-auto')?.addEventListener('click', () => {
+      this.conveyor.startPartReplacementSOP(part.id, 'auto');
+      this.setWorkbenchCollapsed(true);
+      this.renderInspector(part);
+    });
+
+    this.inspectorEl.querySelector('#btn-sop-guided')?.addEventListener('click', () => {
+      this.conveyor.startPartReplacementSOP(part.id, 'interactive');
+      this.setWorkbenchCollapsed(true);
+      this.renderInspector(part);
+    });
+  }
+
+  private renderSopDock(snap: SopUiSnapshot): void {
+    if (!snap.active) {
+      if (this.sopFullscreenActive) {
+        this.sopFullscreenActive = false;
+        document.body.classList.remove('sop-fullscreen');
+        this.setWorkbenchCollapsed(false);
+        this.studio.setPinsVisible(this.pinsVisible);
+        window.setTimeout(() => this.studio.handleResize(), 260);
+      }
+      this.ctrlBarEl.classList.remove('hidden');
+      this.sopDockEl.classList.add('hidden');
+      this.sopStoryEl.classList.add('hidden');
+      this.lastSopDomKey = '';
+      if (this.selectedId) {
+        const b = this.inspectorEl.querySelector('#btn-start-sop');
+        b?.classList.remove('active');
+      }
+      return;
+    }
+
+    if (!this.sopFullscreenActive) {
+      this.sopFullscreenActive = true;
+      this.tooltipEl.style.display = 'none';
+      document.body.classList.add('sop-fullscreen');
+      this.setWorkbenchCollapsed(true);
+      this.studio.setPinsVisible(false);
+      window.setTimeout(() => this.studio.handleResize(), 260);
+    }
+
+    this.ctrlBarEl.classList.add('hidden');
+    this.sopDockEl.classList.remove('hidden');
+    this.sopStoryEl.classList.remove('hidden');
+
+    const domKey = `${snap.partId}|${snap.started}|${snap.stepIndex}|${snap.playing}|${snap.mode}|${snap.speedMult}|${snap.awaitingUserAction}|${snap.completed}|${this.sopAutoCam}|${this.wbCollapsed}`;
+    if (domKey !== this.lastSopDomKey) {
+      this.lastSopDomKey = domKey;
+      const stepsList = getSopSteps(snap.partId);
+      const partHeading = PART_SOP_META[snap.partId].headline;
+      const st = snap.step;
+      const primaryLabel = !snap.started
+        ? '▶ Start SOP'
+        : snap.completed
+          ? 'Replay SOP'
+          : snap.mode === 'interactive' && snap.awaitingUserAction
+            ? st.actionLabel
+            : snap.playing
+              ? 'Pause'
+              : 'Play Step';
+
+      this.sopStoryEl.innerHTML = !snap.started
+        ? `
+          <div class="sop-story-head">
+            <span class="sop-story-badge">STAGED · 2-PERSON CREW</span>
+            <span class="sop-story-step">READY</span>
+          </div>
+          <h3 class="sop-story-title">${partHeading}</h3>
+          <p class="sop-story-desc">
+            Lead Millwright (White Hat) and Partner Rigger (Yellow Hat) are staged beneath the Overhead A-Frame Gantry Crane. Click Start to begin character movement.
+          </p>
+          <button type="button" id="sop-story-start-btn" class="sop-primary-btn pulse" style="width:100%;padding:9px 14px">
+            ▶ Start Replacement Crew
+          </button>
+        `
+        : `
+          <div class="sop-story-head">
+            <span class="sop-story-badge">${st.phaseTag}</span>
+            <span class="sop-story-step">STEP ${String(snap.stepIndex + 1).padStart(2, '0')} / ${String(snap.totalSteps).padStart(2, '0')}</span>
+          </div>
+          <h3 class="sop-story-title">${st.title}</h3>
+          <p class="sop-story-desc">${st.description}</p>
+          <div class="sop-story-grid">
+            <div class="sop-story-cell">
+              <span class="sop-story-k">Tools</span>
+              <strong class="sop-story-v">${st.tools.join(', ')}</strong>
+            </div>
+            <div class="sop-story-cell">
+              <span class="sop-story-k">Spec</span>
+              <strong class="sop-story-v mono">${st.torqueSpec}</strong>
+            </div>
+          </div>
+          <div class="sop-story-safety">
+            <span class="sop-safety-label">SAFETY</span>
+            <p>${st.safetyCheck}</p>
+          </div>
+        `;
+
+      this.sopStoryEl.querySelector('#sop-story-start-btn')?.addEventListener('click', () => {
+        this.conveyor.sop.beginWork();
+      });
+
+      this.sopDockEl.innerHTML = `
+        <div class="sop-pills-row">
+          ${stepsList.map((item, idx) => {
+            const cls =
+              !snap.started
+                ? ''
+                : idx === snap.stepIndex && snap.completed
+                  ? 'done'
+                  : idx < snap.stepIndex
+                    ? 'done'
+                    : idx === snap.stepIndex
+                      ? 'active'
+                      : '';
+            return `<button type="button" class="sop-step-pill ${cls}" data-sop-idx="${idx}"><span>${idx + 1}</span>${item.shortLabel}</button>`;
+          }).join('')}
+        </div>
+
+        <div class="sop-bar-row">
+          <div class="sop-meta-right">
+            <div class="sop-mode-seg">
+              <button type="button" data-sop-mode="auto" class="${snap.mode === 'auto' ? 'active' : ''}">Auto</button>
+              <button type="button" data-sop-mode="interactive" class="${snap.mode === 'interactive' ? 'active' : ''}">Interactive</button>
+            </div>
+            <button type="button" id="sop-btn-speed" class="sop-chip">${snap.speedMult}×</button>
+            <button type="button" id="sop-btn-cam" class="sop-chip ${this.sopAutoCam ? 'active' : ''}" title="Auto-Frame Active Station">Auto-Cam</button>
+            <button type="button" id="sop-btn-panel" class="sop-chip ${!this.wbCollapsed ? 'active' : ''}" title="Toggle Inspector Panel">Panel</button>
+          </div>
+
+          <div class="sop-controls-col">
+            <button type="button" id="sop-btn-prev" class="sop-nav-btn" ${!snap.started || snap.stepIndex === 0 ? 'disabled' : ''}>‹ Prev</button>
+            <button type="button" id="sop-btn-primary" class="sop-primary-btn ${!snap.started || (snap.awaitingUserAction && snap.mode === 'interactive') ? 'pulse' : ''}">${primaryLabel}</button>
+            <button type="button" id="sop-btn-next" class="sop-nav-btn" ${snap.started && snap.stepIndex === snap.totalSteps - 1 ? 'disabled' : ''}>Next ›</button>
+            <button type="button" id="sop-btn-exit" class="sop-exit-btn" title="Exit Maintenance SOP">✕ Exit</button>
+          </div>
+        </div>
+
+        <div class="sop-progress-track">
+          <div id="sop-progress-fill" class="sop-progress-fill" style="transform:scaleX(${snap.stepProgress.toFixed(4)})"></div>
+        </div>
+      `;
+
+      this.sopDockEl.querySelectorAll<HTMLButtonElement>('[data-sop-mode]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.conveyor.sop.setMode(b.dataset.sopMode as 'auto' | 'interactive');
+        });
+      });
+
+      this.sopDockEl.querySelectorAll<HTMLButtonElement>('[data-sop-idx]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.conveyor.sop.goToStep(Number(b.dataset.sopIdx));
+        });
+      });
+
+      this.sopDockEl.querySelector('#sop-btn-speed')?.addEventListener('click', () => {
+        this.conveyor.sop.setSpeed(snap.speedMult === 1 ? 2 : 1);
+      });
+
+      this.sopDockEl.querySelector('#sop-btn-cam')?.addEventListener('click', () => {
+        this.sopAutoCam = !this.sopAutoCam;
+        if (this.sopAutoCam) {
+          const cx = this.conveyor.getShuttleOffsetX();
+          const pose = snap.step.cameraPose;
+          this.studio.flyTo([pose.pos[0] + cx, pose.pos[1], pose.pos[2]], [pose.target[0] + cx, pose.target[1], pose.target[2]]);
+        }
+        this.renderSopDock(this.conveyor.sop.getUiSnapshot());
+      });
+
+      this.sopDockEl.querySelector('#sop-btn-panel')?.addEventListener('click', () => {
+        this.setWorkbenchCollapsed(!this.wbCollapsed);
+        this.renderSopDock(this.conveyor.sop.getUiSnapshot());
+      });
+
+      this.sopDockEl.querySelector('#sop-btn-exit')?.addEventListener('click', () => {
+        this.conveyor.stopReplacementSOP();
+        if (this.selectedId) this.renderInspector(PARTS_SPEC[this.selectedId]);
+      });
+
+      this.sopDockEl.querySelector('#sop-btn-prev')?.addEventListener('click', () => {
+        this.conveyor.sop.goToStep(snap.stepIndex - 1);
+      });
+
+      this.sopDockEl.querySelector('#sop-btn-next')?.addEventListener('click', () => {
+        this.conveyor.sop.goToStep(snap.stepIndex + 1);
+      });
+
+      this.sopDockEl.querySelector('#sop-btn-primary')?.addEventListener('click', () => {
+        if (snap.mode === 'interactive' && snap.awaitingUserAction) {
+          this.conveyor.sop.triggerInteractiveStep();
+        } else {
+          this.conveyor.sop.togglePlay();
+        }
+      });
+    } else {
+      const fill = this.sopDockEl.querySelector<HTMLElement>('#sop-progress-fill');
+      if (fill) fill.style.transform = `scaleX(${snap.stepProgress.toFixed(4)})`;
+    }
   }
 
   private refreshPartLiveStats(): void {
@@ -1180,7 +1435,8 @@ export class AppController {
     const fPill = document.getElementById('tel-fault-pill');
     if (fPill) {
       fPill.textContent = s.plcTripped ? 'PLC TRIPPED' : s.activeFaultLabel.toUpperCase();
-      fPill.className = s.activeFault === 'healthy' && !s.plcTripped ? 'tel-pill' : 'tel-pill fault';
+      const isNominal = s.activeFault === 'healthy' && !s.plcTripped && s.activeFaultLabel === 'Healthy Operation';
+      fPill.className = isNominal ? 'tel-pill' : 'tel-pill fault';
     }
 
     const banner = document.getElementById('alert-banner');

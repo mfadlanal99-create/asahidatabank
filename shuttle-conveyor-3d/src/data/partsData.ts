@@ -68,9 +68,9 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
     ],
     maintenance: [
       'Inspect top cover along center seam for hot cullet scorch marks or hardened batch gouges.',
-      'Check vulcanized splice integrity and measure cover wear gauge every 1,000 operating hours.'
+      'Check cold-spliced step-lap joint integrity and measure cover wear gauge every 1,000 operating hours.'
     ],
-    safetyNote: 'Isolate and lock out both 4.0 kW belt drive and 1.5 kW travel motor before touching belt.',
+    safetyNote: 'Apply 1-man-1-key LOTO on both 4.0 kW belt & 1.5 kW travel drives, try-start verify, and chock rail wheels before touching belt.',
     anchor: [0.4, 0.96, 0.0],
     explodeOffset: [0, 0.42, 0],
     cameraPose: { pos: [-2.6, 2.05, 3.0], target: [0.2, 0.9, 0] }

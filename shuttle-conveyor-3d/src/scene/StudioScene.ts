@@ -38,6 +38,7 @@ export class StudioScene {
   private shadowDirty = true;
   private lastShadowUpdateMs = 0;
   private lastExplodeRatio = 0;
+  private lastSopActive = false;
   private lastCamPos = new THREE.Vector3(999, 999, 999);
   private resizeObs?: ResizeObserver;
   private lastClockMs = performance.now();
@@ -360,7 +361,7 @@ export class StudioScene {
     );
 
     dom.addEventListener('pointermove', (e) => {
-      if (this.embedSelect || this.isDragging || !this.onHoverPart) return;
+      if (this.embedSelect || this.isDragging || !this.onHoverPart || this.conveyor.sop.active) return;
       const now = performance.now();
       if (now - this.lastHoverCheckMs < 40) return;
       this.lastHoverCheckMs = now;
@@ -489,10 +490,17 @@ export class StudioScene {
 
     const expChanged = Math.abs(this.conveyor.explodeRatio - this.lastExplodeRatio) > 0.001;
     const shuttleMoved = Math.abs(this.conveyor.env.shuttleVel) > 0.005;
+    const sopChanged = this.conveyor.sop.active !== this.lastSopActive;
+    if (sopChanged) {
+      this.lastSopActive = this.conveyor.sop.active;
+      this.shadowDirty = true;
+    }
     if (expChanged) {
       this.lastExplodeRatio = this.conveyor.explodeRatio;
       this.shadowDirty = true;
     } else if (!this.embedSelect && shuttleMoved && now - this.lastShadowUpdateMs > 140) {
+      this.shadowDirty = true;
+    } else if (!this.embedSelect && this.conveyor.sop.active && this.conveyor.sop.playing && now - this.lastShadowUpdateMs > 62) {
       this.shadowDirty = true;
     }
 

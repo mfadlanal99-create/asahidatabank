@@ -13,6 +13,13 @@ import {
   type ConveyorMaterials,
   type PaintTheme
 } from '../scene/materials';
+import {
+  HeadPulleyReplacementSOP,
+  TAIL_TROLLEY_POS,
+  TROLLEY_POS,
+  type SopEvaluationOutput,
+  type SopPlaybackMode
+} from './HeadPulleyReplacementSOP';
 
 export type RenderMode = 'realistic' | 'thermal' | 'health' | 'xray';
 
@@ -333,8 +340,30 @@ export class ShuttleConveyorTwin {
   private readonly tailAdjL = new THREE.Group();
   private readonly tailAdjR = new THREE.Group();
   private readonly tailDrumPivot = new THREE.Group();
+  private readonly tailDrumCarrier = new THREE.Group();
   private readonly tailSpinGroup = new THREE.Group();
+  private tailShellMesh!: THREE.Mesh;
+  private readonly tailPbCaps: THREE.Group[] = [];
+  private readonly tailPedestalMat: THREE.MeshStandardMaterial;
+  private readonly tailRcGroup = new THREE.Group();
+  private readonly wornTailMat: THREE.MeshStandardMaterial;
   private readonly headSpinGroup = new THREE.Group();
+  private readonly headDrumCarrier = new THREE.Group();
+  private readonly headPbCaps: THREE.Group[] = [];
+  private readonly headPedestalMat: THREE.MeshStandardMaterial;
+  private readonly beltMotorSlideGroup = new THREE.Group();
+  private readonly travelMotorCarrier = new THREE.Group();
+  private readonly mastCarrier = new THREE.Group();
+  private readonly skirtLeftCarrier = new THREE.Group();
+  private readonly skirtReplaceCarrier = new THREE.Group();
+  private carryStationCarrier: THREE.Group | null = null;
+  private returnRollerCarrier: THREE.Group | null = null;
+  private readonly rearWheelsetCarrier = new THREE.Group();
+  private readonly railSegCarrier = new THREE.Group();
+  private guidesTrcCarrier: THREE.Group | null = null;
+  public readonly sop: HeadPulleyReplacementSOP;
+  private lastSopEval: SopEvaluationOutput | null = null;
+  private sopRestoreApplied = false;
 
   private readonly spinReturn: Array<{ mesh: THREE.Mesh; r: number }> = [];
   private readonly spinWheels: THREE.Group[] = [];
@@ -381,6 +410,7 @@ export class ShuttleConveyorTwin {
   private readonly culletMat: THREE.MeshStandardMaterial;
   private streamNormTick = 0;
   private lastBeltTexKey = '';
+  private sopBeltFreshShown = false;
   private readonly streamArea = new Float32Array(STREAM_BELT_NX);
   private readonly streamAreaNext = new Float32Array(STREAM_BELT_NX);
   private readonly streamHalfW = new Float32Array(STREAM_BELT_NX);
@@ -432,6 +462,8 @@ export class ShuttleConveyorTwin {
   private lastTexT = 0;
   private lastBeltGeoT = -1;
   private lastBeltGeoKey = '';
+  private demIdleSec = 0;
+  private lastDemIdleKey = '';
 
   constructor() {
     PART_IDS.forEach((id) => {
@@ -461,8 +493,138 @@ export class ShuttleConveyorTwin {
     this.headLagMap.anisotropy = 8;
 
     this.mats = createConveyorMaterials(this.beltMap, this.headLagMap);
+    this.headPedestalMat = this.mats.castIron.clone();
+    this.tailPedestalMat = this.mats.castIron.clone();
     this.baseFrameCol = this.mats.frame.color.clone();
     this.baseRailCol = this.mats.rail.color.clone();
+
+    // Fresh OEM diamond-lagging material for replacement trial pulley
+    const freshLagCanvas = document.createElement('canvas');
+    freshLagCanvas.width = 512;
+    freshLagCanvas.height = 256;
+    const fCtx = freshLagCanvas.getContext('2d')!;
+    fCtx.fillStyle = '#1e2228';
+    fCtx.fillRect(0, 0, 512, 256);
+    fCtx.strokeStyle = '#0d1014';
+    fCtx.lineWidth = 4;
+    for (let x = -256; x < 512 + 256; x += 28) {
+      fCtx.beginPath();
+      fCtx.moveTo(x, 0);
+      fCtx.lineTo(x + 256, 256);
+      fCtx.stroke();
+      fCtx.beginPath();
+      fCtx.moveTo(x + 256, 0);
+      fCtx.lineTo(x, 256);
+      fCtx.stroke();
+    }
+    const freshLagMap = new THREE.CanvasTexture(freshLagCanvas);
+    freshLagMap.wrapS = freshLagMap.wrapT = THREE.RepeatWrapping;
+    freshLagMap.colorSpace = THREE.SRGBColorSpace;
+    const freshLagMat = new THREE.MeshStandardMaterial({
+      map: freshLagMap,
+      roughness: 0.72,
+      metalness: 0.08
+    });
+
+    // Dedicated worn diamond-lagging material (glazed silver-worn center groove) for the removed old drum on trolley
+    const wornLagCanvas = document.createElement('canvas');
+    wornLagCanvas.width = 256;
+    wornLagCanvas.height = 128;
+    const wCtx = wornLagCanvas.getContext('2d')!;
+    wCtx.fillStyle = '#22272e';
+    wCtx.fillRect(0, 0, 256, 128);
+    wCtx.strokeStyle = '#101318';
+    wCtx.lineWidth = 2;
+    for (let x = -128; x < 384; x += 16) {
+      wCtx.beginPath();
+      wCtx.moveTo(x, 0);
+      wCtx.lineTo(x + 128, 128);
+      wCtx.stroke();
+      wCtx.beginPath();
+      wCtx.moveTo(x + 128, 0);
+      wCtx.lineTo(x, 128);
+      wCtx.stroke();
+    }
+    const wGrad = wCtx.createLinearGradient(0, 26, 0, 102);
+    wGrad.addColorStop(0, 'rgba(100,116,139,0.55)');
+    wGrad.addColorStop(0.5, 'rgba(203,213,225,0.88)');
+    wGrad.addColorStop(1, 'rgba(100,116,139,0.55)');
+    wCtx.fillStyle = wGrad;
+    wCtx.fillRect(0, 28, 256, 72);
+    const wornLagMap = new THREE.CanvasTexture(wornLagCanvas);
+    wornLagMap.wrapS = wornLagMap.wrapT = THREE.RepeatWrapping;
+    wornLagMap.colorSpace = THREE.SRGBColorSpace;
+    const wornLagMat = new THREE.MeshStandardMaterial({
+      map: wornLagMap,
+      roughness: 0.34,
+      metalness: 0.56
+    });
+
+    // Dedicated cullet-scored & oxidized steel texture for pre-replacement Tail Pulley
+    const wornTailCanvas = document.createElement('canvas');
+    wornTailCanvas.width = 256;
+    wornTailCanvas.height = 128;
+    const wtCtx = wornTailCanvas.getContext('2d')!;
+    wtCtx.fillStyle = '#94a3b8';
+    wtCtx.fillRect(0, 0, 256, 128);
+    for (let y = 12; y < 118; y += 9) {
+      wtCtx.fillStyle = y % 18 === 0 ? 'rgba(120,62,28,0.42)' : 'rgba(51,65,85,0.48)';
+      wtCtx.fillRect(0, y, 256, 3);
+    }
+    wtCtx.fillStyle = 'rgba(138,66,30,0.34)';
+    wtCtx.fillRect(0, 34, 256, 60);
+    const wornTailMap = new THREE.CanvasTexture(wornTailCanvas);
+    wornTailMap.wrapS = wornTailMap.wrapT = THREE.RepeatWrapping;
+    wornTailMap.colorSpace = THREE.SRGBColorSpace;
+    this.wornTailMat = new THREE.MeshStandardMaterial({
+      map: wornTailMap,
+      roughness: 0.52,
+      metalness: 0.64
+    });
+
+    this.sop = new HeadPulleyReplacementSOP(
+      freshLagMat,
+      wornLagMat,
+      this.mats.machined,
+      this.mats.castIron,
+      DRUM_R,
+      DRUM_W,
+      this.mats.tailPlain,
+      this.wornTailMat
+    );
+    this.conveyor.add(this.sop.props.root);
+    this.sop.onCompletedRestore = () => {
+      if (this.sopRestoreApplied) return;
+      this.sopRestoreApplied = true;
+      const pId = this.sop.partId;
+      this.partState[pId].wear = 0;
+      this.partState[pId].corrosion = 0;
+      this.partState[pId].temp = this.env.roomTemp;
+      this.partState[pId].lifeH = PARTS_SPEC[pId].life;
+
+      if (pId === 'tail_pulley') {
+        if (this.tailShellMesh) this.tailShellMesh.material = this.mats.tailPlain;
+        if (this.faults.active === 'tail_skew') this.setBreakdown('healthy');
+      } else if (pId === 'head_pulley') {
+        if (this.faults.active === 'head_wear') {
+          this.setBreakdown('healthy');
+        } else {
+          this.updateHeadPulleyProfile(0, 'concave');
+          this.updateHeadLaggingTexture(0, 'concave');
+        }
+      } else if (
+        (pId === 'carry_idlers' && this.faults.active === 'jam') ||
+        (pId === 'return_rollers' && this.faults.active === 'ret') ||
+        (pId === 'wheels' && this.faults.active === 'wheel') ||
+        (pId === 'rails' && this.faults.active === 'rail') ||
+        (pId === 'guides_trc' && this.faults.active === 'guide') ||
+        (pId === 'belt' && (this.faults.active === 'mis' || this.faults.active === 'hard_batch'))
+      ) {
+        this.setBreakdown('healthy');
+      }
+      this.env.isRunning = true;
+      if (this.env.targetSpeed < 0.8) this.env.targetSpeed = 1.25;
+    };
 
     this.updateHeadLaggingTexture(0, 'concave');
     this.updateBeltTexture(0, 80, 0.8);
@@ -618,7 +780,7 @@ export class ShuttleConveyorTwin {
   public setSelectedPart(id: PartId | null): void {
     this.selectedPart = id;
     this.clearHighlightClones();
-    if (!id || this.renderMode === 'xray') return;
+    if (!id || this.renderMode === 'xray' || this.sop.active) return;
     const seen = new Map<THREE.Material, THREE.Material>();
     for (const mesh of this.partMeshes[id]) {
       const cur = mesh.material as THREE.Material;
@@ -677,6 +839,110 @@ export class ShuttleConveyorTwin {
     if ((id === 'wheel' || id === 'rail') && !this.env.isShuttling) {
       this.env.isShuttling = true;
     }
+  }
+
+  public getShuttleOffsetX(): number {
+    return this.conveyor.position.x;
+  }
+
+  public startPartReplacementSOP(partId: PartId, mode: SopPlaybackMode = 'auto'): boolean {
+    this.sopRestoreApplied = false;
+    this.sopBeltFreshShown = false;
+    this.explodeRatio = 0;
+    this.setIsolatedPart(null);
+    if (this.renderMode === 'xray') this.setRenderMode('realistic');
+    this.env.isShuttling = false;
+    this.env.shuttleVel = 0;
+    this.conveyor.position.x = 0;
+    if (partId === 'head_pulley') {
+      const preWear = Math.max(72, this.faults.active === 'head_wear' ? this.faults.head_wear.sev : 72);
+      this.updateHeadPulleyProfile(preWear, 'concave');
+      this.updateHeadLaggingTexture(preWear, 'concave');
+      if (this.tailShellMesh) this.tailShellMesh.material = this.mats.tailPlain;
+    } else if (partId === 'tail_pulley') {
+      if (this.tailShellMesh) this.tailShellMesh.material = this.wornTailMat;
+      this.updateHeadPulleyProfile(0, 'concave');
+      this.updateHeadLaggingTexture(0, 'concave');
+    } else if (partId === 'belt') {
+      if (this.tailShellMesh) this.tailShellMesh.material = this.mats.tailPlain;
+      this.updateHeadPulleyProfile(0, 'concave');
+      this.updateHeadLaggingTexture(0, 'concave');
+      this.updateBeltTexture(82, 55, this.env.moisture, 0.34, 3.6);
+    } else {
+      if (this.tailShellMesh) this.tailShellMesh.material = this.mats.tailPlain;
+      this.updateHeadPulleyProfile(0, 'concave');
+      this.updateHeadLaggingTexture(0, 'concave');
+    }
+    this.sop.start(partId, mode);
+    this.clearHighlightClones();
+    return true;
+  }
+
+  public stopReplacementSOP(): void {
+    this.sop.stop();
+    this.lastSopEval = null;
+    this.sopBeltFreshShown = false;
+    this.lastBeltTexKey = '';
+    this.conveyor.position.x = 0;
+    this.conveyor.position.y = 0;
+    this.conveyor.rotation.z = 0;
+    this.beltObj.mesh.visible = true;
+    this.streamMesh.visible = true;
+    this.sandMesh.visible = true;
+    this.culletMesh.visible = true;
+    this.headDrumCarrier.position.set(0, 0, 0);
+    this.headDrumCarrier.visible = true;
+    this.tailDrumCarrier.position.set(0, 0, 0);
+    this.tailDrumCarrier.visible = true;
+    this.beltMotorSlideGroup.position.set(0, 0, 0);
+    this.beltMotorSlideGroup.visible = true;
+    this.travelMotorCarrier.position.set(0, 0, 0);
+    this.travelMotorCarrier.visible = true;
+    this.mastCarrier.position.set(0, 0, 0);
+    this.mastCarrier.visible = true;
+    this.skirtLeftCarrier.position.y = SKIRT_Y_TOP;
+    this.skirtLeftCarrier.visible = true;
+    this.skirtReplaceCarrier.position.set(0, SKIRT_Y_TOP, SKIRT_Z_TOP);
+    this.skirtReplaceCarrier.visible = true;
+    if (this.carryStationCarrier) {
+      this.carryStationCarrier.position.set(-0.6, 0, 0);
+      this.carryStationCarrier.visible = true;
+    }
+    if (this.returnRollerCarrier) {
+      this.returnRollerCarrier.position.set(0, 0, 0);
+      this.returnRollerCarrier.visible = true;
+    }
+    this.rearWheelsetCarrier.position.set(0, 0, 0);
+    this.rearWheelsetCarrier.visible = true;
+    this.railSegCarrier.position.set(0, 0, 0);
+    this.railSegCarrier.visible = true;
+    if (this.guidesTrcCarrier) {
+      this.guidesTrcCarrier.position.set(TRC_X, Y_FRAME_TOP, STR_Z);
+      this.guidesTrcCarrier.visible = true;
+    }
+    this.headPedestalMat.emissive.setHex(0x000000);
+    this.tailPedestalMat.emissive.setHex(0x000000);
+    this.headPbCaps.forEach((cap) => {
+      cap.position.set(0, 0, 0);
+      cap.rotation.set(0, 0, 0);
+    });
+    this.tailPbCaps.forEach((cap) => {
+      cap.position.set(0, 0, 0);
+      cap.rotation.set(0, 0, 0);
+    });
+    this.tailRcGroup.position.set(0, 0, 0);
+    this.tailRcGroup.rotation.set(0, 0, 0);
+    if (this.tailShellMesh) this.tailShellMesh.material = this.mats.tailPlain;
+    if (this.faults.active === 'head_wear') {
+      this.updateHeadPulleyProfile(this.faults.head_wear.sev, this.faults.head_wear.profile);
+      this.updateHeadLaggingTexture(this.faults.head_wear.sev, this.faults.head_wear.profile);
+    } else {
+      this.updateHeadPulleyProfile(0, 'concave');
+      this.updateHeadLaggingTexture(0, 'concave');
+    }
+    this.setSelectedPart(this.selectedPart);
+    this.updateBeltTexture(this.partState.belt.wear, this.partState.belt.temp, this.env.moisture);
+    this.updateBeltGeometry(0, true);
   }
 
   public resetWear(): void {
@@ -935,26 +1201,50 @@ export class ShuttleConveyorTwin {
     const wearPatchMat = new THREE.MeshStandardMaterial({ color: 0x452210, roughness: 0.92, metalness: 0.25 });
 
     const stopGeo = new THREE.BoxGeometry(0.11, 0.14, 0.12);
+    const makeRailSegGeo = (x0: number, x1: number) => {
+      const len = x1 - x0;
+      const g = new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false });
+      g.rotateY(Math.PI / 2);
+      g.translate(x0, 0, 0);
+      return g;
+    };
+    const rightMainGeo = makeRailSegGeo(-TRACK_LEN / 2, 2.4);
+    const rightRepGeo = makeRailSegGeo(2.4, TRACK_LEN / 2);
     [-RAIL_GAUGE / 2, RAIL_GAUGE / 2].forEach((z, rIdx) => {
-      const r = new THREE.Mesh(railGeo, this.mats.rail);
-      r.position.set(0, 0, z);
-      r.castShadow = true;
-      r.receiveShadow = true;
-      this.railsGroup.add(r);
+      if (rIdx === 0) {
+        const r = new THREE.Mesh(railGeo, this.mats.rail);
+        r.position.set(0, 0, z);
+        r.castShadow = true;
+        r.receiveShadow = true;
+        this.railsGroup.add(r);
+      } else {
+        const rMain = new THREE.Mesh(rightMainGeo, this.mats.rail);
+        rMain.position.set(0, 0, z);
+        rMain.castShadow = true;
+        rMain.receiveShadow = true;
+        const rRep = new THREE.Mesh(rightRepGeo, this.mats.rail);
+        rRep.position.set(0, 0, z);
+        rRep.castShadow = true;
+        rRep.receiveShadow = true;
+        this.railSegCarrier.add(rRep);
+        this.railsGroup.add(rMain);
+      }
       [-TRACK_LEN / 2 + 0.12, TRACK_LEN / 2 - 0.12].forEach((sx) => {
         const sb = new THREE.Mesh(stopGeo, this.mats.yellow);
         sb.position.set(sx, RAIL_H + 0.06, z);
-        this.railsGroup.add(sb);
+        if (rIdx === 1 && sx > 0) this.railSegCarrier.add(sb);
+        else this.railsGroup.add(sb);
       });
       for (let x = -5.4; x <= 5.41; x += 0.6) {
+        const dst = rIdx === 1 && x >= 2.4 ? this.railSegCarrier : this.railsGroup;
         const p = new THREE.Mesh(tieGeo, this.mats.darkSteel);
         p.position.set(x, 0.006, z);
         p.receiveShadow = true;
-        this.railsGroup.add(p);
+        dst.add(p);
         [-0.048, 0.048].forEach((dz) => {
           const cl = new THREE.Mesh(clipGeo, this.mats.machined);
           cl.position.set(x, 0.018, z + dz);
-          this.railsGroup.add(cl);
+          dst.add(cl);
         });
       }
       const targetGrp = rIdx === 0 ? this.railWearLeft : this.railWearRight;
@@ -964,7 +1254,7 @@ export class ShuttleConveyorTwin {
         targetGrp.add(wp);
       }
     });
-    this.railsGroup.add(this.railWearLeft, this.railWearRight);
+    this.railsGroup.add(this.railSegCarrier, this.railWearLeft, this.railWearRight);
     this.root.add(this.railsGroup);
     this.tagPart(this.railsGroup, 'rails');
   }
@@ -975,11 +1265,12 @@ export class ShuttleConveyorTwin {
     const flatSpotMat = new THREE.MeshStandardMaterial({ color: 0x3b1e12, roughness: 0.92, metalness: 0.3 });
 
     [-WHEELBASE / 2, WHEELBASE / 2].forEach((xPos) => {
+      const dstW = xPos > 0 ? this.rearWheelsetCarrier : wheelsGroup;
       const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, xPos < 0 ? 1.84 : 1.66, 20), this.mats.machined);
       axle.rotation.x = Math.PI / 2;
       axle.position.set(xPos, WHEEL_Y, xPos < 0 ? -0.09 : 0);
       axle.castShadow = true;
-      wheelsGroup.add(axle);
+      dstW.add(axle);
 
       [-RAIL_GAUGE / 2, RAIL_GAUGE / 2].forEach((zW) => {
         const wp = new THREE.Group();
@@ -1002,7 +1293,7 @@ export class ShuttleConveyorTwin {
         ws.add(new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.095, 16), this.mats.castIron));
         wp.add(ws);
         this.spinWheels.push(ws);
-        wheelsGroup.add(wp);
+        dstW.add(wp);
       });
 
       [-PEDESTAL_GAUGE / 2, PEDESTAL_GAUGE / 2].forEach((zP) => {
@@ -1046,6 +1337,7 @@ export class ShuttleConveyorTwin {
     const midCross = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.065, PEDESTAL_GAUGE - 0.09), this.mats.frame);
     midCross.position.set(0, Y_CROSSBEAM - 0.0325, 0);
     frameGroup.add(midCross);
+    wheelsGroup.add(this.rearWheelsetCarrier);
     this.conveyor.add(wheelsGroup);
     this.tagPart(wheelsGroup, 'wheels');
 
@@ -1149,7 +1441,8 @@ export class ShuttleConveyorTwin {
     });
     const mastArm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.25), this.mats.frame);
     mastArm.position.set(mastX, mastH - 0.025, mastZ + 0.125);
-    frameGroup.add(mastPost, mastArm);
+    this.mastCarrier.add(mastPost, mastArm);
+    frameGroup.add(this.mastCarrier);
     this.conveyor.add(frameGroup);
     this.tagPart(frameGroup, 'frame');
   }
@@ -1203,8 +1496,15 @@ export class ShuttleConveyorTwin {
   }
 
   /** Authentic SNL/UCP split-cap plummer (pillow) block. Shaft along Z through origin; base face at y = -h. */
-  private createPillowBlock(h: number, shaftR = 0.032, splitCap = true): THREE.Group {
+  private createPillowBlock(
+    h: number,
+    shaftR = 0.032,
+    splitCap = true,
+    capTarget?: THREE.Group,
+    pedMatOverride?: THREE.MeshStandardMaterial
+  ): THREE.Group {
     const g = new THREE.Group();
+    const housingMat = pedMatOverride ?? this.mats.castIron;
     const baseT = 0.022;
     const baseL = 0.24;
     const baseW = 0.064;
@@ -1212,13 +1512,13 @@ export class ShuttleConveyorTwin {
     const houseW = 0.07;
 
     // Cast-iron mounting base with rounded bolt-slot ears
-    const base = new THREE.Mesh(new THREE.BoxGeometry(baseL - 0.056, baseT, baseW), this.mats.castIron);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(baseL - 0.056, baseT, baseW), housingMat);
     base.position.y = -h + baseT / 2;
     base.castShadow = true;
     g.add(base);
     [-1, 1].forEach((sx) => {
       const earX = sx * (baseL / 2 - 0.032);
-      const end = new THREE.Mesh(new THREE.CylinderGeometry(baseW / 2, baseW / 2, baseT, 20), this.mats.castIron);
+      const end = new THREE.Mesh(new THREE.CylinderGeometry(baseW / 2, baseW / 2, baseT, 20), housingMat);
       end.position.set(earX, -h + baseT / 2, 0);
       end.castShadow = true;
       g.add(end);
@@ -1243,58 +1543,86 @@ export class ShuttleConveyorTwin {
     ped.closePath();
     const pedGeo = new THREE.ExtrudeGeometry(ped, { depth: baseW * 0.84, bevelEnabled: false });
     pedGeo.translate(0, -h + baseT, -baseW * 0.42);
-    const pedMesh = new THREE.Mesh(pedGeo, this.mats.castIron);
+    const pedMesh = new THREE.Mesh(pedGeo, housingMat);
     pedMesh.castShadow = true;
     g.add(pedMesh);
 
     // Central strengthening rib on front/back faces of the pedestal
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.022, pedH * 0.85, baseW * 0.96), this.mats.castIron);
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.022, pedH * 0.85, baseW * 0.96), housingMat);
     rib.position.y = -h + baseT + pedH * 0.425;
     g.add(rib);
 
-    // Circular arched bearing housing + crowned outer boss
-    const house = new THREE.Mesh(new THREE.CylinderGeometry(houseR, houseR, houseW, 30), this.mats.castIron);
-    house.rotation.x = Math.PI / 2;
-    house.castShadow = true;
-    g.add(house);
-    const crownBand = new THREE.Mesh(new THREE.TorusGeometry(houseR - 0.003, 0.0085, 10, 30), this.mats.castIron);
-    g.add(crownBand);
+    const upperDst = capTarget ?? g;
+    if (capTarget) {
+      g.add(capTarget);
+      // Split lower saddle (-PI/2 .. +PI/2 when rotated X by +PI/2 -> y <= 0)
+      const lowerHouse = new THREE.Mesh(
+        new THREE.CylinderGeometry(houseR, houseR, houseW, 24, 1, false, -Math.PI / 2, Math.PI),
+        housingMat
+      );
+      lowerHouse.rotation.x = Math.PI / 2;
+      lowerHouse.castShadow = true;
+      const upperHouse = new THREE.Mesh(
+        new THREE.CylinderGeometry(houseR, houseR, houseW, 24, 1, false, Math.PI / 2, Math.PI),
+        housingMat
+      );
+      upperHouse.rotation.x = Math.PI / 2;
+      upperHouse.castShadow = true;
+      const upperCrown = new THREE.Mesh(
+        new THREE.CylinderGeometry(houseR + 0.004, houseR + 0.004, 0.018, 24, 1, false, Math.PI / 2, Math.PI),
+        housingMat
+      );
+      upperCrown.rotation.x = Math.PI / 2;
+      g.add(lowerHouse);
+      upperDst.add(upperHouse, upperCrown);
+    } else {
+      // Circular arched bearing housing + crowned outer boss
+      const house = new THREE.Mesh(new THREE.CylinderGeometry(houseR, houseR, houseW, 30), housingMat);
+      house.rotation.x = Math.PI / 2;
+      house.castShadow = true;
+      g.add(house);
+      const crownBand = new THREE.Mesh(new THREE.TorusGeometry(houseR - 0.003, 0.0085, 10, 30), housingMat);
+      g.add(crownBand);
+    }
 
     // Split-cap SNL horizontal parting flanges + vertical cap bolts (distinctive plummer-block silhouette)
     if (splitCap) {
       [-1, 1].forEach((sx) => {
         const earX = sx * (houseR + 0.011);
-        const capEar = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.036, 0.044), this.mats.castIron);
-        capEar.position.set(earX, 0, 0);
+        const capEar = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.018, 0.044), housingMat);
+        capEar.position.set(earX, 0.009, 0);
         capEar.castShadow = true;
-        g.add(capEar);
+        const lowEar = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.018, 0.044), housingMat);
+        lowEar.position.set(earX, -0.009, 0);
         const seam = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.003, 0.046), this.mats.darkSteel);
         seam.position.set(earX, 0, 0);
-        g.add(seam);
+        g.add(lowEar, seam);
         const capBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.012, 6), this.mats.machined);
         capBolt.position.set(earX, 0.024, 0);
-        g.add(capBolt);
+        upperDst.add(capEar, capBolt);
       });
     }
 
     // Bearing insert dark V-ring seals + machined eccentric locking collars + set screw
-    const insert = new THREE.Mesh(new THREE.CylinderGeometry(shaftR + 0.014, shaftR + 0.014, houseW + 0.01, 24), this.mats.darkSteel);
-    insert.rotation.x = Math.PI / 2;
-    g.add(insert);
-    [-1, 1].forEach((sz) => {
-      const collar = new THREE.Mesh(new THREE.CylinderGeometry(shaftR + 0.011, shaftR + 0.011, 0.014, 24), this.mats.machined);
-      collar.rotation.x = Math.PI / 2;
-      collar.position.z = sz * (houseW / 2 + 0.011);
-      g.add(collar);
-    });
-    const setScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.01, 6), this.mats.darkSteel);
-    setScrew.position.set(0, shaftR + 0.014, houseW / 2 + 0.011);
-    g.add(setScrew);
+    if (!capTarget) {
+      const insert = new THREE.Mesh(new THREE.CylinderGeometry(shaftR + 0.014, shaftR + 0.014, houseW + 0.01, 24), this.mats.darkSteel);
+      insert.rotation.x = Math.PI / 2;
+      g.add(insert);
+      [-1, 1].forEach((sz) => {
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(shaftR + 0.011, shaftR + 0.011, 0.014, 24), this.mats.machined);
+        collar.rotation.x = Math.PI / 2;
+        collar.position.z = sz * (houseW / 2 + 0.011);
+        g.add(collar);
+      });
+      const setScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.01, 6), this.mats.darkSteel);
+      setScrew.position.set(0, shaftR + 0.014, houseW / 2 + 0.011);
+      g.add(setScrew);
+    }
 
     // Brass grease nipple on housing crown
     const nip = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.0055, 0.015, 8), this.mats.yellow);
     nip.position.set(0, houseR + 0.008, 0);
-    g.add(nip);
+    upperDst.add(nip);
     return g;
   }
 
@@ -1311,11 +1639,14 @@ export class ShuttleConveyorTwin {
     const headShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.505, 16), this.mats.machined);
     headShaft.position.y = -0.1375;
     this.headSpinGroup.add(headShaft);
-    headPulleyGroup.add(this.headSpinGroup);
+    this.headDrumCarrier.add(this.headSpinGroup);
+    headPulleyGroup.add(this.headDrumCarrier);
     // Split-cap SNL/UCP plummer blocks seated directly ON TOP of the stepped-down 1150 mm stringers
     [-1, 1].forEach((side) => {
-      const pb = this.createPillowBlock(PB_H, 0.032, true);
+      const capGrp = new THREE.Group();
+      const pb = this.createPillowBlock(PB_H, 0.032, true, capGrp, this.headPedestalMat);
       pb.position.set(0, 0, side * PB_Z);
+      this.headPbCaps.push(capGrp);
       headPulleyGroup.add(pb);
     });
     this.conveyor.add(headPulleyGroup);
@@ -1327,11 +1658,12 @@ export class ShuttleConveyorTwin {
     const tailPulleyRoot = new THREE.Group();
     this.tailDrumPivot.position.set(X_TAIL, Y_DRUM, 0);
     this.tailSpinGroup.rotation.x = Math.PI / 2;
-    const tailShell = new THREE.Mesh(new THREE.CylinderGeometry(DRUM_R, DRUM_R, DRUM_W, 32), this.mats.tailPlain);
-    tailShell.castShadow = true;
-    this.tailSpinGroup.add(tailShell);
+    this.tailShellMesh = new THREE.Mesh(new THREE.CylinderGeometry(DRUM_R, DRUM_R, DRUM_W, 32), this.mats.tailPlain);
+    this.tailShellMesh.castShadow = true;
+    this.tailSpinGroup.add(this.tailShellMesh);
     this.tailSpinGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.26, 16), this.mats.machined));
-    this.tailDrumPivot.add(this.tailSpinGroup);
+    this.tailDrumCarrier.add(this.tailSpinGroup);
+    this.tailDrumPivot.add(this.tailDrumCarrier);
     tailPulleyRoot.add(this.tailDrumPivot);
 
     // Screw take-up seated directly on top of the stepped-down 1150 mm tail stringers (y = 0.614 m).
@@ -1345,7 +1677,9 @@ export class ShuttleConveyorTwin {
     const SCREW_Y = -0.042;
     pairs.forEach(([side, grp, ringMat]) => {
       grp.position.set(X_TAIL, Y_DRUM, side * PB_Z);
-      grp.add(this.createPillowBlock(PB_H, 0.032, true));
+      const capGrp = new THREE.Group();
+      grp.add(this.createPillowBlock(PB_H, 0.032, true, capGrp, this.tailPedestalMat));
+      this.tailPbCaps.push(capGrp);
 
       // Inboard thrust collar on the plummer block receiving the take-up screw
       const clevis = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.046, 0.046), this.mats.castIron);
@@ -1402,7 +1736,8 @@ export class ShuttleConveyorTwin {
     rcBox.position.set(0, 0.032, 0.092);
     const rcLed = new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 12), this.rcLedMat);
     rcLed.position.set(0, 0.066, 0.092);
-    this.tailAdjR.add(rcBrk, rcBox, rcLed);
+    this.tailRcGroup.add(rcBrk, rcBox, rcLed);
+    this.tailAdjR.add(this.tailRcGroup);
     this.conveyor.add(tailPulleyRoot);
     this.tagPart(tailPulleyRoot, 'tail_pulley');
   }
@@ -1469,6 +1804,7 @@ export class ShuttleConveyorTwin {
         st.add(b);
       });
       carryGroup.add(st);
+      if (i === 3) this.carryStationCarrier = st;
     }
     this.conveyor.add(carryGroup);
     this.tagPart(carryGroup, 'carry_idlers');
@@ -1517,6 +1853,7 @@ export class ShuttleConveyorTwin {
       this.spinReturn.push({ mesh: rMesh, r: RET_R });
       this.spinReturn.push({ mesh: crustRing, r: RET_R });
       this.returnRollers.push(a);
+      if (cfg.x === RET_MID_X) this.returnRollerCarrier = a;
       this.retCrustMeshes.push(crustRing);
 
       // Return roller hangers bolted under the inward-facing C-channel bottom flange (y = 0.530 m)
@@ -1675,7 +2012,7 @@ export class ShuttleConveyorTwin {
       topRail.position.set(0, SKIRT_Y_TOP - 0.0125, side * postZ);
       this.skirtboardGroup.add(topRail);
 
-      const pv = new THREE.Group();
+      const pv = side < 0 ? this.skirtLeftCarrier : this.skirtReplaceCarrier;
       pv.position.set(0, SKIRT_Y_TOP, side * SKIRT_Z_TOP);
       pv.rotation.x = side * SKIRT_ANGLE;
       const stPl = new THREE.Mesh(new THREE.BoxGeometry(SKIRT_LEN, SKIRT_STEEL_LEN, 0.01), this.mats.frame);
@@ -1816,7 +2153,8 @@ export class ShuttleConveyorTwin {
       taStrut.position.set(X_HEAD + 0.08, Y_DRUM - 0.175, -0.67);
       beltMotorGroup.add(m, taLink, taBush, taStrut);
     }
-    this.conveyor.add(beltMotorGroup);
+    this.beltMotorSlideGroup.add(beltMotorGroup);
+    this.conveyor.add(this.beltMotorSlideGroup);
     this.tagPart(beltMotorGroup, 'belt_motor');
 
     const travelMotorGroup = new THREE.Group();
@@ -1851,7 +2189,8 @@ export class ShuttleConveyorTwin {
       tDrop.position.set(-WHEELBASE / 2 + 0.06, 0.425, -0.92);
       travelMotorGroup.add(m, tArm, tDrop);
     }
-    this.conveyor.add(travelMotorGroup);
+    this.travelMotorCarrier.add(travelMotorGroup);
+    this.conveyor.add(this.travelMotorCarrier);
     this.tagPart(travelMotorGroup, 'travel_motor');
   }
 
@@ -2038,6 +2377,7 @@ export class ShuttleConveyorTwin {
       pv.add(rollerMount);
       swRoot.add(pv);
       guidesTrcGroup.add(swRoot);
+      if (side > 0) this.guidesTrcCarrier = swRoot;
       this.trcArms.push({ pivot: pv, rollerMesh: rollerSleeve, beaconMat, side, x: TRC_X });
     });
     this.conveyor.add(guidesTrcGroup);
@@ -2489,6 +2829,13 @@ export class ShuttleConveyorTwin {
 
   private updateBeltGeometry(elapsed: number, force = false): void {
     const f = this.faults.active;
+    const sopOut = this.lastSopEval;
+    const sopBeltLift = this.sop.active && sopOut ? sopOut.beltHeadLiftM : 0;
+    const sopTailLift = this.sop.active && sopOut ? sopOut.beltTailLiftM : 0;
+    const sopCarryLift = this.sop.active && sopOut ? sopOut.beltCarryLiftM : 0;
+    const sopRetLift = this.sop.active && sopOut ? sopOut.beltRetLiftM : 0;
+    const sopSpliceBridge = this.sop.active && sopOut ? sopOut.beltSpliceBridgeT : 0;
+    const sopTailSlack = this.sop.active && sopOut ? sopOut.tailSlackM : 0;
     const isDynamic =
       f === 'mis' ||
       f === 'guide' ||
@@ -2501,7 +2848,7 @@ export class ShuttleConveyorTwin {
 
     const key = isDynamic
       ? ''
-      : `${f}|${this.faults.tail_skew.dxL}|${this.faults.tail_skew.dxR}|${this.faults.head_wear.sev}|${this.faults.head_wear.profile}|${this.faults.hard_batch.bogie}|${this.faults.hard_batch.zMM}|${this.faults.hard_batch.sev}|${this.faults.ret.preset}`;
+      : `${f}|${Math.round(sopTailSlack * 1500)}|${Math.round(sopBeltLift * 1500)}|${Math.round(sopTailLift * 1500)}|${Math.round(sopCarryLift * 1500)}|${Math.round(sopRetLift * 1500)}|${Math.round(sopSpliceBridge * 1500)}|${this.faults.tail_skew.dxL}|${this.faults.tail_skew.dxR}|${this.faults.head_wear.sev}|${this.faults.head_wear.profile}|${this.faults.hard_batch.bogie}|${this.faults.hard_batch.zMM}|${this.faults.hard_batch.sev}|${this.faults.ret.preset}`;
 
     if (!isDynamic && !force && key === this.lastBeltGeoKey) {
       return;
@@ -2512,8 +2859,8 @@ export class ShuttleConveyorTwin {
     const pos = this.beltObj.geo.attributes.position;
     const rings = this.beltObj.rings;
     const isSkew = this.faults.active === 'tail_skew';
-    const dxL = isSkew ? this.faults.tail_skew.dxL * 0.001 : 0;
-    const dxR = isSkew ? this.faults.tail_skew.dxR * 0.001 : 0;
+    const dxL = (isSkew ? this.faults.tail_skew.dxL * 0.001 : 0) - sopTailSlack;
+    const dxR = (isSkew ? this.faults.tail_skew.dxR * 0.001 : 0) - sopTailSlack;
     const dxTailAvg = (dxL + dxR) * 0.5;
     const yawRad = Math.atan2(dxR - dxL, FRAME_W);
     const cosY = Math.cos(yawRad);
@@ -2551,22 +2898,33 @@ export class ShuttleConveyorTwin {
           const sa = Math.sin(ang);
           const lxIn = ca * rIn;
           const lxOut = ca * rOut;
-          xIn = X_TAIL + dxTailAvg + lxIn * cosY + zLocal * sinY;
+          const tailClear = sopTailLift > 0 ? sopTailLift * Math.max(0, (sa * rIn + DRUM_R) / (2 * DRUM_R)) : 0;
+          const tailOpenX = sopTailLift > 0 ? sopTailLift * 0.45 * Math.max(0, ca) : 0;
+          xIn = X_TAIL + dxTailAvg + lxIn * cosY + zLocal * sinY + tailOpenX;
           zIn = -lxIn * sinY + zLocal * cosY;
-          yIn = Y_DRUM + sa * rIn;
-          xOut = X_TAIL + dxTailAvg + lxOut * cosY + zLocal * sinY;
+          yIn = Y_DRUM + sa * rIn + tailClear;
+          xOut = X_TAIL + dxTailAvg + lxOut * cosY + zLocal * sinY + tailOpenX;
           zOut = -lxOut * sinY + zLocal * cosY;
-          yOut = Y_DRUM + sa * rOut;
+          yOut = Y_DRUM + sa * rOut + tailClear;
         } else if (r.zone === 'top') {
-          const tp = evalTrough(sOrig + sShift, r.tf);
+          const distSplice = Math.abs(r.x - 1.20);
+          const bridgeW =
+            sopSpliceBridge > 0
+              ? (distSplice <= 0.62 ? 1 : 1 - smoothstep(0.62, 1.55, distSplice)) * sopSpliceBridge
+              : 0;
+          const tp = evalTrough(sOrig + sShift, r.tf * (1 - bridgeW));
           const uT = smoothstep(0, 1, (r.x - (X_TAIL - 0.65)) / 0.65);
           const skewX = uT * (dxTailAvg + tp.z * sinY);
+          const headClear = sopBeltLift > 0 ? smoothstep(X_HEAD + 0.85, X_HEAD, r.x) * sopBeltLift : 0;
+          const tailClear = sopTailLift > 0 ? smoothstep(X_TAIL - 0.85, X_TAIL, r.x) * sopTailLift : 0;
+          const carryClear = sopCarryLift > 0 ? Math.exp(-((r.x + 0.6) * (r.x + 0.6)) / 0.36) * sopCarryLift : 0;
+          const bridgeLift = bridgeW * (1.212 - Y_BASE);
           xIn = r.x + skewX;
           xOut = r.x + skewX;
           zIn = tp.z + tp.nz * BELT_CLEAR;
-          yIn = tp.y + tp.ny * BELT_CLEAR;
+          yIn = tp.y + tp.ny * BELT_CLEAR + headClear + tailClear + carryClear + bridgeLift;
           zOut = tp.z + tp.nz * (BELT_CLEAR + BELT_THICK);
-          yOut = tp.y + tp.ny * (BELT_CLEAR + BELT_THICK);
+          yOut = tp.y + tp.ny * (BELT_CLEAR + BELT_THICK) + headClear + tailClear + carryClear + bridgeLift;
         } else if (r.zone === 'bottom') {
           const zFlat = Math.max(-0.468, Math.min(0.468, sOrig + sShift * 0.72));
           const uT = smoothstep(0, 1, (r.x - (X_TAIL - 0.65)) / 0.65);
@@ -2577,20 +2935,23 @@ export class ShuttleConveyorTwin {
             const dzH = zFlat - moundZ;
             hbLift = penM * Math.exp(-(dxH * dxH) / 0.045 - (dzH * dzH) / 0.025);
           }
+          const retPropLift = sopRetLift > 0 ? Math.exp(-((r.x + 0.1) * (r.x + 0.1)) / 0.36) * sopRetLift : 0;
           xIn = r.x + skewX;
           xOut = r.x + skewX;
           zIn = zFlat;
           zOut = zFlat;
-          yIn = baseY + hbLift - BELT_CLEAR;
-          yOut = baseY + hbLift - (BELT_CLEAR + BELT_THICK);
+          yIn = baseY + hbLift + retPropLift - BELT_CLEAR;
+          yOut = baseY + hbLift + retPropLift - (BELT_CLEAR + BELT_THICK);
         } else {
           const zFlat = Math.max(-0.468, Math.min(0.468, sOrig + sShift * 0.65));
-          xIn = r.x + r.nx * BELT_CLEAR;
-          xOut = r.x + r.nx * (BELT_CLEAR + BELT_THICK);
+          const headClear = sopBeltLift > 0 ? sopBeltLift * Math.max(0, (r.y - (Y_DRUM - DRUM_R)) / (2 * DRUM_R)) : 0;
+          const headOpenX = sopBeltLift > 0 ? sopBeltLift * 0.45 * Math.max(0, -r.nx) : 0;
+          xIn = r.x + r.nx * BELT_CLEAR - headOpenX;
+          xOut = r.x + r.nx * (BELT_CLEAR + BELT_THICK) - headOpenX;
           zIn = zFlat;
           zOut = zFlat;
-          yIn = r.y + r.ny * BELT_CLEAR;
-          yOut = r.y + r.ny * (BELT_CLEAR + BELT_THICK);
+          yIn = r.y + r.ny * BELT_CLEAR + headClear;
+          yOut = r.y + r.ny * (BELT_CLEAR + BELT_THICK) + headClear;
         }
         pos.setXYZ(baseV + k, xOut, yOut, zOut);
         pos.setXYZ(baseV + (W_SEGS + 1) + (W_SEGS - k), xIn, yIn, zIn);
@@ -2601,6 +2962,19 @@ export class ShuttleConveyorTwin {
   }
 
   private stepDEM(dt: number, elapsed: number): void {
+    // Sleep particle DEM & stream mesh updates once belt + shuttle are locked stationary and discharge grains have settled
+    const beltStopped = Math.abs(this.env.beltSpeed) < 0.002 && Math.abs(this.env.shuttleVel) < 0.002;
+    const demKey = `${this.env.feedRate}|${this.env.culletRatio}|${Math.round(this.env.moisture * 5)}|${Math.round(this.env.matTemp)}|${this.renderMode}|${this.faults.active}`;
+    if (beltStopped) {
+      this.demIdleSec += dt;
+      if (this.demIdleSec > 1.15 && demKey === this.lastDemIdleKey) {
+        return;
+      }
+    } else {
+      this.demIdleSec = 0;
+    }
+    this.lastDemIdleKey = demKey;
+
     // Advance smooth calm fine-sand continuum + parabolic waterfall first
     this.updateStreamContinuum(dt, elapsed);
 
@@ -2988,9 +3362,248 @@ export class ShuttleConveyorTwin {
     this.culletMesh.instanceMatrix.needsUpdate = true;
   }
 
+  private animateCapsToTrolley(
+    caps: THREE.Group[],
+    lt: number,
+    originX: number,
+    trolleyPos: THREE.Vector3
+  ): void {
+    caps.forEach((cap, idx) => {
+      if (lt <= 0.001) {
+        cap.position.set(0, 0, 0);
+        cap.rotation.set(0, 0, 0);
+        return;
+      }
+      const upT = Math.min(1, lt / 0.35);
+      const carryT = Math.max(0, (lt - 0.35) / 0.65);
+      const sideZ = idx === 0 ? -PB_Z : PB_Z;
+      const tgtX = trolleyPos.x - originX + (idx === 0 ? -0.11 : 0.11);
+      const tgtY = 0.09;
+      const tgtZ = trolleyPos.z + 0.50 - sideZ;
+      cap.position.set(tgtX * carryT, 0.14 * upT * (1 - carryT) + tgtY * carryT, tgtZ * carryT);
+    });
+  }
+
   private stepEngineering(dt: number, elapsed: number): TelemetrySnapshot {
     const simDtH = (dt * this.env.timeScale) / 3600;
     this.env.simHours += simDtH;
+
+    const sopOut = this.sop.update(dt, elapsed);
+    this.lastSopEval = sopOut;
+    if (this.sop.active) {
+      const pId = this.sop.partId;
+      // Reset defaults first before applying active part's transforms
+      this.beltObj.mesh.visible = true;
+      this.streamMesh.visible = true;
+      this.sandMesh.visible = true;
+      this.culletMesh.visible = true;
+      this.conveyor.position.y = 0;
+      this.conveyor.rotation.z = 0;
+      this.travelMotorCarrier.position.set(0, 0, 0);
+      this.travelMotorCarrier.visible = true;
+      this.mastCarrier.position.set(0, 0, 0);
+      this.mastCarrier.visible = true;
+      this.skirtLeftCarrier.position.y = SKIRT_Y_TOP;
+      this.skirtLeftCarrier.visible = true;
+      this.skirtReplaceCarrier.position.set(0, SKIRT_Y_TOP, SKIRT_Z_TOP);
+      this.skirtReplaceCarrier.visible = true;
+      if (this.carryStationCarrier) {
+        this.carryStationCarrier.position.set(-0.6, 0, 0);
+        this.carryStationCarrier.visible = true;
+      }
+      if (this.returnRollerCarrier) {
+        this.returnRollerCarrier.position.set(0, 0, 0);
+        this.returnRollerCarrier.visible = true;
+      }
+      this.rearWheelsetCarrier.position.set(0, 0, 0);
+      this.rearWheelsetCarrier.visible = true;
+      this.railSegCarrier.position.set(0, 0, 0);
+      this.railSegCarrier.visible = true;
+      if (this.guidesTrcCarrier) {
+        this.guidesTrcCarrier.position.set(TRC_X, Y_FRAME_TOP, STR_Z);
+        this.guidesTrcCarrier.visible = true;
+      }
+
+      if (pId === 'head_pulley') {
+        if (sopOut.newDrumInHead) {
+          this.headDrumCarrier.position.set(0, 0, 0);
+          this.headDrumCarrier.visible = true;
+          if (!this.sopRestoreApplied) {
+            this.sopRestoreApplied = true;
+            this.updateHeadPulleyProfile(0, 'concave');
+            this.updateHeadLaggingTexture(0, 'concave');
+          }
+        } else {
+          if (this.sopRestoreApplied) {
+            this.sopRestoreApplied = false;
+            this.updateHeadPulleyProfile(72, 'concave');
+            this.updateHeadLaggingTexture(72, 'concave');
+          }
+          this.headDrumCarrier.position.copy(sopOut.wornDrumOffset);
+          this.headDrumCarrier.visible = sopOut.wornDrumVisible;
+        }
+        this.beltMotorSlideGroup.position.set(0, 0, sopOut.motorSlideZ);
+        this.beltMotorSlideGroup.visible = true;
+        this.headPedestalMat.emissive.setRGB(0, sopOut.cleanGlow * 0.28, sopOut.cleanGlow * 0.45);
+        this.tailPedestalMat.emissive.setHex(0x000000);
+        this.animateCapsToTrolley(this.headPbCaps, sopOut.capLiftT, X_HEAD, TROLLEY_POS);
+        this.tailDrumCarrier.position.set(0, 0, 0);
+        this.tailDrumCarrier.visible = true;
+        this.tailRcGroup.position.set(0, 0, 0);
+      } else if (pId === 'tail_pulley') {
+        if (sopOut.newDrumInTail) {
+          this.tailDrumCarrier.position.set(0, 0, 0);
+          this.tailDrumCarrier.visible = true;
+          if (!this.sopRestoreApplied) {
+            this.sopRestoreApplied = true;
+            this.tailShellMesh.material = this.mats.tailPlain;
+          }
+        } else {
+          if (this.sopRestoreApplied) {
+            this.sopRestoreApplied = false;
+            this.tailShellMesh.material = this.wornTailMat;
+          }
+          this.tailDrumCarrier.position.copy(sopOut.wornDrumOffset);
+          this.tailDrumCarrier.visible = sopOut.wornDrumVisible;
+        }
+        this.headDrumCarrier.position.set(0, 0, 0);
+        this.headDrumCarrier.visible = true;
+        this.beltMotorSlideGroup.position.set(0, 0, 0);
+        this.beltMotorSlideGroup.visible = true;
+        this.headPedestalMat.emissive.setHex(0x000000);
+        this.tailPedestalMat.emissive.setRGB(0, sopOut.cleanGlow * 0.28, sopOut.cleanGlow * 0.45);
+        const curTailX = X_TAIL - sopOut.tailSlackM;
+        this.animateCapsToTrolley(this.tailPbCaps, sopOut.capLiftT, curTailX, TAIL_TROLLEY_POS);
+        const rct = sopOut.rcDetachT;
+        if (rct <= 0.001) {
+          this.tailRcGroup.position.set(0, 0, 0);
+        } else {
+          const upT = Math.min(1, rct / 0.35);
+          const carryT = Math.max(0, (rct - 0.35) / 0.65);
+          const tgtX = TAIL_TROLLEY_POS.x - curTailX - 0.28;
+          const tgtY = 0.07;
+          const tgtZ = TAIL_TROLLEY_POS.z + 0.44 - PB_Z;
+          this.tailRcGroup.position.set(tgtX * carryT, 0.12 * upT * (1 - carryT) + tgtY * carryT, tgtZ * carryT);
+        }
+      } else {
+        this.headDrumCarrier.position.set(0, 0, 0);
+        this.headDrumCarrier.visible = true;
+        this.tailDrumCarrier.position.set(0, 0, 0);
+        this.tailDrumCarrier.visible = true;
+        this.beltMotorSlideGroup.position.set(0, 0, 0);
+        this.beltMotorSlideGroup.visible = true;
+        this.headPedestalMat.emissive.setHex(0x000000);
+        this.tailPedestalMat.emissive.setHex(0x000000);
+        this.tailRcGroup.position.set(0, 0, 0);
+
+        if (pId === 'belt') {
+          this.conveyor.position.x = sopOut.shuttleParkX;
+          this.beltObj.mesh.visible = sopOut.partVisible;
+          this.streamMesh.visible = false;
+          this.sandMesh.visible = false;
+          this.culletMesh.visible = false;
+          this.skirtLeftCarrier.position.y = SKIRT_Y_TOP + sopOut.skirtLiftM;
+          this.skirtReplaceCarrier.position.y = SKIRT_Y_TOP + sopOut.skirtLiftM;
+          this.skirtLeftCarrier.visible = !sopOut.skirtRemoved;
+          this.skirtReplaceCarrier.visible = !sopOut.skirtRemoved;
+          if (sopOut.newPartInConveyor !== this.sopBeltFreshShown) {
+            this.sopBeltFreshShown = sopOut.newPartInConveyor;
+            if (sopOut.newPartInConveyor) {
+              this.updateBeltTexture(0, this.env.roomTemp, 0, -1, 0);
+            } else {
+              this.updateBeltTexture(82, 55, this.env.moisture, 0.34, 3.6);
+            }
+          }
+        } else if (pId === 'belt_motor') {
+          this.beltMotorSlideGroup.position.copy(sopOut.partOffset);
+          this.beltMotorSlideGroup.visible = sopOut.partVisible;
+        } else if (pId === 'travel_motor') {
+          this.travelMotorCarrier.position.copy(sopOut.partOffset);
+          this.travelMotorCarrier.visible = sopOut.partVisible;
+        } else if (pId === 'frame') {
+          this.mastCarrier.position.copy(sopOut.partOffset);
+          this.mastCarrier.visible = sopOut.partVisible;
+        } else if (pId === 'skirtboard') {
+          this.skirtReplaceCarrier.position.set(
+            sopOut.partOffset.x,
+            SKIRT_Y_TOP + sopOut.partOffset.y,
+            SKIRT_Z_TOP + sopOut.partOffset.z
+          );
+          this.skirtReplaceCarrier.visible = sopOut.partVisible;
+        } else if (pId === 'carry_idlers' && this.carryStationCarrier) {
+          this.carryStationCarrier.position.set(
+            -0.6 + sopOut.partOffset.x,
+            sopOut.partOffset.y,
+            sopOut.partOffset.z
+          );
+          this.carryStationCarrier.visible = sopOut.partVisible;
+        } else if (pId === 'return_rollers' && this.returnRollerCarrier) {
+          this.returnRollerCarrier.position.copy(sopOut.partOffset);
+          this.returnRollerCarrier.visible = sopOut.partVisible;
+        } else if (pId === 'wheels') {
+          const jackPitch = sopOut.jackRaiseM / 4.0;
+          this.conveyor.position.y = sopOut.jackRaiseM * 0.5;
+          this.conveyor.rotation.z = jackPitch;
+          this.rearWheelsetCarrier.position.set(
+            sopOut.partOffset.x,
+            sopOut.partOffset.y - (sopOut.newPartInConveyor ? 0 : sopOut.jackRaiseM),
+            sopOut.partOffset.z
+          );
+          this.rearWheelsetCarrier.visible = sopOut.partVisible;
+        } else if (pId === 'rails') {
+          this.conveyor.position.x = sopOut.shuttleParkX;
+          this.railSegCarrier.position.copy(sopOut.partOffset);
+          this.railSegCarrier.visible = sopOut.partVisible;
+        } else if (pId === 'guides_trc' && this.guidesTrcCarrier) {
+          this.guidesTrcCarrier.position.set(
+            TRC_X + sopOut.partOffset.x,
+            Y_FRAME_TOP + sopOut.partOffset.y,
+            STR_Z + sopOut.partOffset.z
+          );
+          this.guidesTrcCarrier.visible = sopOut.partVisible;
+        }
+      }
+    } else {
+      this.conveyor.position.y = 0;
+      this.conveyor.rotation.z = 0;
+      this.beltObj.mesh.visible = true;
+      this.streamMesh.visible = true;
+      this.sandMesh.visible = true;
+      this.culletMesh.visible = true;
+      this.headDrumCarrier.position.set(0, 0, 0);
+      this.headDrumCarrier.visible = true;
+      this.tailDrumCarrier.position.set(0, 0, 0);
+      this.tailDrumCarrier.visible = true;
+      this.beltMotorSlideGroup.position.set(0, 0, 0);
+      this.beltMotorSlideGroup.visible = true;
+      this.travelMotorCarrier.position.set(0, 0, 0);
+      this.travelMotorCarrier.visible = true;
+      this.mastCarrier.position.set(0, 0, 0);
+      this.mastCarrier.visible = true;
+      this.skirtLeftCarrier.position.y = SKIRT_Y_TOP;
+      this.skirtLeftCarrier.visible = true;
+      this.skirtReplaceCarrier.position.set(0, SKIRT_Y_TOP, SKIRT_Z_TOP);
+      this.skirtReplaceCarrier.visible = true;
+      if (this.carryStationCarrier) {
+        this.carryStationCarrier.position.set(-0.6, 0, 0);
+        this.carryStationCarrier.visible = true;
+      }
+      if (this.returnRollerCarrier) {
+        this.returnRollerCarrier.position.set(0, 0, 0);
+        this.returnRollerCarrier.visible = true;
+      }
+      this.rearWheelsetCarrier.position.set(0, 0, 0);
+      this.rearWheelsetCarrier.visible = true;
+      this.railSegCarrier.position.set(0, 0, 0);
+      this.railSegCarrier.visible = true;
+      if (this.guidesTrcCarrier) {
+        this.guidesTrcCarrier.position.set(TRC_X, Y_FRAME_TOP, STR_Z);
+        this.guidesTrcCarrier.visible = true;
+      }
+      this.headPedestalMat.emissive.setHex(0x000000);
+      this.tailPedestalMat.emissive.setHex(0x000000);
+      this.tailRcGroup.position.set(0, 0, 0);
+    }
 
     for (let r = 0; r < 3; r++) this.returnRollers[r].visible = !(this.faults.active === 'ret' && this.faults.ret.miss[r]);
     for (let g = 0; g < 4; g++) {
@@ -3006,8 +3619,9 @@ export class ShuttleConveyorTwin {
     this.railWearRight.visible = this.faults.active === 'rail' && (this.faults.rail.side === 'right' || this.faults.rail.side === 'both');
 
     // Tail Pulley Take-Up Adjuster Kinematics
-    const dxL = this.faults.active === 'tail_skew' ? this.faults.tail_skew.dxL * 0.001 : 0;
-    const dxR = this.faults.active === 'tail_skew' ? this.faults.tail_skew.dxR * 0.001 : 0;
+    const sopSlack = this.sop.active ? sopOut.tailSlackM : 0;
+    const dxL = (this.faults.active === 'tail_skew' ? this.faults.tail_skew.dxL * 0.001 : 0) - sopSlack;
+    const dxR = (this.faults.active === 'tail_skew' ? this.faults.tail_skew.dxR * 0.001 : 0) - sopSlack;
     const yawRad = Math.atan2(dxR - dxL, FRAME_W);
     this.tailAdjL.position.x = X_TAIL + dxL;
     this.tailAdjR.position.x = X_TAIL + dxR;
@@ -3029,10 +3643,17 @@ export class ShuttleConveyorTwin {
     const dewPt = (237.7 * alpha) / (17.27 - alpha);
     const dewProximity = Math.max(0, Math.min(1, (8 - (this.env.roomTemp - dewPt)) / 8)); // condensation risk 0..1
 
-    // Inertial motor ramp-up/coast-down
-    const cmdV = this.env.isRunning && !this.faults.plcTripped ? this.env.targetSpeed * this.env.beltDir : 0;
-    this.env.drumSpeed += Math.max(-1.4 * dt, Math.min(1.4 * dt, cmdV - this.env.drumSpeed));
-    const cmdTV = this.env.isShuttling && !this.faults.plcTripped ? this.env.shuttleDir * 0.55 : 0;
+    // Inertial motor ramp-up/coast-down (LOTO interlock during maintenance SOP)
+    let cmdV = this.env.isRunning && !this.faults.plcTripped ? this.env.targetSpeed * this.env.beltDir : 0;
+    let cmdTV = this.env.isShuttling && !this.faults.plcTripped ? this.env.shuttleDir * 0.55 : 0;
+    if (this.sop.active) {
+      if (this.sop.started) {
+        const dir = this.sop.partId === 'belt' ? sopOut.testRunDir : this.env.beltDir;
+        cmdV = sopOut.completeTestRun ? Math.max(0.85, Math.abs(this.env.targetSpeed)) * dir : 0;
+      }
+      cmdTV = 0;
+    }
+    this.env.drumSpeed += Math.max(-2.2 * dt, Math.min(2.2 * dt, cmdV - this.env.drumSpeed));
     this.env.shuttleVel += Math.max(-0.65 * dt, Math.min(0.65 * dt, cmdTV - this.env.shuttleVel));
     this.conveyor.position.x += this.env.shuttleVel * dt;
     if (this.conveyor.position.x > 1.6) this.env.shuttleDir = -1;
@@ -3485,6 +4106,16 @@ export class ShuttleConveyorTwin {
     }
 
     const activeMeta = FAULT_META.find((m) => m.id === this.faults.active)!;
+    const sopLabel =
+      this.sop.active && !sopOut.completeTestRun
+        ? sopOut.lotoLocked
+          ? 'LOTO LOCKED OUT'
+          : 'SOP MAINTENANCE'
+        : activeMeta.label;
+    if (this.sop.active && sopOut.lotoLocked && !this.faults.plcTripped) {
+      const partName = PARTS_SPEC[this.sop.partId].name.toUpperCase();
+      alertMsg = `LOTO ACTIVE — ${partName} REPLACEMENT IN PROGRESS (ZERO ENERGY)`;
+    }
     return {
       feedRate: this.env.feedRate,
       beltSpeedAbs: vAbs,
@@ -3495,7 +4126,7 @@ export class ShuttleConveyorTwin {
       dewPt,
       simHours: this.env.simHours,
       activeFault: this.faults.active,
-      activeFaultLabel: activeMeta.label,
+      activeFaultLabel: sopLabel,
       plcTripped: this.faults.plcTripped,
       alertMsg
     };
@@ -3572,7 +4203,7 @@ export class ShuttleConveyorTwin {
       });
     }
 
-    if (elapsed - this.lastTexT > 0.35) {
+    if (elapsed - this.lastTexT > 0.35 && !(this.sop.active && this.sop.partId === 'belt')) {
       this.lastTexT = elapsed;
       const scU =
         this.faults.active === 'hard_batch' && this.faults.hard_batch.gougeMM > 0.05
