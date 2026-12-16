@@ -404,7 +404,7 @@ export const PART_SOP_STEPS: Record<SopPartId, SopStepSpec[]> = {
       durationSec: 7.4,
       tools: ['Overhead A-Frame Gantry', 'Nylon Lifting Sling'],
       torqueSpec: 'Mast Mass ~42 kg · Vertical Lift',
-      safetyCheck: 'Guide mast clear of belt edge rollers and +Z rail profile while hoisting onto trolley.',
+      safetyCheck: 'Guide mast clear of belt edge rollers and -Z rail profile while hoisting onto trolley.',
       description:
         'Partner operates the gantry hand-chain while Lead steadies the bent 1,945 mm Q235B festoon mast onto the Service Trolley.',
       actionLabel: 'Hoist Damaged Mast',
@@ -432,7 +432,7 @@ export const PART_SOP_STEPS: Record<SopPartId, SopStepSpec[]> = {
       durationSec: 7.4,
       tools: ['Overhead A-Frame Gantry', 'Spirit Level'],
       torqueSpec: 'Plumb Vertical ±0.2°',
-      safetyCheck: 'Ensure top 250 mm festoon arm aligns squarely +Z outside the clearance envelope.',
+      safetyCheck: 'Ensure top 250 mm festoon arm aligns squarely -Z outside the clearance envelope.',
       description:
         'Partner lowers the fresh epoxy-zinc coated Q235B cable mast via gantry while Lead seats both clamp plates onto the channel web.',
       actionLabel: 'Install New Mast',
@@ -924,21 +924,21 @@ export const PART_SOP_STEPS: Record<SopPartId, SopStepSpec[]> = {
       torqueSpec: '8× Tie-Plate Clips + End Stop',
       safetyCheck: 'Mark existing tie-plate elevation shims along X = +2.6..+5.0 m before lifting worn rail.',
       description:
-        'Lead and Partner unbolt the machined rail anchor clips and end buffer block along the corrugated +Z Vignoles rail segment.',
+        'Lead and Partner unbolt the machined rail anchor clips and end buffer block along the inner-side worn +Z Vignoles rail segment.',
       actionLabel: 'Unbolt Rail Clips',
       cameraPose: { pos: [5.35, 1.65, 2.85], target: [3.6, 0.22, 0.74] }
     },
     {
       stepIndex: 2,
-      title: 'Gantry Lift Corrugated U71Mn Rail Segment',
+      title: 'Gantry Lift Inner-Side Worn U71Mn Rail Segment',
       shortLabel: 'Extract Rail',
       phaseTag: 'GANTRY HOIST · 2 CREW',
       durationSec: 7.4,
       tools: ['Overhead A-Frame Gantry', 'Rail Tongs'],
       torqueSpec: '90 mm U71Mn Section ~68 kg',
-      safetyCheck: 'Keep feet outside crane swing path as corrugated U71Mn rail lifts onto the Service Trolley.',
+      safetyCheck: 'Keep feet outside crane swing path as inner-side worn U71Mn rail lifts onto the Service Trolley.',
       description:
-        'Partner operates the overhead chain block while Lead guides the 2.4 m corrugated rail section cleanly onto the trolley.',
+        'Partner operates the overhead chain block while Lead guides the 2.4 m inner-side worn rail section cleanly onto the trolley.',
       actionLabel: 'Hoist Worn Rail',
       cameraPose: { pos: [6.45, 2.45, 4.35], target: [3.4, 0.65, 1.15] }
     },

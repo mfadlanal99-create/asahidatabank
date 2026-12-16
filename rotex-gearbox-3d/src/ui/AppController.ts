@@ -1,11 +1,12 @@
 import {
-  CATEGORY_LABELS,
+  getCategoryLabel,
+  getLocalizedPart,
   ROTEX_PARTS,
   type PartCategory,
-  type PartId,
-  type PartSpec
+  type PartId
 } from '../data/partsData';
 import type { RotexGearboxAssembly, ViewMode } from '../gearbox/RotexGearboxAssembly';
+import { getLang, onLangChange, setLang, UI_TEXT, type Lang } from '../i18n';
 import type { PaintTheme } from '../scene/materials';
 import { CAMERA_PRESETS, type QualityPreset, type StudioScene } from '../scene/StudioScene';
 
@@ -18,6 +19,7 @@ export class AppController {
   private readonly gearbox: RotexGearboxAssembly;
   private readonly studio: StudioScene;
 
+  private lang: Lang = getLang();
   private wbTab: WorkbenchTab = 'parts';
   private subTab: RightSubTab = 'specs';
   private catFilter: CategoryFilter = 'all';
@@ -44,50 +46,61 @@ export class AppController {
     this.gearbox = gearbox;
     this.studio = studio;
     document.body.classList.remove('wb-collapsed');
+    document.title = UI_TEXT[this.lang].pageTitle;
     this.renderShell();
     this.bindEvents();
     this.bindKeyboardShortcuts();
     this.renderEmptyOrSelectedInspector();
+
+    onLangChange((nextLang) => {
+      this.lang = nextLang;
+      this.applyLanguage();
+    });
   }
 
   private renderShell(): void {
+    const t = UI_TEXT[this.lang];
     const cats: Array<{ id: CategoryFilter; label: string }> = [
-      { id: 'all', label: 'All' },
-      { id: 'upper_eccentric', label: 'Turret' },
-      { id: 'bearings', label: 'Bearings' },
-      { id: 'housing', label: 'Casing' },
-      { id: 'lower_drive', label: 'Drive' }
+      { id: 'all', label: t.catPills.all },
+      { id: 'upper_eccentric', label: t.catPills.upper_eccentric },
+      { id: 'bearings', label: t.catPills.bearings },
+      { id: 'housing', label: t.catPills.housing },
+      { id: 'lower_drive', label: t.catPills.lower_drive }
     ];
 
     this.root.innerHTML = `
       <div class="hud-shell">
         <header class="app-bar">
           <div class="ab-brand">
-            <span class="brand-title">Rotex Gearbox</span>
+            <span class="brand-title" id="lbl-brand-title">${t.brandTitle}</span>
             <span class="ab-divider"></span>
-            <span class="brand-sub">SS41 · Ø459 Drum · Ø277.62 Pulley</span>
+            <span class="brand-sub" id="lbl-brand-sub">${t.brandSub}</span>
           </div>
 
           <div class="ab-center">
-            <div class="seg-group" role="group" aria-label="Camera Presets">
+            <div class="seg-group" id="grp-camera-presets" role="group" aria-label="${t.ariaCameraPresets}">
               ${CAMERA_PRESETS.map(
                 (p) =>
-                  `<button type="button" class="cam-btn ${p.id === 'overview' ? 'active' : ''}" data-preset="${p.id}">${p.label}</button>`
+                  `<button type="button" class="cam-btn ${p.id === 'overview' ? 'active' : ''}" data-preset="${p.id}">${t.presets[p.id] ?? p.label}</button>`
               ).join('')}
             </div>
-            <div class="seg-group" role="group" aria-label="Render Mode">
-              <button type="button" class="cam-btn active" data-view="solid">Solid</button>
-              <button type="button" class="cam-btn" data-view="section_aa">Section A-A</button>
-              <button type="button" class="cam-btn" data-view="xray">X-Ray</button>
+            <div class="seg-group" id="grp-render-mode" role="group" aria-label="${t.ariaRenderMode}">
+              <button type="button" class="cam-btn active" data-view="solid">${t.viewModes.solid}</button>
+              <button type="button" class="cam-btn" data-view="section_aa">${t.viewModes.section_aa}</button>
+              <button type="button" class="cam-btn" data-view="xray">${t.viewModes.xray}</button>
             </div>
           </div>
 
           <div class="ab-right">
-            <button type="button" class="ab-btn active" id="btn-pins-toggle" title="Toggle 3D callout pins (P)">
-              <span class="ab-btn-pin-dot"></span><span id="lbl-pins-btn">Pins ON</span>
+            <div class="lang-seg" id="grp-lang-toggle" role="group" aria-label="${t.ariaLanguage}">
+              <button type="button" class="lang-btn ${this.lang === 'id' ? 'active' : ''}" data-lang="id">ID</button>
+              <button type="button" class="lang-btn ${this.lang === 'en' ? 'active' : ''}" data-lang="en">EN</button>
+            </div>
+            <button type="button" class="ab-btn active" id="btn-pins-toggle" title="${t.pinsTitle}">
+              <span class="ab-btn-pin-dot"></span><span id="lbl-pins-btn">${t.pinsOn}</span>
             </button>
-            <button type="button" class="ab-btn active" id="btn-wb-expand" title="Toggle panel (])">
-              <span class="ab-btn-icon"></span>Panel
+            <button type="button" class="ab-btn active" id="btn-wb-expand" title="${t.panelTitle}">
+              <span class="ab-btn-icon"></span><span id="lbl-panel-btn">${t.panelLabel}</span>
             </button>
           </div>
         </header>
@@ -95,15 +108,15 @@ export class AppController {
         <div class="stage-zone">
           <div class="ctrl-bar">
             <div class="cb-group">
-              <span class="cb-label">Drive</span>
+              <span class="cb-label" id="lbl-drive">${t.driveLabel}</span>
               <div class="cb-row">
-                <button type="button" id="btn-run" class="run-btn running">Stop</button>
-                <div class="rpm-readout"><span id="lbl-rpm">240</span><small>RPM</small></div>
+                <button type="button" id="btn-run" class="run-btn running">${t.stopBtn}</button>
+                <div class="rpm-readout"><span id="lbl-rpm">240</span><small id="lbl-rpm-unit">${t.rpmUnit}</small></div>
               </div>
             </div>
 
             <div class="cb-group">
-              <span class="cb-label">Input Speed</span>
+              <span class="cb-label" id="lbl-input-speed">${t.inputSpeedLabel}</span>
               <div class="cb-row">
                 <label class="dock-slider">
                   <input type="range" id="rng-rpm" min="30" max="480" value="240" />
@@ -113,7 +126,7 @@ export class AppController {
             </div>
 
             <div class="cb-group">
-              <span class="cb-label">Exploded View</span>
+              <span class="cb-label" id="lbl-exploded-view">${t.explodedViewLabel}</span>
               <div class="cb-row">
                 <label class="dock-slider">
                   <input type="range" id="rng-explode-dock" min="0" max="100" value="0" />
@@ -123,13 +136,13 @@ export class AppController {
             </div>
 
             <div class="cb-group">
-              <span class="cb-label">Overlays</span>
+              <span class="cb-label" id="lbl-overlays">${t.overlaysLabel}</span>
               <div class="cb-row">
                 <label class="dock-check">
-                  <input type="checkbox" id="chk-orbit" checked /><span>Orbit Ring</span>
+                  <input type="checkbox" id="chk-orbit" checked /><span id="lbl-orbit-ring">${t.orbitRingLabel}</span>
                 </label>
                 <label class="dock-check">
-                  <input type="checkbox" id="chk-belts" /><span>V-Belts</span>
+                  <input type="checkbox" id="chk-belts" /><span id="lbl-vbelts">${t.vBeltsLabel}</span>
                 </label>
               </div>
             </div>
@@ -139,15 +152,15 @@ export class AppController {
         <aside class="workbench">
           <div class="wb-header">
             <div class="wb-tabs">
-              <button type="button" class="wb-tab active" data-wbtab="parts">Parts <span class="wb-count">${ROTEX_PARTS.length}</span></button>
-              <button type="button" class="wb-tab" data-wbtab="display">Display</button>
+              <button type="button" class="wb-tab active" data-wbtab="parts"><span id="lbl-tab-parts">${t.tabParts}</span> <span class="wb-count">${ROTEX_PARTS.length}</span></button>
+              <button type="button" class="wb-tab" data-wbtab="display"><span id="lbl-tab-display">${t.tabDisplay}</span></button>
             </div>
           </div>
 
           <div class="wb-pane" id="wbpane-parts">
             <div class="dir-section">
               <div class="dir-controls">
-                <input type="search" id="part-search" placeholder="Search assemblies #1–15, 6410Z, NF410, taper..." />
+                <input type="search" id="part-search" placeholder="${t.searchPlaceholder}" />
                 <div class="cat-row">
                   ${cats
                     .map(
@@ -167,51 +180,45 @@ export class AppController {
           <div class="wb-pane" id="wbpane-display" style="display:none">
             <div class="settings-scroll">
               <div class="opt-group">
-                <div class="opt-title">View Mode &amp; Explode</div>
+                <div class="opt-title" id="lbl-opt-view">${t.optViewExplode}</div>
                 <div class="seg-row">
-                  <button type="button" data-view="solid" class="active">Solid</button>
-                  <button type="button" data-view="section_aa">Section A-A</button>
-                  <button type="button" data-view="xray">X-Ray</button>
+                  <button type="button" data-view="solid" class="active">${t.viewModes.solid}</button>
+                  <button type="button" data-view="section_aa">${t.viewModes.section_aa}</button>
+                  <button type="button" data-view="xray">${t.viewModes.xray}</button>
                 </div>
                 <label class="wb-slider-row">
-                  <span>Explode <strong id="lbl-explode">0%</strong></span>
+                  <span><em id="lbl-explode-caption" style="font-style:normal">${t.explodeSliderLabel}</em> <strong id="lbl-explode">0%</strong></span>
                   <input type="range" id="rng-explode" min="0" max="100" value="0" />
                 </label>
               </div>
 
               <div class="opt-group">
-                <div class="opt-title">Appearance &amp; Quality</div>
+                <div class="opt-title" id="lbl-opt-appearance">${t.optAppearanceQuality}</div>
                 <label class="select-row">
-                  <span>Paint Finish</span>
+                  <span id="lbl-paint-finish">${t.paintFinishLabel}</span>
                   <select id="sel-theme">
-                    <option value="teka_modern" selected>Factory Grey (7035)</option>
-                    <option value="teka_classic">TEKA Orange (2004)</option>
-                    <option value="plant_blue">Plant Blue (5015)</option>
+                    <option value="teka_modern" selected>${t.paintOptions.teka_modern}</option>
+                    <option value="teka_classic">${t.paintOptions.teka_classic}</option>
+                    <option value="plant_blue">${t.paintOptions.plant_blue}</option>
                   </select>
                 </label>
                 <label class="select-row">
-                  <span>Shadow Quality</span>
+                  <span id="lbl-shadow-quality">${t.shadowQualityLabel}</span>
                   <select id="sel-quality">
-                    <option value="eco">Eco (Battery)</option>
-                    <option value="balanced" selected>Balanced</option>
-                    <option value="high">High (2K)</option>
+                    <option value="eco">${t.qualityOptions.eco}</option>
+                    <option value="balanced" selected>${t.qualityOptions.balanced}</option>
+                    <option value="high">${t.qualityOptions.high}</option>
                   </select>
                 </label>
-                <label class="chk-row"><input type="checkbox" id="chk-pins" checked /><span>Show 3D Callout Pins</span></label>
-                <label class="chk-row"><input type="checkbox" id="chk-orbit-disp" checked /><span>Gyratory Orbit Laser Ring</span></label>
-                <label class="chk-row"><input type="checkbox" id="chk-belts-disp" /><span>5× Driven Rubber V-Belts</span></label>
+                <label class="chk-row"><input type="checkbox" id="chk-pins" checked /><span id="lbl-chk-pins">${t.chkShowPins}</span></label>
+                <label class="chk-row"><input type="checkbox" id="chk-orbit-disp" checked /><span id="lbl-chk-orbit">${t.chkOrbitRing}</span></label>
+                <label class="chk-row"><input type="checkbox" id="chk-belts-disp" /><span id="lbl-chk-belts">${t.chkVBelts}</span></label>
               </div>
 
               <div class="opt-group">
-                <div class="opt-title">Engineering Drawing Specs (1:5 Section A-A)</div>
-                <dl class="specs-table">
-                  <dt>Pulley Box Drum</dt><dd>316.0 H × Ø459.0 mm</dd>
-                  <dt>Top Drum Cover</dt><dd>340.0 H + 4× 45° Lugs</dd>
-                  <dt>Driven V-Pulley</dt><dd>Ø277.62 mm (47 Base)</dd>
-                  <dt>Main Drive Shaft</dt><dd>344.0 L · Ø90 Collar</dd>
-                  <dt>Eccentric Turret</dt><dd>+20.73 mm (138 / 124)</dd>
-                  <dt>Taper Shaft</dt><dd>Ø50 → 36.84 + Pin</dd>
-                  <dt>Base &amp; Skids</dt><dd>470² · Ø115.7 · 2× L50</dd>
+                <div class="opt-title" id="lbl-opt-drawing-specs">${t.optDrawingSpecs}</div>
+                <dl class="specs-table" id="drawing-specs-table">
+                  ${t.drawingSpecs.map((s) => `<dt>${s.label}</dt><dd>${s.value}</dd>`).join('')}
                 </dl>
               </div>
             </div>
@@ -241,6 +248,101 @@ export class AppController {
     this.renderPartList();
   }
 
+  private applyLanguage(): void {
+    const t = UI_TEXT[this.lang];
+    document.title = t.pageTitle;
+
+    const setText = (selector: string, text: string) => {
+      const el = this.root.querySelector(selector);
+      if (el) el.textContent = text;
+    };
+
+    setText('#lbl-brand-title', t.brandTitle);
+    setText('#lbl-brand-sub', t.brandSub);
+
+    this.root.querySelector('#grp-camera-presets')?.setAttribute('aria-label', t.ariaCameraPresets);
+    this.root.querySelector('#grp-render-mode')?.setAttribute('aria-label', t.ariaRenderMode);
+    this.root.querySelector('#grp-lang-toggle')?.setAttribute('aria-label', t.ariaLanguage);
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.lang === this.lang);
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
+      const id = btn.dataset.preset!;
+      if (t.presets[id]) btn.textContent = t.presets[id];
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((btn) => {
+      const view = btn.dataset.view as ViewMode;
+      if (t.viewModes[view]) btn.textContent = t.viewModes[view];
+    });
+
+    this.pinsBtnEl.title = t.pinsTitle;
+    setText('#lbl-pins-btn', this.pinsVisible ? t.pinsOn : t.pinsOff);
+
+    const wbExpandBtn = this.root.querySelector<HTMLButtonElement>('#btn-wb-expand');
+    if (wbExpandBtn) wbExpandBtn.title = t.panelTitle;
+    setText('#lbl-panel-btn', t.panelLabel);
+
+    setText('#lbl-drive', t.driveLabel);
+    this.runBtnEl.textContent = this.gearbox.state.running ? t.stopBtn : t.runBtn;
+    setText('#lbl-rpm-unit', t.rpmUnit);
+    setText('#lbl-input-speed', t.inputSpeedLabel);
+    setText('#lbl-exploded-view', t.explodedViewLabel);
+    setText('#lbl-overlays', t.overlaysLabel);
+    setText('#lbl-orbit-ring', t.orbitRingLabel);
+    setText('#lbl-vbelts', t.vBeltsLabel);
+
+    setText('#lbl-tab-parts', t.tabParts);
+    setText('#lbl-tab-display', t.tabDisplay);
+
+    const searchInput = this.root.querySelector<HTMLInputElement>('#part-search');
+    if (searchInput) searchInput.placeholder = t.searchPlaceholder;
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-cat]').forEach((btn) => {
+      const cat = btn.dataset.cat as CategoryFilter;
+      if (t.catPills[cat]) btn.textContent = t.catPills[cat];
+    });
+
+    setText('#lbl-opt-view', t.optViewExplode);
+    setText('#lbl-explode-caption', t.explodeSliderLabel);
+    setText('#lbl-opt-appearance', t.optAppearanceQuality);
+    setText('#lbl-paint-finish', t.paintFinishLabel);
+
+    const selTheme = this.root.querySelector<HTMLSelectElement>('#sel-theme');
+    if (selTheme) {
+      selTheme.querySelectorAll('option').forEach((opt) => {
+        const key = opt.value as PaintTheme;
+        if (t.paintOptions[key]) opt.textContent = t.paintOptions[key];
+      });
+    }
+
+    setText('#lbl-shadow-quality', t.shadowQualityLabel);
+    const selQuality = this.root.querySelector<HTMLSelectElement>('#sel-quality');
+    if (selQuality) {
+      selQuality.querySelectorAll('option').forEach((opt) => {
+        const key = opt.value as QualityPreset;
+        if (t.qualityOptions[key]) opt.textContent = t.qualityOptions[key];
+      });
+    }
+
+    setText('#lbl-chk-pins', t.chkShowPins);
+    setText('#lbl-chk-orbit', t.chkOrbitRing);
+    setText('#lbl-chk-belts', t.chkVBelts);
+    setText('#lbl-opt-drawing-specs', t.optDrawingSpecs);
+
+    const drawingSpecsEl = this.root.querySelector('#drawing-specs-table');
+    if (drawingSpecsEl) {
+      drawingSpecsEl.innerHTML = t.drawingSpecs
+        .map((s) => `<dt>${s.label}</dt><dd>${s.value}</dd>`)
+        .join('');
+    }
+
+    this.renderPartList();
+    this.renderEmptyOrSelectedInspector();
+  }
+
   private bindEvents(): void {
     this.studio.onSelectPart = (id) => {
       if (id) {
@@ -262,7 +364,7 @@ export class AppController {
         this.tooltipEl.style.display = 'none';
         return;
       }
-      const p = this.gearbox.getPartSpec(id);
+      const p = getLocalizedPart(this.gearbox.getPartSpec(id), this.lang);
       this.tooltipEl.textContent = p.name;
       this.tooltipEl.style.left = `${Math.min(x + 14, window.innerWidth - 260)}px`;
       this.tooltipEl.style.top = `${Math.min(y + 12, window.innerHeight - 40)}px`;
@@ -275,6 +377,15 @@ export class AppController {
         this.syncPresetButtons();
       }
     };
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextLang = btn.dataset.lang as Lang;
+        if (nextLang === 'id' || nextLang === 'en') {
+          setLang(nextLang);
+        }
+      });
+    });
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -418,7 +529,8 @@ export class AppController {
     this.pinsVisible = visible;
     this.pinsBtnEl.classList.toggle('active', visible);
     const lbl = this.root.querySelector('#lbl-pins-btn');
-    if (lbl) lbl.textContent = visible ? 'Pins ON' : 'Pins OFF';
+    const t = UI_TEXT[this.lang];
+    if (lbl) lbl.textContent = visible ? t.pinsOn : t.pinsOff;
     this.pinsChkEl.checked = visible;
     this.studio.setPinsVisible(visible);
   }
@@ -442,14 +554,15 @@ export class AppController {
       this.dirActiveBarEl.style.display = 'none';
       return;
     }
-    const part = this.gearbox.getPartSpec(this.selectedId);
+    const part = getLocalizedPart(this.gearbox.getPartSpec(this.selectedId), this.lang);
+    const t = UI_TEXT[this.lang];
     this.dirActiveBarEl.style.display = 'flex';
     this.dirActiveBarEl.innerHTML = `
       <span class="dir-active-meta">
         <span class="dir-active-num">${String(part.calloutNumber).padStart(2, '0')}</span>
         <span class="dir-active-name">${part.name.replace(/^\d+\.\s*/, '')}</span>
       </span>
-      <span class="dir-active-cta">Details &#8250;</span>
+      <span class="dir-active-cta">${t.detailsCta} &#8250;</span>
     `;
   }
 
@@ -489,7 +602,8 @@ export class AppController {
 
   private syncRunState(running: boolean): void {
     this.gearbox.state.running = running;
-    this.runBtnEl.textContent = running ? 'Stop' : 'Run';
+    const t = UI_TEXT[this.lang];
+    this.runBtnEl.textContent = running ? t.stopBtn : t.runBtn;
     this.runBtnEl.classList.toggle('running', running);
   }
 
@@ -539,17 +653,23 @@ export class AppController {
     const html: string[] = [];
 
     for (const cat of categories) {
-      const items = ROTEX_PARTS.filter(
-        (p) =>
-          p.category === cat &&
-          (!this.searchTerm ||
-            p.name.toLowerCase().includes(this.searchTerm) ||
-            p.drawingLabel.toLowerCase().includes(this.searchTerm) ||
-            p.summary.toLowerCase().includes(this.searchTerm))
-      );
+      const items = ROTEX_PARTS.filter((basePart) => {
+        if (basePart.category !== cat) return false;
+        if (!this.searchTerm) return true;
+        const loc = getLocalizedPart(basePart, this.lang);
+        return (
+          loc.name.toLowerCase().includes(this.searchTerm) ||
+          loc.drawingLabel.toLowerCase().includes(this.searchTerm) ||
+          loc.summary.toLowerCase().includes(this.searchTerm) ||
+          basePart.name.toLowerCase().includes(this.searchTerm) ||
+          basePart.drawingLabel.toLowerCase().includes(this.searchTerm) ||
+          String(basePart.calloutNumber).includes(this.searchTerm)
+        );
+      });
       if (items.length === 0) continue;
-      html.push(`<div class="cat-header">${CATEGORY_LABELS[cat]}</div>`);
-      for (const p of items) {
+      html.push(`<div class="cat-header">${getCategoryLabel(cat, this.lang)}</div>`);
+      for (const basePart of items) {
+        const p = getLocalizedPart(basePart, this.lang);
         const active = p.id === this.selectedId ? 'active' : '';
         html.push(`
           <button type="button" class="part-item ${active}" data-partid="${p.id}">
@@ -588,26 +708,28 @@ export class AppController {
   }
 
   private renderEmptyOrSelectedInspector(): void {
+    const t = UI_TEXT[this.lang];
+
     if (!this.selectedId) {
       this.inspectorEl.innerHTML = `
         <div class="insp-empty">
-          Click any numbered pin or 3D gearbox part to inspect PT. Asahimas Section A-A dimensions, bearing codes, and maintenance protocols.
+          ${t.inspectorEmpty}
         </div>
       `;
       return;
     }
 
-    const part = this.gearbox.getPartSpec(this.selectedId);
+    const part = getLocalizedPart(this.gearbox.getPartSpec(this.selectedId), this.lang);
     const isIsolated = this.isolatedId === part.id;
     const partIdx = ROTEX_PARTS.findIndex((p) => p.id === part.id);
 
     this.inspectorEl.innerHTML = `
       <div class="insp-nav">
-        <button type="button" id="btn-back-parts" class="insp-back-btn">&#8249; All Parts</button>
+        <button type="button" id="btn-back-parts" class="insp-back-btn">&#8249; ${t.backAllParts}</button>
         <div class="insp-step-group">
-          <button type="button" id="btn-prev-part" class="insp-nav-arrow" title="Previous">&#8249;</button>
+          <button type="button" id="btn-prev-part" class="insp-nav-arrow" title="${t.prevTooltip}">&#8249;</button>
           <span class="insp-pos-label">${partIdx + 1} / ${ROTEX_PARTS.length}</span>
-          <button type="button" id="btn-next-part" class="insp-nav-arrow" title="Next">&#8250;</button>
+          <button type="button" id="btn-next-part" class="insp-nav-arrow" title="${t.nextTooltip}">&#8250;</button>
         </div>
       </div>
 
@@ -616,23 +738,23 @@ export class AppController {
           <div class="insp-header">
             <div class="insp-callout">${part.calloutNumber}</div>
             <div class="insp-titles">
-              <span class="insp-cat">${CATEGORY_LABELS[part.category]}</span>
+              <span class="insp-cat">${getCategoryLabel(part.category, this.lang)}</span>
               <h2>${part.name.replace(/^\d+\.\s*/, '')}</h2>
               <div class="manual-ref">${part.manualRef}</div>
             </div>
           </div>
 
           <div class="insp-actions">
-            <button type="button" id="btn-focus-part" class="small-btn primary">Focus View</button>
+            <button type="button" id="btn-focus-part" class="small-btn primary">${t.focusViewBtn}</button>
             <button type="button" id="btn-isolate-part" class="small-btn ${isIsolated ? 'active' : ''}">
-              ${isIsolated ? 'Show All' : 'Isolate'}
+              ${isIsolated ? t.showAllBtn : t.isolateBtn}
             </button>
           </div>
         </div>
 
         <div class="sub-tabs">
-          <button type="button" class="sub-tab ${this.subTab === 'specs' ? 'active' : ''}" data-rtab="specs">Specifications</button>
-          <button type="button" class="sub-tab ${this.subTab === 'service' ? 'active' : ''}" data-rtab="service">Maintenance &amp; Safety</button>
+          <button type="button" class="sub-tab ${this.subTab === 'specs' ? 'active' : ''}" data-rtab="specs">${t.subTabSpecs}</button>
+          <button type="button" class="sub-tab ${this.subTab === 'service' ? 'active' : ''}" data-rtab="service">${t.subTabService}</button>
         </div>
       </div>
 
@@ -640,24 +762,24 @@ export class AppController {
         ${
           this.subTab === 'specs'
             ? `
-              <div class="insp-section-label">Overview</div>
+              <div class="insp-section-label">${t.sectionOverview}</div>
               <div class="insp-summary-card">
                 <p class="insp-summary">${part.summary}</p>
               </div>
-              <div class="insp-section-label">Technical Specifications</div>
+              <div class="insp-section-label">${t.sectionTechSpecs}</div>
               <dl class="specs-table">
                 ${part.specs.map((s) => `<dt>${s.label}</dt><dd>${s.value}</dd>`).join('')}
               </dl>
             `
             : `
-              <div class="insp-section-label">Maintenance Checklist</div>
+              <div class="insp-section-label">${t.sectionMaintChecklist}</div>
               <div class="maint-card">
                 <ul class="maint-list">
                   ${part.maintenance.map((m) => `<li>${m}</li>`).join('')}
                 </ul>
               </div>
               <div class="safety-box">
-                <strong>Safety Protocol</strong>
+                <strong>${t.safetyProtocolTitle}</strong>
                 <p>${part.safetyNote}</p>
               </div>
             `

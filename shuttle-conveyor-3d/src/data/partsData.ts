@@ -156,7 +156,7 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
       'Inspect structural welds at wheel pedestal corners for fatigue cracks.'
     ],
     safetyNote: 'Chock rail wheels before disconnecting travel brake or loosening structural bolts.',
-    anchor: [-1.72, 1.48, 0.62],
+    anchor: [-1.72, 1.48, -0.62],
     explodeOffset: [0, -0.25, 0],
     cameraPose: { pos: [-4.85, 2.75, 5.1], target: [0, 0.78, 0] }
   },
@@ -348,7 +348,7 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
       { label: 'End Protection', value: 'Dual Yellow Buffer Stops' }
     ],
     maintenance: [
-      'Keep rail crown free of crushed cullet and inspect rail-head for corrugation or gauge widening.',
+      'Keep rail inner gauge face free of cullet & check for flange-induced side wear causing shuttle zigzag hunting.',
       'Retorque tie-plate anchor clips after shock events.'
     ],
     safetyNote: 'Maintain clear 500 mm walkway beside active shuttle travel rails.',
@@ -416,7 +416,7 @@ export const FAULT_META: FaultMeta[] = [
   { id: 'head_wear', label: 'Worn Head Pulley (Crowned)', sub: 'Lagging wear + capstan slip' },
   { id: 'mis', label: 'Belt Misalignment', sub: 'General tracking drift' },
   { id: 'wheel', label: 'Worn Rail Wheel', sub: 'Ø240 flat-spot impact' },
-  { id: 'rail', label: 'Worn Vignoles Rail', sub: 'Corrugation & grooving' },
+  { id: 'rail', label: 'Worn Vignoles Rail', sub: 'Inner-side wear · shuttle zigzag' },
   { id: 'ret', label: 'Missing Return Roller', sub: 'CEMA catenary sag & rub' },
   { id: 'guide', label: 'Missing Guide Rollers', sub: 'Ø38 removed · snaking' }
 ];

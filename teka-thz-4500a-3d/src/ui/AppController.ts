@@ -1,10 +1,12 @@
 import {
-  CATEGORY_LABELS,
+  getCategoryLabel,
+  getLocalizedPart,
   MIXER_PARTS,
   type PartCategory,
   type PartId,
   type PartSpec
 } from '../data/partsData';
+import { getLang, getUiText, onLangChange, setLang, type Lang } from '../i18n';
 import type { TekaMixerAssembly, ViewMode } from '../mixer/TekaMixerAssembly';
 import type { PaintTheme } from '../scene/materials';
 import { CAMERA_PRESETS, type QualityPreset, type StudioScene } from '../scene/StudioScene';
@@ -28,6 +30,7 @@ export class AppController {
   private pinsVisible = true;
   private wbCollapsed = false;
   private detailOpen = false;
+  private lang: Lang = getLang();
 
   private lastRpmText = '';
   private lastInterlock = false;
@@ -52,17 +55,19 @@ export class AppController {
     this.renderShell();
     this.bindStudioCallbacks();
     this.bindKeyboardShortcuts();
+    onLangChange((lang) => this.applyLanguage(lang));
     this.selectPart('tank_frame', false, false);
   }
 
   private renderShell(): void {
+    const t = getUiText(this.lang);
     const cats: Array<{ id: CategoryFilter; label: string }> = [
-      { id: 'all', label: 'All' },
-      { id: 'tank', label: 'Tank' },
-      { id: 'hood', label: 'Hood' },
-      { id: 'rotor', label: 'Rotor' },
-      { id: 'drive', label: 'Drive' },
-      { id: 'discharge', label: 'Gate' }
+      { id: 'all', label: t.catAll },
+      { id: 'tank', label: t.catTank },
+      { id: 'hood', label: t.catHood },
+      { id: 'rotor', label: t.catRotor },
+      { id: 'drive', label: t.catDrive },
+      { id: 'discharge', label: t.catDischarge }
     ];
 
     this.root.innerHTML = `
@@ -71,29 +76,33 @@ export class AppController {
           <div class="ab-brand">
             <span class="brand-title">TEKA THZ 4500 A</span>
             <span class="ab-divider"></span>
-            <span class="brand-sub">4,500 L · 110 kW</span>
+            <span class="brand-sub" id="lbl-brand-sub">${t.brandSub}</span>
           </div>
 
           <div class="ab-center">
-            <div class="seg-group" role="group" aria-label="Camera">
+            <div class="seg-group" id="grp-camera" role="group" aria-label="${t.ariaCamera}">
               ${CAMERA_PRESETS.map(
                 (p) =>
-                  `<button type="button" class="cam-btn ${p.id === 'overview' ? 'active' : ''}" data-preset="${p.id}">${p.label}</button>`
+                  `<button type="button" class="cam-btn ${p.id === 'overview' ? 'active' : ''}" data-preset="${p.id}">${t.presets[p.id] ?? p.label}</button>`
               ).join('')}
             </div>
-            <div class="seg-group" role="group" aria-label="Render mode">
-              <button type="button" class="cam-btn active" data-view="solid">Solid</button>
-              <button type="button" class="cam-btn" data-view="open_hood">Open Hood</button>
-              <button type="button" class="cam-btn" data-view="xray">X-Ray</button>
+            <div class="seg-group" id="grp-render" role="group" aria-label="${t.ariaRenderMode}">
+              <button type="button" class="cam-btn active" data-view="solid">${t.viewSolid}</button>
+              <button type="button" class="cam-btn" data-view="open_hood">${t.viewOpenHood}</button>
+              <button type="button" class="cam-btn" data-view="xray">${t.viewXray}</button>
             </div>
           </div>
 
           <div class="ab-right">
-            <button type="button" class="ab-btn active" id="btn-pins-toggle" title="Toggle 3D callout pins (P)">
-              <span class="ab-btn-pin-dot"></span><span id="lbl-pins-btn">Pins ON</span>
+            <div class="seg-group lang-toggle" id="grp-lang" role="group" aria-label="${t.ariaLanguage}">
+              <button type="button" class="lang-btn ${this.lang === 'id' ? 'active' : ''}" data-lang="id">ID</button>
+              <button type="button" class="lang-btn ${this.lang === 'en' ? 'active' : ''}" data-lang="en">EN</button>
+            </div>
+            <button type="button" class="ab-btn active" id="btn-pins-toggle" title="${t.pinsTitle}">
+              <span class="ab-btn-pin-dot"></span><span id="lbl-pins-btn">${t.pinsOn}</span>
             </button>
-            <button type="button" class="ab-btn active" id="btn-wb-expand" title="Toggle panel (])">
-              <span class="ab-btn-icon"></span>Panel
+            <button type="button" class="ab-btn active" id="btn-wb-expand" title="${t.panelTitle}">
+              <span class="ab-btn-icon"></span><span id="lbl-panel-btn">${t.panelBtn}</span>
             </button>
           </div>
         </header>
@@ -101,43 +110,43 @@ export class AppController {
         <div class="stage-zone">
           <div class="ctrl-bar">
             <div class="cb-group">
-              <span class="cb-label">Drive</span>
+              <span class="cb-label" id="lbl-ctrl-drive">${t.ctrlDrive}</span>
               <div class="cb-row">
-                <button type="button" id="btn-run" class="run-btn">Run</button>
+                <button type="button" id="btn-run" class="run-btn">${t.btnRun}</button>
                 <div class="rpm-readout"><span id="lbl-rpm">0.0</span><small>RPM</small></div>
-                <span id="interlock-banner" class="interlock-flag" style="display:none">INTERLOCK</span>
+                <span id="interlock-banner" class="interlock-flag" style="display:none">${t.interlock}</span>
               </div>
             </div>
 
             <div class="cb-group">
-              <span class="cb-label">Folding Hood</span>
+              <span class="cb-label" id="lbl-ctrl-hood">${t.ctrlFoldingHood}</span>
               <div class="cb-row">
                 <label class="dock-slider">
                   <input type="range" id="rng-fold" min="0" max="65" value="0" />
                   <strong id="lbl-fold">0°</strong>
                 </label>
                 <label class="dock-check">
-                  <input type="checkbox" id="chk-insp" /><span>Hatch</span>
+                  <input type="checkbox" id="chk-insp" /><span id="lbl-chk-hatch">${t.chkHatch}</span>
                 </label>
               </div>
             </div>
 
             <div class="cb-group">
-              <span class="cb-label">Discharge Gate</span>
+              <span class="cb-label" id="lbl-ctrl-gate">${t.ctrlDischargeGate}</span>
               <div class="cb-row">
                 <label class="dock-slider">
                   <input type="range" id="rng-dis" min="0" max="85" value="0" />
                   <strong id="lbl-dis">0°</strong>
                 </label>
-                <span id="gate-status" class="gate-state">CLOSED</span>
+                <span id="gate-status" class="gate-state">${t.gateClosed}</span>
               </div>
             </div>
 
             <div class="cb-group">
-              <span class="cb-label">Load</span>
+              <span class="cb-label" id="lbl-ctrl-load">${t.ctrlLoad}</span>
               <div class="cb-row">
                 <label class="dock-check">
-                  <input type="checkbox" id="chk-dock-concrete" /><span>Concrete batch</span>
+                  <input type="checkbox" id="chk-dock-concrete" /><span id="lbl-chk-concrete-dock">${t.chkConcreteBatch}</span>
                 </label>
               </div>
             </div>
@@ -147,15 +156,15 @@ export class AppController {
         <aside class="workbench">
           <div class="wb-header">
             <div class="wb-tabs">
-              <button type="button" class="wb-tab active" data-wbtab="parts">Parts <span class="wb-count">${MIXER_PARTS.length}</span></button>
-              <button type="button" class="wb-tab" data-wbtab="display">Display</button>
+              <button type="button" class="wb-tab active" data-wbtab="parts"><span id="lbl-tab-parts">${t.tabParts}</span> <span class="wb-count">${MIXER_PARTS.length}</span></button>
+              <button type="button" class="wb-tab" data-wbtab="display"><span id="lbl-tab-display">${t.tabDisplay}</span></button>
             </div>
           </div>
 
           <div class="wb-pane" id="wbpane-parts">
             <div class="dir-section">
               <div class="dir-controls">
-                <input type="search" id="part-search" placeholder="Search assemblies, Fig., spec..." />
+                <input type="search" id="part-search" placeholder="${t.searchPlaceholder}" />
                 <div class="cat-row">
                   ${cats
                     .map(
@@ -175,53 +184,53 @@ export class AppController {
           <div class="wb-pane" id="wbpane-display" style="display:none">
             <div class="settings-scroll">
               <div class="opt-group">
-                <div class="opt-title">View Mode &amp; Explode</div>
+                <div class="opt-title" id="lbl-opt-view">${t.optViewExplode}</div>
                 <div class="seg-row">
-                  <button type="button" data-view="solid" class="active">Solid</button>
-                  <button type="button" data-view="open_hood">Open Hood</button>
-                  <button type="button" data-view="xray">X-Ray</button>
+                  <button type="button" data-view="solid" class="active">${t.viewSolid}</button>
+                  <button type="button" data-view="open_hood">${t.viewOpenHood}</button>
+                  <button type="button" data-view="xray">${t.viewXray}</button>
                 </div>
                 <label class="wb-slider-row">
-                  <span>Explode <strong id="lbl-explode">0%</strong></span>
+                  <span><em class="slider-lbl-text" id="lbl-explode-title">${t.lblExplode}</em> <strong id="lbl-explode">0%</strong></span>
                   <input type="range" id="rng-explode" min="0" max="100" value="0" />
                 </label>
               </div>
 
               <div class="opt-group">
-                <div class="opt-title">Appearance &amp; Quality</div>
+                <div class="opt-title" id="lbl-opt-appearance">${t.optAppearanceQuality}</div>
                 <label class="select-row">
-                  <span>Paint Finish</span>
+                  <span id="lbl-paint-finish">${t.lblPaintFinish}</span>
                   <select id="sel-paint">
-                    <option value="teka_modern" selected>Factory Grey (7035)</option>
-                    <option value="teka_classic">TEKA Orange (2004)</option>
-                    <option value="plant_blue">Plant Blue (5015)</option>
+                    <option value="teka_modern" selected>${t.paintModern}</option>
+                    <option value="teka_classic">${t.paintClassic}</option>
+                    <option value="plant_blue">${t.paintBlue}</option>
                   </select>
                 </label>
                 <label class="select-row">
-                  <span>Shadow Quality</span>
+                  <span id="lbl-shadow-quality">${t.lblShadowQuality}</span>
                   <select id="sel-quality">
-                    <option value="eco">Eco (Battery)</option>
-                    <option value="balanced" selected>Balanced</option>
-                    <option value="high">High (2K)</option>
+                    <option value="eco">${t.qualEco}</option>
+                    <option value="balanced" selected>${t.qualBalanced}</option>
+                    <option value="high">${t.qualHigh}</option>
                   </select>
                 </label>
-                <label class="chk-row"><input type="checkbox" id="chk-pins" checked /><span>Show 3D Callout Pins</span></label>
+                <label class="chk-row"><input type="checkbox" id="chk-pins" checked /><span id="lbl-chk-pins">${t.chkShowPins}</span></label>
               </div>
 
               <div class="opt-group">
-                <div class="opt-title">Inspection Cutaways</div>
-                <label class="chk-row"><input type="checkbox" id="chk-cover" checked /><span>Rotor Dust Cover</span></label>
-                <label class="chk-row"><input type="checkbox" id="chk-hideguard" /><span>Hide Coupling Guard</span></label>
-                <label class="chk-row"><input type="checkbox" id="chk-cardan" /><span>Open Cardan Grease Door</span></label>
-                <label class="chk-row"><input type="checkbox" id="chk-disghost" /><span>Ghost Discharge Protector</span></label>
+                <div class="opt-title" id="lbl-opt-cutaways">${t.optCutaways}</div>
+                <label class="chk-row"><input type="checkbox" id="chk-cover" checked /><span id="lbl-chk-cover">${t.chkRotorCover}</span></label>
+                <label class="chk-row"><input type="checkbox" id="chk-hideguard" /><span id="lbl-chk-hideguard">${t.chkHideGuard}</span></label>
+                <label class="chk-row"><input type="checkbox" id="chk-cardan" /><span id="lbl-chk-cardan">${t.chkCardanDoor}</span></label>
+                <label class="chk-row"><input type="checkbox" id="chk-disghost" /><span id="lbl-chk-disghost">${t.chkDisGhost}</span></label>
               </div>
 
               <div class="opt-group">
-                <div class="opt-title">Equipment Options</div>
-                <label class="chk-row"><input type="checkbox" id="chk-coupling" checked /><span>Voith Turbo Coupling</span></label>
-                <label class="chk-row"><input type="checkbox" id="chk-sepunit" checked /><span>Separate Hydraulic Unit (#12)</span></label>
-                <label class="chk-row"><input type="checkbox" id="chk-concrete" /><span>3.0 m³ Wet Concrete Batch</span></label>
-                <label class="chk-row"><input type="checkbox" id="chk-stand" /><span>Plant Subframe Girders</span></label>
+                <div class="opt-title" id="lbl-opt-equipment">${t.optEquipment}</div>
+                <label class="chk-row"><input type="checkbox" id="chk-coupling" checked /><span id="lbl-chk-coupling">${t.chkVoith}</span></label>
+                <label class="chk-row"><input type="checkbox" id="chk-sepunit" checked /><span id="lbl-chk-sepunit">${t.chkSepUnit}</span></label>
+                <label class="chk-row"><input type="checkbox" id="chk-concrete" /><span id="lbl-chk-concrete">${t.chkWetConcrete}</span></label>
+                <label class="chk-row"><input type="checkbox" id="chk-stand" /><span id="lbl-chk-stand">${t.chkSubframe}</span></label>
               </div>
             </div>
           </div>
@@ -274,7 +283,8 @@ export class AppController {
       }
       const part = MIXER_PARTS.find((p) => p.id === id);
       if (!part) return;
-      this.tooltipEl.textContent = `${part.calloutNumber}. ${part.name}`;
+      const lp = getLocalizedPart(part, this.lang);
+      this.tooltipEl.textContent = `${lp.calloutNumber}. ${lp.name}`;
       this.tooltipEl.style.display = 'block';
       this.tooltipEl.style.left = `${Math.min(x + 12, window.innerWidth - 260)}px`;
       this.tooltipEl.style.top = `${Math.min(y + 12, window.innerHeight - 40)}px`;
@@ -301,13 +311,23 @@ export class AppController {
       const running = this.mixer.state.running;
       if (running !== this.lastRunning) {
         this.lastRunning = running;
-        this.runBtnEl.textContent = running ? 'Stop' : 'Run';
+        const t = getUiText(this.lang);
+        this.runBtnEl.textContent = running ? t.btnStop : t.btnRun;
         this.runBtnEl.classList.toggle('running', running);
       }
     };
   }
 
   private bindUIEvents(): void {
+    this.root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.lang as Lang;
+        if (next === 'id' || next === 'en') {
+          setLang(next);
+        }
+      });
+    });
+
     this.root.querySelectorAll<HTMLButtonElement>('[data-wbtab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.setWorkbenchTab(btn.dataset.wbtab as WorkbenchTab);
@@ -372,11 +392,12 @@ export class AppController {
     };
     const syncPins = (c: boolean) => {
       this.pinsVisible = c;
+      const t = getUiText(this.lang);
       const pinsBtn = this.root.querySelector('#btn-pins-toggle');
       const pinsLbl = this.root.querySelector('#lbl-pins-btn');
       const pinsChk = this.root.querySelector('#chk-pins') as HTMLInputElement | null;
       pinsBtn?.classList.toggle('active', c);
-      if (pinsLbl) pinsLbl.textContent = c ? 'Pins ON' : 'Pins OFF';
+      if (pinsLbl) pinsLbl.textContent = c ? t.pinsOn : t.pinsOff;
       if (pinsChk) pinsChk.checked = c;
       this.studio.setPinsVisible(c);
     };
@@ -468,9 +489,10 @@ export class AppController {
       } else if (e.key.toLowerCase() === 'p') {
         const next = !this.pinsVisible;
         this.pinsVisible = next;
+        const t = getUiText(this.lang);
         this.root.querySelector('#btn-pins-toggle')?.classList.toggle('active', next);
         const pinsLbl = this.root.querySelector('#lbl-pins-btn');
-        if (pinsLbl) pinsLbl.textContent = next ? 'Pins ON' : 'Pins OFF';
+        if (pinsLbl) pinsLbl.textContent = next ? t.pinsOn : t.pinsOff;
         const pinsChk = this.root.querySelector('#chk-pins') as HTMLInputElement | null;
         if (pinsChk) pinsChk.checked = next;
         this.studio.setPinsVisible(next);
@@ -485,6 +507,118 @@ export class AppController {
         this.setWorkbenchCollapsed(!this.wbCollapsed);
       }
     });
+  }
+
+  private applyLanguage(lang: Lang): void {
+    this.lang = lang;
+    const t = getUiText(lang);
+
+    const setText = (sel: string, text: string) => {
+      const el = this.root.querySelector(sel);
+      if (el) el.textContent = text;
+    };
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.lang === lang);
+    });
+
+    setText('#lbl-brand-sub', t.brandSub);
+    this.root.querySelector('#grp-camera')?.setAttribute('aria-label', t.ariaCamera);
+    this.root.querySelector('#grp-render')?.setAttribute('aria-label', t.ariaRenderMode);
+    this.root.querySelector('#grp-lang')?.setAttribute('aria-label', t.ariaLanguage);
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => {
+      const id = b.dataset.preset;
+      if (id && t.presets[id]) b.textContent = t.presets[id];
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => {
+      if (b.dataset.view === 'solid') b.textContent = t.viewSolid;
+      else if (b.dataset.view === 'open_hood') b.textContent = t.viewOpenHood;
+      else if (b.dataset.view === 'xray') b.textContent = t.viewXray;
+    });
+
+    this.root.querySelector('#btn-pins-toggle')?.setAttribute('title', t.pinsTitle);
+    setText('#lbl-pins-btn', this.pinsVisible ? t.pinsOn : t.pinsOff);
+    this.root.querySelector('#btn-wb-expand')?.setAttribute('title', t.panelTitle);
+    setText('#lbl-panel-btn', t.panelBtn);
+
+    setText('#lbl-ctrl-drive', t.ctrlDrive);
+    this.runBtnEl.textContent = this.mixer.state.running ? t.btnStop : t.btnRun;
+    setText('#interlock-banner', t.interlock);
+    setText('#lbl-ctrl-hood', t.ctrlFoldingHood);
+    setText('#lbl-chk-hatch', t.chkHatch);
+    setText('#lbl-ctrl-gate', t.ctrlDischargeGate);
+    this.updateGateStatusText(this.mixer.state.dischargeDeg);
+    setText('#lbl-ctrl-load', t.ctrlLoad);
+    setText('#lbl-chk-concrete-dock', t.chkConcreteBatch);
+
+    setText('#lbl-tab-parts', t.tabParts);
+    setText('#lbl-tab-display', t.tabDisplay);
+
+    const searchEl = this.root.querySelector('#part-search') as HTMLInputElement | null;
+    if (searchEl) searchEl.placeholder = t.searchPlaceholder;
+
+    const catMap: Record<CategoryFilter, string> = {
+      all: t.catAll,
+      tank: t.catTank,
+      hood: t.catHood,
+      rotor: t.catRotor,
+      drive: t.catDrive,
+      discharge: t.catDischarge
+    };
+    this.root.querySelectorAll<HTMLButtonElement>('[data-cat]').forEach((b) => {
+      const c = b.dataset.cat as CategoryFilter;
+      if (c && catMap[c]) b.textContent = catMap[c];
+    });
+
+    setText('#lbl-opt-view', t.optViewExplode);
+    setText('#lbl-explode-title', t.lblExplode);
+    setText('#lbl-opt-appearance', t.optAppearanceQuality);
+    setText('#lbl-paint-finish', t.lblPaintFinish);
+
+    const selPaint = this.root.querySelector('#sel-paint') as HTMLSelectElement | null;
+    if (selPaint) {
+      const paintLabels: Record<string, string> = {
+        teka_modern: t.paintModern,
+        teka_classic: t.paintClassic,
+        plant_blue: t.paintBlue
+      };
+      Array.from(selPaint.options).forEach((opt) => {
+        if (paintLabels[opt.value]) opt.textContent = paintLabels[opt.value];
+      });
+    }
+
+    setText('#lbl-shadow-quality', t.lblShadowQuality);
+    const selQuality = this.root.querySelector('#sel-quality') as HTMLSelectElement | null;
+    if (selQuality) {
+      const qualLabels: Record<string, string> = {
+        eco: t.qualEco,
+        balanced: t.qualBalanced,
+        high: t.qualHigh
+      };
+      Array.from(selQuality.options).forEach((opt) => {
+        if (qualLabels[opt.value]) opt.textContent = qualLabels[opt.value];
+      });
+    }
+
+    setText('#lbl-chk-pins', t.chkShowPins);
+    setText('#lbl-opt-cutaways', t.optCutaways);
+    setText('#lbl-chk-cover', t.chkRotorCover);
+    setText('#lbl-chk-hideguard', t.chkHideGuard);
+    setText('#lbl-chk-cardan', t.chkCardanDoor);
+    setText('#lbl-chk-disghost', t.chkDisGhost);
+    setText('#lbl-opt-equipment', t.optEquipment);
+    setText('#lbl-chk-coupling', t.chkVoith);
+    setText('#lbl-chk-sepunit', t.chkSepUnit);
+    setText('#lbl-chk-concrete', t.chkWetConcrete);
+    setText('#lbl-chk-stand', t.chkSubframe);
+
+    this.renderPartsList();
+    if (this.selectedId) {
+      const p = MIXER_PARTS.find((m) => m.id === this.selectedId);
+      if (p) this.renderInspector(p);
+    }
   }
 
   private setWorkbenchCollapsed(collapsed: boolean): void {
@@ -510,13 +644,15 @@ export class AppController {
       this.dirActiveBarEl.style.display = 'none';
       return;
     }
+    const lp = getLocalizedPart(part, this.lang);
+    const t = getUiText(this.lang);
     this.dirActiveBarEl.style.display = 'flex';
     this.dirActiveBarEl.innerHTML = `
       <span class="dir-active-meta">
-        <span class="dir-active-num">${String(part.calloutNumber).padStart(2, '0')}</span>
-        <span class="dir-active-name">${part.name}</span>
+        <span class="dir-active-num">${String(lp.calloutNumber).padStart(2, '0')}</span>
+        <span class="dir-active-name">${lp.name}</span>
       </span>
-      <span class="dir-active-cta">Details &#8250;</span>
+      <span class="dir-active-cta">${t.detailsCta} &#8250;</span>
     `;
   }
 
@@ -579,22 +715,27 @@ export class AppController {
     this.studio.requestRender(true);
   }
 
+  private updateGateStatusText(deg: number): void {
+    const t = getUiText(this.lang);
+    if (deg <= 2) {
+      this.gateStatusEl.textContent = t.gateClosed;
+      this.gateStatusEl.className = 'gate-state';
+    } else if (deg >= 78) {
+      this.gateStatusEl.textContent = t.gateOpen;
+      this.gateStatusEl.className = 'gate-state open';
+    } else {
+      this.gateStatusEl.textContent = t.gatePartial;
+      this.gateStatusEl.className = 'gate-state partial';
+    }
+  }
+
   private setDischargeDeg(deg: number): void {
     this.mixer.state.dischargeDeg = deg;
     const rngDis = this.root.querySelector('#rng-dis') as HTMLInputElement;
     const lblDis = this.root.querySelector('#lbl-dis')!;
     rngDis.value = String(deg);
     lblDis.textContent = `${deg}°`;
-    if (deg <= 2) {
-      this.gateStatusEl.textContent = 'CLOSED';
-      this.gateStatusEl.className = 'gate-state';
-    } else if (deg >= 78) {
-      this.gateStatusEl.textContent = 'OPEN';
-      this.gateStatusEl.className = 'gate-state open';
-    } else {
-      this.gateStatusEl.textContent = 'PARTIAL';
-      this.gateStatusEl.className = 'gate-state partial';
-    }
+    this.updateGateStatusText(deg);
     this.studio.requestRender(true);
   }
 
@@ -633,22 +774,27 @@ export class AppController {
     const html: string[] = [];
 
     for (const cat of categories) {
-      const items = MIXER_PARTS.filter(
-        (p) =>
-          p.category === cat &&
-          (!this.searchTerm ||
-            p.name.toLowerCase().includes(this.searchTerm) ||
-            p.manualRef.toLowerCase().includes(this.searchTerm) ||
-            p.summary.toLowerCase().includes(this.searchTerm))
-      );
+      const items = MIXER_PARTS.filter((p) => {
+        if (p.category !== cat) return false;
+        if (!this.searchTerm) return true;
+        const lp = getLocalizedPart(p, this.lang);
+        return (
+          lp.name.toLowerCase().includes(this.searchTerm) ||
+          lp.manualRef.toLowerCase().includes(this.searchTerm) ||
+          lp.summary.toLowerCase().includes(this.searchTerm) ||
+          p.name.toLowerCase().includes(this.searchTerm) ||
+          p.manualRef.toLowerCase().includes(this.searchTerm)
+        );
+      });
       if (items.length === 0) continue;
-      html.push(`<div class="cat-header">${CATEGORY_LABELS[cat]}</div>`);
+      html.push(`<div class="cat-header">${getCategoryLabel(cat, this.lang)}</div>`);
       for (const p of items) {
+        const lp = getLocalizedPart(p, this.lang);
         const active = p.id === this.selectedId ? 'active' : '';
         html.push(`
           <button type="button" class="part-item ${active}" data-part="${p.id}">
-            <span class="num">${String(p.calloutNumber).padStart(2, '0')}</span>
-            <span class="label">${p.name}</span>
+            <span class="num">${String(lp.calloutNumber).padStart(2, '0')}</span>
+            <span class="label">${lp.name}</span>
             <span class="chev">&#8250;</span>
           </button>
         `);
@@ -686,40 +832,42 @@ export class AppController {
   }
 
   private renderInspector(part: PartSpec): void {
+    const lp = getLocalizedPart(part, this.lang);
+    const t = getUiText(this.lang);
     const isIsolated = this.isolatedId === part.id;
     const partIdx = MIXER_PARTS.findIndex((p) => p.id === part.id);
     this.inspectorEl.innerHTML = `
       <div class="insp-nav">
-        <button type="button" id="btn-back-parts" class="insp-back-btn">&#8249; All Parts</button>
+        <button type="button" id="btn-back-parts" class="insp-back-btn">&#8249; ${t.backAllParts}</button>
         <div class="insp-step-group">
-          <button type="button" id="btn-prev-part" class="insp-nav-arrow" title="Previous">&#8249;</button>
+          <button type="button" id="btn-prev-part" class="insp-nav-arrow" title="${t.prevTitle}">&#8249;</button>
           <span class="insp-pos-label">${partIdx + 1} / ${MIXER_PARTS.length}</span>
-          <button type="button" id="btn-next-part" class="insp-nav-arrow" title="Next">&#8250;</button>
+          <button type="button" id="btn-next-part" class="insp-nav-arrow" title="${t.nextTitle}">&#8250;</button>
         </div>
       </div>
 
       <div class="insp-top">
         <div class="insp-hero-card">
           <div class="insp-header">
-            <div class="insp-callout">${part.calloutNumber}</div>
+            <div class="insp-callout">${lp.calloutNumber}</div>
             <div class="insp-titles">
-              <span class="insp-cat">${CATEGORY_LABELS[part.category]}</span>
-              <h2>${part.name}</h2>
-              <div class="manual-ref">${part.manualRef}</div>
+              <span class="insp-cat">${getCategoryLabel(lp.category, this.lang)}</span>
+              <h2>${lp.name}</h2>
+              <div class="manual-ref">${lp.manualRef}</div>
             </div>
           </div>
 
           <div class="insp-actions">
-            <button type="button" id="btn-focus-part" class="small-btn primary">Focus View</button>
+            <button type="button" id="btn-focus-part" class="small-btn primary">${t.btnFocusView}</button>
             <button type="button" id="btn-isolate-part" class="small-btn ${isIsolated ? 'active' : ''}">
-              ${isIsolated ? 'Show All' : 'Isolate'}
+              ${isIsolated ? t.btnShowAll : t.btnIsolate}
             </button>
           </div>
         </div>
 
         <div class="sub-tabs">
-          <button type="button" class="sub-tab ${this.subTab === 'specs' ? 'active' : ''}" data-rtab="specs">Specifications</button>
-          <button type="button" class="sub-tab ${this.subTab === 'service' ? 'active' : ''}" data-rtab="service">Maintenance &amp; Safety</button>
+          <button type="button" class="sub-tab ${this.subTab === 'specs' ? 'active' : ''}" data-rtab="specs">${t.subTabSpecs}</button>
+          <button type="button" class="sub-tab ${this.subTab === 'service' ? 'active' : ''}" data-rtab="service">${t.subTabService}</button>
         </div>
       </div>
 
@@ -727,25 +875,25 @@ export class AppController {
         ${
           this.subTab === 'specs'
             ? `
-              <div class="insp-section-label">Overview</div>
+              <div class="insp-section-label">${t.secOverview}</div>
               <div class="insp-summary-card">
-                <p class="insp-summary">${part.summary}</p>
+                <p class="insp-summary">${lp.summary}</p>
               </div>
-              <div class="insp-section-label">Technical Specifications</div>
+              <div class="insp-section-label">${t.secTechSpecs}</div>
               <dl class="specs-table">
-                ${part.specs.map((s) => `<dt>${s.label}</dt><dd>${s.value}</dd>`).join('')}
+                ${lp.specs.map((s) => `<dt>${s.label}</dt><dd>${s.value}</dd>`).join('')}
               </dl>
             `
             : `
-              <div class="insp-section-label">Maintenance Checklist</div>
+              <div class="insp-section-label">${t.secMaintChecklist}</div>
               <div class="maint-card">
                 <ul class="maint-list">
-                  ${part.maintenance.map((m) => `<li>${m}</li>`).join('')}
+                  ${lp.maintenance.map((m) => `<li>${m}</li>`).join('')}
                 </ul>
               </div>
               <div class="safety-box">
-                <strong>Safety Protocol</strong>
-                <p>${part.safetyNote}</p>
+                <strong>${t.secSafetyProtocol}</strong>
+                <p>${lp.safetyNote}</p>
               </div>
             `
         }

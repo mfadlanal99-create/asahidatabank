@@ -10,77 +10,173 @@ import {
 } from "lucide-react";
 import { ChaoticFerrofluid } from "./ChaoticFerrofluid";
 
+type HubLang = "id" | "en";
+
+const LANG_STORAGE_KEY = "asahi3d_lang";
+
+function getInitialHubLang(): HubLang {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("lang");
+    if (q === "en" || q === "id") return q;
+    if (window.localStorage.getItem(LANG_STORAGE_KEY) === "en") return "en";
+  } catch {
+    // ignore storage access issues
+  }
+  return "id";
+}
+
 interface FocusAngle {
   focusKey: "drive" | "gear" | "gate" | "safety";
-  label: string;
+  label: Record<HubLang, string>;
 }
 
 interface MachineModelSpec {
   id: "teka-thz-4500a" | "rotex-gearbox" | "shuttle-conveyor";
   name: string;
   shortName: string;
-  category: string;
-  summary: string;
-  specs: { value: string; label: string }[];
+  category: Record<HubLang, string>;
+  summary: Record<HubLang, string>;
+  specs: { value: string; label: Record<HubLang, string> }[];
   focuses: FocusAngle[];
 }
+
+const HUB_COPY: Record<
+  HubLang,
+  {
+    home: string;
+    portal: string;
+    databank: string;
+    welcomeTab: string;
+    machinesTab: string;
+    workspaceBadge: string;
+    heroLine1: string;
+    heroLine2: string;
+    heroDescPrefix: string;
+    heroDescSuffix: string;
+    startExploring: string;
+    quickFocus: string;
+    reset: string;
+    resetTitle: string;
+    openWorkspace: string;
+    solid: string;
+    xray: string;
+    explode: string;
+    machinesBack: string;
+    langTitle: string;
+  }
+> = {
+  id: {
+    home: "Beranda",
+    portal: "Portal",
+    databank: "Data Bank",
+    welcomeTab: "Beranda",
+    machinesTab: "Daftar Mesin",
+    workspaceBadge: "Ruang Kerja Maint. Float RMBP",
+    heroLine1: "Model Mesin 3D",
+    heroLine2: "Realistis",
+    heroDescPrefix:
+      "Jelajahi kembaran digital (digital twin) industri skala 1:1 yang dirancang khusus untuk ",
+    heroDescSuffix:
+      ". Inspeksi sistem penggerak, potongan penampang, serta simulasi fisika kerusakan secara langsung pada 60 fps.",
+    startExploring: "Mulai Jelajahi",
+    quickFocus: "Fokus Cepat",
+    reset: "Atur Ulang",
+    resetTitle: "Atur Ulang Tampilan (R)",
+    openWorkspace: "Buka Ruang Kerja 3D",
+    solid: "Padat",
+    xray: "Sinar-X",
+    explode: "Bongkar",
+    machinesBack: "Daftar Mesin",
+    langTitle: "Ganti Bahasa (Bahasa Indonesia / English)",
+  },
+  en: {
+    home: "Home",
+    portal: "Portal",
+    databank: "Data Bank",
+    welcomeTab: "Welcome",
+    machinesTab: "Machines",
+    workspaceBadge: "Maint. Float RMBP Workspace",
+    heroLine1: "Realistic 3D",
+    heroLine2: "Machine Models",
+    heroDescPrefix: "Explore interactive 1:1 industrial digital twins crafted for ",
+    heroDescSuffix:
+      ". Inspect drivetrains, cross-sections, and live failure physics at 60 fps.",
+    startExploring: "Start Exploring",
+    quickFocus: "Quick Focus",
+    reset: "Reset",
+    resetTitle: "Reset Overview (R)",
+    openWorkspace: "Open 3D Workspace",
+    solid: "Solid",
+    xray: "X-Ray",
+    explode: "Explode",
+    machinesBack: "Machines",
+    langTitle: "Switch Language (Bahasa Indonesia / English)",
+  },
+};
 
 const MACHINES: MachineModelSpec[] = [
   {
     id: "teka-thz-4500a",
     name: "TEKA THZ 4500 A",
     shortName: "TEKA THZ 4500 A",
-    category: "Turbine Pan Mixer",
-    summary:
-      "Full-scale 3D twin of the 4,500 L planetary mixer with folding hood, 110 kW drive train, and hydraulic gate.",
+    category: { id: "Mixer Turbin Pan", en: "Turbine Pan Mixer" },
+    summary: {
+      id: "Kembaran digital 3D skala penuh mixer planetary 4.500 L dengan penutup lipat, sistem penggerak 110 kW, dan pintu pengeluaran hidraulis.",
+      en: "Full-scale 3D twin of the 4,500 L planetary mixer with folding hood, 110 kW drive train, and hydraulic gate.",
+    },
     specs: [
-      { value: "4,500 L", label: "Capacity" },
-      { value: "110 kW", label: "Drive" },
-      { value: "18", label: "Assemblies" },
+      { value: "4.500 L", label: { id: "Kapasitas", en: "Capacity" } },
+      { value: "110 kW", label: { id: "Penggerak", en: "Drive" } },
+      { value: "18", label: { id: "Rakitan", en: "Assemblies" } },
     ],
     focuses: [
-      { focusKey: "drive", label: "Drive Train" },
-      { focusKey: "gear", label: "Planetary" },
-      { focusKey: "gate", label: "Discharge" },
-      { focusKey: "safety", label: "Interlocks" },
+      { focusKey: "drive", label: { id: "Sistem Penggerak", en: "Drive Train" } },
+      { focusKey: "gear", label: { id: "Planetary", en: "Planetary" } },
+      { focusKey: "gate", label: { id: "Pintu Keluaran", en: "Discharge" } },
+      { focusKey: "safety", label: { id: "Interlock K3", en: "Interlocks" } },
     ],
   },
   {
     id: "rotex-gearbox",
     name: "Rotex Gearbox",
     shortName: "Rotex Gearbox",
-    category: "Gyratory Drive",
-    summary:
-      "Precision 1:1 SS41 CAD assembly featuring Section A-A cutaway, Ø277.62 V-pulley, and +20.73 mm eccentric turret.",
+    category: { id: "Penggerak Giratori", en: "Gyratory Drive" },
+    summary: {
+      id: "Rakitan CAD baja SS41 presisi 1:1 dilengkapi tampilan potongan Section A-A, V-pulley Ø277,62 mm, dan turet eksentrik +20,73 mm.",
+      en: "Precision 1:1 SS41 CAD assembly featuring Section A-A cutaway, Ø277.62 V-pulley, and +20.73 mm eccentric turret.",
+    },
     specs: [
-      { value: "Ø277.6", label: "Pulley (mm)" },
-      { value: "316 × Ø459", label: "Drum (mm)" },
-      { value: "15", label: "BOM Parts" },
+      { value: "Ø277,6", label: { id: "Pulley (mm)", en: "Pulley (mm)" } },
+      { value: "316 × Ø459", label: { id: "Drum (mm)", en: "Drum (mm)" } },
+      { value: "15", label: { id: "Komponen BOM", en: "BOM Parts" } },
     ],
     focuses: [
-      { focusKey: "drive", label: "Belt Portal" },
-      { focusKey: "gear", label: "Section A-A" },
-      { focusKey: "gate", label: "Taper Shaft" },
-      { focusKey: "safety", label: "Base Skids" },
+      { focusKey: "drive", label: { id: "Portal Sabuk", en: "Belt Portal" } },
+      { focusKey: "gear", label: { id: "Potongan A-A", en: "Section A-A" } },
+      { focusKey: "gate", label: { id: "Poros Tirus", en: "Taper Shaft" } },
+      { focusKey: "safety", label: { id: "Rangka Dasar", en: "Base Skids" } },
     ],
   },
   {
     id: "shuttle-conveyor",
     name: "Shuttle Conveyor",
     shortName: "Shuttle Conveyor",
-    category: "Reversible Belt Twin",
-    summary:
-      "Interactive SP81515010 CAD conveyor with 35° trough idlers, twin SEW drives, FLIR thermal map, and fault simulator.",
+    category: { id: "Konveyor Sabuk Bolak-Balik", en: "Reversible Belt Twin" },
+    summary: {
+      id: "Kembaran digital CAD SP81515010 interaktif dengan idler trough 35°, penggerak ganda SEW, peta termal FLIR, simulasi kerusakan, dan SOP penggantian 3D.",
+      en: "Interactive SP81515010 CAD conveyor with 35° trough idlers, twin SEW drives, FLIR thermal map, and fault simulator.",
+    },
     specs: [
-      { value: "1,480 mm", label: "Rail Gauge" },
-      { value: "800 mm", label: "Belt Width" },
-      { value: "10", label: "Fault Sims" },
+      { value: "1.480 mm", label: { id: "Lebar Rel", en: "Rail Gauge" } },
+      { value: "800 mm", label: { id: "Lebar Sabuk", en: "Belt Width" } },
+      { value: "10", label: { id: "Simulasi Fault", en: "Fault Sims" } },
     ],
     focuses: [
-      { focusKey: "drive", label: "SEW Drives" },
-      { focusKey: "gear", label: "35° Trough" },
-      { focusKey: "gate", label: "Thermal" },
-      { focusKey: "safety", label: "TRC Switch" },
+      { focusKey: "drive", label: { id: "Penggerak SEW", en: "SEW Drives" } },
+      { focusKey: "gear", label: { id: "Trough 35°", en: "35° Trough" } },
+      { focusKey: "gate", label: { id: "Termal FLIR", en: "Thermal" } },
+      { focusKey: "safety", label: { id: "Sakelar TRC", en: "TRC Switch" } },
     ],
   },
 ];
@@ -108,7 +204,7 @@ interface MachinePreviewConfig {
   folder: string;
   devPort: number;
   msgPrefix: string;
-  middleView: { id: "open_hood" | "section_aa" | "thermal"; label: string };
+  middleView: { id: "open_hood" | "section_aa" | "thermal"; label: Record<HubLang, string> };
 }
 
 const MACHINE_PREVIEW_MAP: Record<MachineModelSpec["id"], MachinePreviewConfig> = {
@@ -116,27 +212,34 @@ const MACHINE_PREVIEW_MAP: Record<MachineModelSpec["id"], MachinePreviewConfig> 
     folder: "teka",
     devPort: 5175,
     msgPrefix: "teka-preview",
-    middleView: { id: "open_hood", label: "Open Hood" },
+    middleView: { id: "open_hood", label: { id: "Buka Tutup", en: "Open Hood" } },
   },
   "rotex-gearbox": {
     folder: "rotex",
     devPort: 5176,
     msgPrefix: "rotex-preview",
-    middleView: { id: "section_aa", label: "Section A-A" },
+    middleView: { id: "section_aa", label: { id: "Potongan A-A", en: "Section A-A" } },
   },
   "shuttle-conveyor": {
     folder: "shuttle",
     devPort: 5177,
     msgPrefix: "shuttle-preview",
-    middleView: { id: "thermal", label: "Thermal" },
+    middleView: { id: "thermal", label: { id: "Termal", en: "Thermal" } },
   },
 };
 
 const MACHINE_IDS = MACHINES.map((m) => m.id);
 
-function getMachineIframeUrl(machineId: MachineModelSpec["id"], embedSelect = false): string {
+function getMachineIframeUrl(
+  machineId: MachineModelSpec["id"],
+  embedSelect = false,
+  lang: HubLang = "id"
+): string {
   const cfg = MACHINE_PREVIEW_MAP[machineId];
-  const query = embedSelect ? "?embed=select" : "";
+  const params = new URLSearchParams();
+  if (embedSelect) params.set("embed", "select");
+  params.set("lang", lang);
+  const query = `?${params.toString()}`;
   if (window.location.pathname.startsWith("/asahidatabank")) {
     return `/asahidatabank/${cfg.folder}/${query}`;
   }
@@ -147,6 +250,7 @@ function getMachineIframeUrl(machineId: MachineModelSpec["id"], embedSelect = fa
 }
 
 export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubProps) {
+  const [lang, setLang] = useState<HubLang>(getInitialHubLang);
   const [stage, setStage] = useState<"welcome" | "select" | "launched">("welcome");
   const [selectedId, setSelectedId] = useState<MachineModelSpec["id"]>(MACHINES[0].id);
   const [activeFocusKey, setActiveFocusKey] = useState<FocusAngle["focusKey"] | null>(null);
@@ -158,7 +262,38 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
   });
 
   const previewRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
+  const launchedRef = useRef<HTMLIFrameElement | null>(null);
   const shortcutHandlerRef = useRef<(rawKey: string) => void>(() => {});
+  const t = HUB_COPY[lang];
+
+  const handleSetLang = (nextLang: HubLang) => {
+    setLang(nextLang);
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, nextLang);
+    } catch {
+      // ignore
+    }
+    document.documentElement.lang = nextLang;
+    for (const mId of MACHINE_IDS) {
+      previewRefs.current[mId]?.contentWindow?.postMessage(
+        { type: "asahi3d:setLang", lang: nextLang },
+        "*"
+      );
+    }
+    launchedRef.current?.contentWindow?.postMessage(
+      { type: "asahi3d:setLang", lang: nextLang },
+      "*"
+    );
+  };
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      // ignore
+    }
+  }, [lang]);
 
   const selected = MACHINES.find((m) => m.id === selectedId) ?? MACHINES[0];
   const activePreviewCfg = MACHINE_PREVIEW_MAP[selected.id];
@@ -214,6 +349,15 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
     const onMessage = (ev: MessageEvent) => {
       const data = ev.data;
       if (!data || typeof data !== "object") return;
+      if (data.type === "asahi3d:langChanged" && (data.lang === "id" || data.lang === "en")) {
+        setLang(data.lang);
+        try {
+          window.localStorage.setItem(LANG_STORAGE_KEY, data.lang);
+        } catch {
+          // ignore
+        }
+        return;
+      }
       for (const mId of MACHINE_IDS) {
         const cfg = MACHINE_PREVIEW_MAP[mId];
         if (data.type === `${cfg.msgPrefix}-ready`) {
@@ -397,7 +541,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                   cursor: "pointer",
                 }}
               >
-                <ArrowLeft size={14} /> Home
+                <ArrowLeft size={14} /> {t.home}
               </button>
             )}
             <button
@@ -418,7 +562,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                 cursor: "pointer",
               }}
             >
-              <LayoutGrid size={13} color="#0071e3" /> Portal
+              <LayoutGrid size={13} color="#0071e3" /> {t.portal}
             </button>
             <button
               type="button"
@@ -437,7 +581,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                 cursor: "pointer",
               }}
             >
-              Data Bank
+              {t.databank}
             </button>
           </div>
 
@@ -470,7 +614,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                 transition: "all 0.2s cubic-bezier(0.22, 1, 0.36, 1)",
               }}
             >
-              Welcome
+              {t.welcomeTab}
             </button>
             <button
               type="button"
@@ -491,11 +635,50 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                 transition: "all 0.2s cubic-bezier(0.22, 1, 0.36, 1)",
               }}
             >
-              Machines
+              {t.machinesTab}
             </button>
           </div>
 
-          <div />
+          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
+            <div
+              title={t.langTitle}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 2,
+                padding: 3,
+                borderRadius: 999,
+                ...APPLE_GLASS,
+              }}
+            >
+              {(["id", "en"] as const).map((code) => {
+                const active = lang === code;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => handleSetLang(code)}
+                    style={{
+                      height: 28,
+                      padding: "0 12px",
+                      borderRadius: 999,
+                      border: "none",
+                      background: active ? "#0071e3" : "transparent",
+                      color: active ? "#ffffff" : "#6e6e73",
+                      fontFamily: DISPLAY_FONT,
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      letterSpacing: "0.02em",
+                      cursor: "pointer",
+                      transition: "all 0.16s ease",
+                    }}
+                  >
+                    {code.toUpperCase()}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </header>
       )}
 
@@ -568,7 +751,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                       color: "#6e6e73",
                     }}
                   >
-                    <Compass size={13} color="#0071e3" /> Maint. Float RMBP Workspace
+                    <Compass size={13} color="#0071e3" /> {t.workspaceBadge}
                   </span>
                 </div>
 
@@ -584,7 +767,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                       fontFamily: DISPLAY_FONT,
                     }}
                   >
-                    Realistic 3D
+                    {t.heroLine1}
                     <br />
                     <span
                       style={{
@@ -594,7 +777,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                         WebkitTextFillColor: "transparent",
                       }}
                     >
-                      Machine Models
+                      {t.heroLine2}
                     </span>
                   </h1>
                   <p
@@ -607,11 +790,11 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                       letterSpacing: "-0.01em",
                     }}
                   >
-                    Explore interactive 1:1 industrial digital twins crafted for{" "}
+                    {t.heroDescPrefix}
                     <span style={{ color: "#1d1d1f", fontWeight: 500 }}>
                       PT Asahimas Flat Glass
                     </span>
-                    . Inspect drivetrains, cross-sections, and live failure physics at 60 fps.
+                    {t.heroDescSuffix}
                   </p>
                 </div>
 
@@ -640,7 +823,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                         "0 10px 24px rgba(0, 113, 227, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.35)",
                     }}
                   >
-                    <Play size={15} fill="#ffffff" /> Start Exploring
+                    <Play size={15} fill="#ffffff" /> {t.startExploring}
                   </button>
                 </div>
               </div>
@@ -684,7 +867,8 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
             >
               <span>Asahi 3D Machine World</span>
               <span>
-                © 2026 PT Asahimas Flat Glass Tbk — M. Fadlan Alamsyah - Maintenance Float RMBP Engineering. All rights reserved.
+                © 2026 PT Asahimas Flat Glass Tbk — M. Fadlan Alamsyah - Maintenance Float RMBP Engineering.{" "}
+                {lang === "id" ? "Hak cipta dilindungi." : "All rights reserved."}
               </span>
             </footer>
           </div>
@@ -740,7 +924,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                   letterSpacing: "-0.005em",
                 }}
               >
-                {selected.category}
+                {selected.category[lang]}
               </div>
 
               {/* Clean SF Pro Display Hero Title */}
@@ -768,7 +952,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                   letterSpacing: "-0.005em",
                 }}
               >
-                {selected.summary}
+                {selected.summary[lang]}
               </p>
 
               {/* Hairline-Separated Open Key Specs (Apple.com Spec Row Style) */}
@@ -784,7 +968,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                 }}
               >
                 {selected.specs.map((sp) => (
-                  <div key={sp.label} style={{ minWidth: 0 }}>
+                  <div key={sp.label.en} style={{ minWidth: 0 }}>
                     <div
                       style={{
                         fontFamily: DISPLAY_FONT,
@@ -807,7 +991,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                         marginTop: 3,
                       }}
                     >
-                      {sp.label}
+                      {sp.label[lang]}
                     </div>
                   </div>
                 ))}
@@ -830,12 +1014,12 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                       color: "#86868b",
                     }}
                   >
-                    Quick Focus
+                    {t.quickFocus}
                   </span>
                   <button
                     type="button"
                     onClick={handleResetCamera}
-                    title="Reset Overview (R)"
+                    title={t.resetTitle}
                     style={{
                       display: "inline-flex",
                       alignItems: "center",
@@ -850,7 +1034,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                       cursor: "pointer",
                     }}
                   >
-                    <RotateCcw size={11} /> Reset
+                    <RotateCcw size={11} /> {t.reset}
                   </button>
                 </div>
 
@@ -891,7 +1075,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                           justifyContent: "space-between",
                         }}
                       >
-                        <span>{f.label}</span>
+                        <span>{f.label[lang]}</span>
                         <span
                           style={{
                             width: 6,
@@ -933,7 +1117,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                     "0 8px 22px rgba(0, 113, 227, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.35)",
                 }}
               >
-                Open 3D Workspace <ArrowUpRight size={16} />
+                {t.openWorkspace} <ArrowUpRight size={16} />
               </button>
             </aside>
 
@@ -970,9 +1154,9 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
               >
                 {(
                   [
-                    { id: "solid", label: "Solid" },
-                    activePreviewCfg.middleView,
-                    { id: "xray", label: "X-Ray" },
+                    { id: "solid", label: t.solid },
+                    { id: activePreviewCfg.middleView.id, label: activePreviewCfg.middleView.label[lang] },
+                    { id: "xray", label: t.xray },
                   ] as const
                 ).map((mode) => {
                   const active = previewView === mode.id;
@@ -1023,7 +1207,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                     transition: "all 0.16s ease",
                   }}
                 >
-                  Explode
+                  {t.explode}
                 </button>
               </div>
 
@@ -1037,7 +1221,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                     ref={(el) => {
                       previewRefs.current[mId] = el;
                     }}
-                    src={getMachineIframeUrl(mId, true)}
+                    src={getMachineIframeUrl(mId, true, lang)}
                     title={`${mId} 3D Showcase`}
                     onLoad={() => {
                       setReadyMachines((prev) => (prev[mId] ? prev : { ...prev, [mId]: true }));
@@ -1142,7 +1326,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                           color: active ? "#0071e3" : "#86868b",
                         }}
                       >
-                        {machine.category}
+                        {machine.category[lang]}
                       </span>
                     </span>
                   </button>
@@ -1197,7 +1381,7 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                 cursor: "pointer",
               }}
             >
-              <ArrowLeft size={13} /> Machines
+              <ArrowLeft size={13} /> {t.machinesBack}
             </button>
             <button
               type="button"
@@ -1219,11 +1403,12 @@ export function TekaMachineHub({ onBackPortal, onGoDatabank }: TekaMachineHubPro
                 cursor: "pointer",
               }}
             >
-              <LayoutGrid size={12} /> Portal
+              <LayoutGrid size={12} /> {t.portal}
             </button>
           </div>
           <iframe
-            src={getMachineIframeUrl(selected.id, false)}
+            ref={launchedRef}
+            src={getMachineIframeUrl(selected.id, false, lang)}
             title={`${selected.name} 3D Workspace`}
             style={{ width: "100%", height: "100%", border: "none", display: "block" }}
           />

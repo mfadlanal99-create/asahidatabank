@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getLang, PART_COPY_ID } from '../i18n';
 import {
   FAULT_META,
   PART_IDS,
@@ -78,7 +79,7 @@ export interface FaultsState {
   };
   mis: { dir: 1 | -1; sev: number; trcDeg: number; edgeN: number };
   wheel: { idx: number; sev: number; freqHz: number; impactG: number };
-  rail: { side: 'both' | 'left' | 'right'; sev: number; elevMM: number };
+  rail: { side: 'both' | 'left' | 'right'; sev: number; elevMM: number; lateralMM: number; yawDeg: number };
   ret: { preset: 'head' | 'mid' | 'tail' | 'all'; miss: [boolean, boolean, boolean]; spanM: number; sagMM: number; rubbing: boolean };
   guide: { preset: string; front: boolean; back: boolean; snakeMM: number };
   sShiftMid: number;
@@ -310,7 +311,7 @@ export class ShuttleConveyorTwin {
     head_wear: { sev: 80, profile: 'concave', mu: 0.38, slipPct: 0, slipHeatW: 0, temp: 35, rcAlarm: false },
     mis: { dir: 1, sev: 75, trcDeg: 0, edgeN: 0 },
     wheel: { idx: 0, sev: 75, freqHz: 0, impactG: 0 },
-    rail: { side: 'both', sev: 75, elevMM: 0 },
+    rail: { side: 'both', sev: 75, elevMM: 0, lateralMM: 0, yawDeg: 0 },
     ret: { preset: 'mid', miss: [false, true, false], spanM: 4.2, sagMM: 8, rubbing: false },
     guide: { preset: 'all', front: true, back: true, snakeMM: 0 },
     sShiftMid: 0,
@@ -336,6 +337,12 @@ export class ShuttleConveyorTwin {
   private readonly railsGroup = new THREE.Group();
   private readonly railWearLeft = new THREE.Group();
   private readonly railWearRight = new THREE.Group();
+  private railIntactLeft!: THREE.Mesh;
+  private railIntactRightMain!: THREE.Mesh;
+  private railIntactRightRep!: THREE.Mesh;
+  private railWornLeftMesh!: THREE.Mesh;
+  private railWornRightMain!: THREE.Mesh;
+  private railWornRightRep!: THREE.Mesh;
   private readonly hardBatchGroup = new THREE.Group();
   private readonly tailAdjL = new THREE.Group();
   private readonly tailAdjR = new THREE.Group();
@@ -354,6 +361,8 @@ export class ShuttleConveyorTwin {
   private readonly beltMotorSlideGroup = new THREE.Group();
   private readonly travelMotorCarrier = new THREE.Group();
   private readonly mastCarrier = new THREE.Group();
+  private readonly headDeflectorGroup = new THREE.Group();
+  private readonly tailDeflectorGroup = new THREE.Group();
   private readonly skirtLeftCarrier = new THREE.Group();
   private readonly skirtReplaceCarrier = new THREE.Group();
   private carryStationCarrier: THREE.Group | null = null;
@@ -854,6 +863,8 @@ export class ShuttleConveyorTwin {
     this.env.isShuttling = false;
     this.env.shuttleVel = 0;
     this.conveyor.position.x = 0;
+    this.conveyor.position.z = 0;
+    this.conveyor.rotation.y = 0;
     if (partId === 'head_pulley') {
       const preWear = Math.max(72, this.faults.active === 'head_wear' ? this.faults.head_wear.sev : 72);
       this.updateHeadPulleyProfile(preWear, 'concave');
@@ -885,6 +896,8 @@ export class ShuttleConveyorTwin {
     this.lastBeltTexKey = '';
     this.conveyor.position.x = 0;
     this.conveyor.position.y = 0;
+    this.conveyor.position.z = 0;
+    this.conveyor.rotation.y = 0;
     this.conveyor.rotation.z = 0;
     this.beltObj.mesh.visible = true;
     this.streamMesh.visible = true;
@@ -900,6 +913,8 @@ export class ShuttleConveyorTwin {
     this.travelMotorCarrier.visible = true;
     this.mastCarrier.position.set(0, 0, 0);
     this.mastCarrier.visible = true;
+    this.headDeflectorGroup.visible = true;
+    this.tailDeflectorGroup.visible = true;
     this.skirtLeftCarrier.position.y = SKIRT_Y_TOP;
     this.skirtLeftCarrier.visible = true;
     this.skirtReplaceCarrier.position.set(0, SKIRT_Y_TOP, SKIRT_Z_TOP);
@@ -987,13 +1002,20 @@ export class ShuttleConveyorTwin {
     } else if (f === 'ret') {
       tgt = [cx - 0.8, 0.43, 0];
       pos = [cx - 0.8, 0.38, 2.35];
-    } else if (f === 'wheel' || f === 'rail') {
-      const isF = f === 'wheel' ? this.faults.wheel.idx < 2 : true;
-      const isL = f === 'wheel' ? this.faults.wheel.idx % 2 === 0 : this.faults.rail.side !== 'right';
+    } else if (f === 'wheel') {
+      const isF = this.faults.wheel.idx < 2;
+      const isL = this.faults.wheel.idx % 2 === 0;
       const wx = cx + (isF ? -2.0 : 2.0);
       const wz = isL ? -RAIL_GAUGE / 2 : RAIL_GAUGE / 2;
       tgt = [wx, 0.22, wz];
       pos = [wx - 1.0, 0.52, wz + (isL ? -1.25 : 1.25)];
+    } else if (f === 'rail') {
+      const isL = this.faults.rail.side !== 'right';
+      const wx = cx - 2.0;
+      const wz = isL ? -RAIL_GAUGE / 2 : RAIL_GAUGE / 2;
+      // Frame the INNER gauge face of the Vignoles rail & double-flanged wheel clearance
+      tgt = [wx + 0.45, 0.14, wz + (isL ? 0.025 : -0.025)];
+      pos = [wx - 1.55, 0.44, wz + (isL ? 0.52 : -0.52)];
     } else if (f === 'mis' || f === 'guide') {
       tgt = [cx + TRC_X, 0.98, 0.5];
       pos = [cx + TRC_X + 0.95, 1.18, 1.45];
@@ -1172,62 +1194,118 @@ export class ShuttleConveyorTwin {
   // 3D GEOMETRY BUILDERS (EXACT PDF SP81515010 DATUMS)
   // ===========================================================================
   private buildRails(): void {
-    const s = new THREE.Shape();
-    s.moveTo(-0.04, 0);
-    s.lineTo(0.04, 0);
-    s.lineTo(0.04, 0.01);
-    s.lineTo(0.012, 0.018);
-    s.lineTo(0.007, 0.024);
-    s.lineTo(0.007, 0.064);
-    s.lineTo(0.022, 0.072);
-    s.lineTo(0.022, 0.086);
-    s.lineTo(0.018, 0.09);
-    s.lineTo(-0.018, 0.09);
-    s.lineTo(-0.022, 0.086);
-    s.lineTo(-0.022, 0.072);
-    s.lineTo(-0.007, 0.064);
-    s.lineTo(-0.007, 0.024);
-    s.lineTo(-0.012, 0.018);
-    s.lineTo(-0.04, 0.01);
-    s.closePath();
-    const railGeo = new THREE.ExtrudeGeometry(s, { depth: TRACK_LEN, bevelEnabled: false });
-    railGeo.rotateY(Math.PI / 2);
-    railGeo.translate(-TRACK_LEN / 2, 0, 0);
+    // Vignoles rail cross-section (after rotateY(+PI/2): +shapeX -> -Z world, -shapeX -> +Z world)
+    const makeRailShape = (wearNegX: number, wearPosX: number): THREE.Shape => {
+      const s = new THREE.Shape();
+      const posHead = 0.022 - wearPosX;
+      const posCrown = 0.018 - wearPosX * 0.85;
+      const negHead = -0.022 + wearNegX;
+      const negCrown = -0.018 + wearNegX * 0.85;
+      s.moveTo(-0.04, 0);
+      s.lineTo(0.04, 0);
+      s.lineTo(0.04, 0.01);
+      s.lineTo(0.012, 0.018);
+      s.lineTo(0.007, 0.024);
+      s.lineTo(0.007, 0.064);
+      s.lineTo(posHead, 0.072);
+      s.lineTo(posHead, 0.085);
+      s.lineTo(posCrown, 0.09);
+      s.lineTo(negCrown, 0.09);
+      s.lineTo(negHead, 0.085);
+      s.lineTo(negHead, 0.072);
+      s.lineTo(-0.007, 0.064);
+      s.lineTo(-0.007, 0.024);
+      s.lineTo(-0.012, 0.018);
+      s.lineTo(-0.04, 0.01);
+      s.closePath();
+      return s;
+    };
+
+    const sIntact = makeRailShape(0, 0);
+    // Left rail (z = -G/2): inner gauge face is +Z world = -shapeX -> wearNegX = 9 mm
+    const sWornLeft = makeRailShape(0.009, 0);
+    // Right rail (z = +G/2): inner gauge face is -Z world = +shapeX -> wearPosX = 9 mm
+    const sWornRight = makeRailShape(0, 0.009);
+
+    const makeRailSegGeo = (shape: THREE.Shape, x0: number, x1: number) => {
+      const len = x1 - x0;
+      const g = new THREE.ExtrudeGeometry(shape, { depth: len, bevelEnabled: false });
+      g.rotateY(Math.PI / 2);
+      g.translate(x0, 0, 0);
+      return g;
+    };
+
+    const leftIntactGeo = makeRailSegGeo(sIntact, -TRACK_LEN / 2, TRACK_LEN / 2);
+    const leftWornGeo = makeRailSegGeo(sWornLeft, -TRACK_LEN / 2, TRACK_LEN / 2);
+    const rightMainIntactGeo = makeRailSegGeo(sIntact, -TRACK_LEN / 2, 2.4);
+    const rightRepIntactGeo = makeRailSegGeo(sIntact, 2.4, TRACK_LEN / 2);
+    const rightMainWornGeo = makeRailSegGeo(sWornRight, -TRACK_LEN / 2, 2.4);
+    const rightRepWornGeo = makeRailSegGeo(sWornRight, 2.4, TRACK_LEN / 2);
 
     this.railWearLeft.visible = false;
     this.railWearRight.visible = false;
     const tieGeo = new THREE.BoxGeometry(0.16, 0.012, 0.16);
     const clipGeo = new THREE.BoxGeometry(0.045, 0.022, 0.032);
-    const wearPatchMat = new THREE.MeshStandardMaterial({ color: 0x452210, roughness: 0.92, metalness: 0.25 });
+    const wearGougeMat = new THREE.MeshStandardMaterial({
+      color: 0x3f1d0e,
+      roughness: 0.86,
+      metalness: 0.48
+    });
+    const wearLipMat = new THREE.MeshStandardMaterial({
+      color: 0xd97706,
+      emissive: 0x3b1704,
+      emissiveIntensity: 0.45,
+      roughness: 0.36,
+      metalness: 0.72
+    });
+    const wearShavingMat = new THREE.MeshStandardMaterial({
+      color: 0x57301a,
+      roughness: 0.92,
+      metalness: 0.55
+    });
 
     const stopGeo = new THREE.BoxGeometry(0.11, 0.14, 0.12);
-    const makeRailSegGeo = (x0: number, x1: number) => {
-      const len = x1 - x0;
-      const g = new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false });
-      g.rotateY(Math.PI / 2);
-      g.translate(x0, 0, 0);
-      return g;
-    };
-    const rightMainGeo = makeRailSegGeo(-TRACK_LEN / 2, 2.4);
-    const rightRepGeo = makeRailSegGeo(2.4, TRACK_LEN / 2);
     [-RAIL_GAUGE / 2, RAIL_GAUGE / 2].forEach((z, rIdx) => {
       if (rIdx === 0) {
-        const r = new THREE.Mesh(railGeo, this.mats.rail);
+        const r = new THREE.Mesh(leftIntactGeo, this.mats.rail);
         r.position.set(0, 0, z);
         r.castShadow = true;
         r.receiveShadow = true;
-        this.railsGroup.add(r);
+        this.railIntactLeft = r;
+        const rWorn = new THREE.Mesh(leftWornGeo, this.mats.rail);
+        rWorn.position.set(0, 0, z);
+        rWorn.castShadow = true;
+        rWorn.receiveShadow = true;
+        rWorn.visible = false;
+        this.railWornLeftMesh = rWorn;
+        this.railsGroup.add(r, rWorn);
       } else {
-        const rMain = new THREE.Mesh(rightMainGeo, this.mats.rail);
+        const rMain = new THREE.Mesh(rightMainIntactGeo, this.mats.rail);
         rMain.position.set(0, 0, z);
         rMain.castShadow = true;
         rMain.receiveShadow = true;
-        const rRep = new THREE.Mesh(rightRepGeo, this.mats.rail);
+        this.railIntactRightMain = rMain;
+        const rMainWorn = new THREE.Mesh(rightMainWornGeo, this.mats.rail);
+        rMainWorn.position.set(0, 0, z);
+        rMainWorn.castShadow = true;
+        rMainWorn.receiveShadow = true;
+        rMainWorn.visible = false;
+        this.railWornRightMain = rMainWorn;
+
+        const rRep = new THREE.Mesh(rightRepIntactGeo, this.mats.rail);
         rRep.position.set(0, 0, z);
         rRep.castShadow = true;
         rRep.receiveShadow = true;
-        this.railSegCarrier.add(rRep);
-        this.railsGroup.add(rMain);
+        this.railIntactRightRep = rRep;
+        const rRepWorn = new THREE.Mesh(rightRepWornGeo, this.mats.rail);
+        rRepWorn.position.set(0, 0, z);
+        rRepWorn.castShadow = true;
+        rRepWorn.receiveShadow = true;
+        rRepWorn.visible = false;
+        this.railWornRightRep = rRepWorn;
+
+        this.railSegCarrier.add(rRep, rRepWorn);
+        this.railsGroup.add(rMain, rMainWorn);
       }
       [-TRACK_LEN / 2 + 0.12, TRACK_LEN / 2 - 0.12].forEach((sx) => {
         const sb = new THREE.Mesh(stopGeo, this.mats.yellow);
@@ -1248,10 +1326,26 @@ export class ShuttleConveyorTwin {
         });
       }
       const targetGrp = rIdx === 0 ? this.railWearLeft : this.railWearRight;
-      for (let x = -5.1; x <= 5.11; x += 0.42) {
-        const wp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.005, 0.044), wearPatchMat);
-        wp.position.set(x, RAIL_H + 0.001, z);
-        targetGrp.add(wp);
+      // Inner gauge-face side (facing toward z = 0), flush against the carved 13 mm inner rail head
+      const innerSign = rIdx === 0 ? 1 : -1;
+      for (let x = -5.25; x <= 5.25; x += 0.34) {
+        const wave = 0.55 + 0.45 * Math.sin(x * 3.15 + (rIdx === 0 ? 0 : 1.7));
+        const segLen = 0.25 + wave * 0.07;
+        const gougeH = 0.012 + wave * 0.003;
+        // Dark abraded wear band flush on the carved INNER vertical face of the rail head (y = 0.072..0.086)
+        const gouge = new THREE.Mesh(new THREE.BoxGeometry(segLen, gougeH, 0.0028), wearGougeMat);
+        gouge.position.set(x, 0.079, z + innerSign * 0.0132);
+        targetGrp.add(gouge);
+        // Bright scraped flange-rubbing metallic lip along the lower inner gauge corner
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(segLen * 0.92, 0.0036, 0.0026), wearLipMat);
+        lip.position.set(x, 0.0725, z + innerSign * 0.0138);
+        targetGrp.add(lip);
+        // Shaved steel burr/dust deposits along inner rail foot & tie-plate shoulder
+        if (wave > 0.62) {
+          const burr = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.0035, 0.014), wearShavingMat);
+          burr.position.set(x, 0.0135, z + innerSign * 0.028);
+          targetGrp.add(burr);
+        }
       }
     });
     this.railsGroup.add(this.railSegCarrier, this.railWearLeft, this.railWearRight);
@@ -1277,10 +1371,10 @@ export class ShuttleConveyorTwin {
         wp.position.set(xPos, WHEEL_Y, zW);
         const ws = new THREE.Group();
         ws.rotation.x = Math.PI / 2;
-        const tread = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.056, 24), this.mats.machined);
+        const tread = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.068, 24), this.mats.machined);
         tread.castShadow = true;
         ws.add(tread);
-        [-0.034, 0.034].forEach((fy) => {
+        [-0.04, 0.04].forEach((fy) => {
           const fl = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R + 0.022, WHEEL_R + 0.022, 0.012, 24), this.mats.darkSteel);
           fl.position.y = fy;
           ws.add(fl);
@@ -1426,21 +1520,84 @@ export class ShuttleConveyorTwin {
       frameGroup.add(endBeam);
     });
 
-    // Cable / power festoon mast (1945 mm height, 250 mm top arm) clamped to outer web near head bogie (SP81515010)
+    // Dual end discharge impact / deflector plates (SP81515010 elevation: y = 300..890 mm, flush with Ø400 pulley crown)
+    const defYBot = 0.3;
+    const defYTop = 0.89;
+    const defXBot = 3.32;
+    const defXTop = 3.6;
+    const defDx = defXTop - defXBot; // 0.28 m
+    const defDy = defYTop - defYBot; // 0.59 m
+    const defLen = Math.hypot(defDx, defDy); // 0.653 m exact SP81515010 baffled chute height
+    const defTilt = Math.atan2(defDx, defDy); // ~25.4° outward tilt from vertical
+    const defMidX = (defXBot + defXTop) * 0.5;
+    const defMidY = (defYBot + defYTop) * 0.5;
+    const defW = 0.94;
+    ([-1, 1] as const).forEach((dir) => {
+      const defGrp = dir < 0 ? this.headDeflectorGroup : this.tailDeflectorGroup;
+      const pivot = new THREE.Group();
+      pivot.position.set(dir * defMidX, defMidY, 0);
+      // Tilt top outward away from pulley so parabolic stream hits inner liner and slides cleanly down
+      pivot.rotation.z = -dir * defTilt;
+
+      // Structural outer backing plate
+      const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.016, defLen, defW), this.mats.frame);
+      backPlate.castShadow = true;
+      backPlate.receiveShadow = true;
+      pivot.add(backPlate);
+
+      // Inner AR400 wear liner facing the discharge pulley
+      const liner = new THREE.Mesh(new THREE.BoxGeometry(0.012, defLen - 0.04, defW - 0.05), this.mats.darkSteel);
+      liner.position.set(-dir * 0.014, 0, 0);
+      liner.receiveShadow = true;
+      pivot.add(liner);
+
+      // 3 rear vertical stiffening ribs on outer face
+      [-0.31, 0, 0.31].forEach((rz) => {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.026, defLen - 0.06, 0.02), this.mats.frame);
+        rib.position.set(dir * 0.021, 0, rz);
+        rib.castShadow = true;
+        pivot.add(rib);
+      });
+
+      // Side containment cheek-plate wings (±Z) to prevent lateral material splash
+      [-defW / 2 + 0.008, defW / 2 - 0.008].forEach((wz) => {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.11, defLen - 0.02, 0.012), this.mats.frame);
+        wing.position.set(-dir * 0.058, 0, wz);
+        wing.castShadow = true;
+        pivot.add(wing);
+      });
+
+      defGrp.add(pivot);
+
+      // Sturdy mounting brackets & gussets bolting the deflector solidly onto endBeam (x = ±3.34, y = 0.3325)
+      [-0.4, 0.4].forEach((bz) => {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.052, 0.042), this.mats.frame);
+        arm.position.set(dir * 3.35, 0.3325, bz);
+        arm.castShadow = true;
+        const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.036, 0.022), this.mats.darkSteel);
+        gusset.position.set(dir * 3.38, 0.41, bz);
+        gusset.rotation.z = dir * 0.58;
+        defGrp.add(arm, gusset);
+      });
+
+      frameGroup.add(defGrp);
+    });
+
+    // Cable / power festoon mast (1945 mm height, 250 mm top arm) clamped to -Z outer web (motor side, mirrored)
     const mastH = 1.945;
     const mastX = -1.72;
-    const mastZ = FRAME_W / 2 + 0.038;
+    const mastZ = -(FRAME_W / 2 + 0.038);
     const mastBot = 0.42;
     const mastPost = new THREE.Mesh(new THREE.BoxGeometry(0.055, mastH - mastBot, 0.055), this.mats.frame);
     mastPost.position.set(mastX, mastBot + (mastH - mastBot) / 2, mastZ);
     mastPost.castShadow = true;
     [0.56, 0.66].forEach((cy) => {
       const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.032, 0.032), this.mats.darkSteel);
-      clamp.position.set(mastX, cy, FRAME_W / 2 + 0.016);
+      clamp.position.set(mastX, cy, -(FRAME_W / 2 + 0.016));
       frameGroup.add(clamp);
     });
     const mastArm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.25), this.mats.frame);
-    mastArm.position.set(mastX, mastH - 0.025, mastZ + 0.125);
+    mastArm.position.set(mastX, mastH - 0.025, mastZ - 0.125);
     this.mastCarrier.add(mastPost, mastArm);
     frameGroup.add(this.mastCarrier);
     this.conveyor.add(frameGroup);
@@ -2573,7 +2730,64 @@ export class ShuttleConveyorTwin {
     const vxD = dir * vLaunch * Math.cos(thetaDetach);
     const vyD = -vLaunch * Math.sin(thetaDetach);
     const dropH = Math.max(0.05, yD - 0.05);
-    const tMaxFall = (vyD + Math.sqrt(vyD * vyD + 2 * 9.81 * dropH)) / 9.81;
+    let tMaxFall = (vyD + Math.sqrt(vyD * vyD + 2 * 9.81 * dropH)) / 9.81;
+
+    // Solve exact parabolic impact with the inclined end deflector plate (if active and hit before y = 0.30)
+    const defActive = dir > 0 ? this.tailDeflectorGroup.visible : this.headDeflectorGroup.visible;
+    const plateSlope = 0.28 / 0.59; // dx / dy along inner AR400 liner
+    const plateInvL = 1 / Math.hypot(0.28, 0.59);
+    const ptTx = -dir * 0.28 * plateInvL; // downward-inward unit tangent along plate
+    const ptTy = -0.59 * plateInvL;
+    const ptNx = -dir * 0.59 * plateInvL; // inward unit normal (facing pulley)
+    const ptNy = 0.28 * plateInvL;
+    let tHit = Infinity;
+    let xHit = 0;
+    let yHit = 0;
+    let vSlide0 = 0;
+    let tLeavePlate = Infinity;
+    let xExit = 0;
+    let yExit = 0.3;
+    let vxExit = 0;
+    let vyExit = -1;
+    const aSlide = 9.81 * (0.59 * plateInvL - 0.36 * 0.28 * plateInvL); // inclined-plane gravity minus Coulomb wall friction (μ=0.36)
+
+    if (defActive && vAbs > 0.04 && endH > 0.002) {
+      // Quadratic intersection: dir * (xD + vxD*t) = 3.30 + (yD + vyD*t - 0.5*g*t^2 - 0.30) * plateSlope
+      const A = 0.5 * 9.81 * plateSlope;
+      const B = dir * vxD - vyD * plateSlope;
+      const C = dir * xD - (3.3 + (yD - 0.3) * plateSlope);
+      const disc = B * B - 4 * A * C;
+      if (disc >= 0) {
+        const sqrtD = Math.sqrt(disc);
+        const r1 = (-B - sqrtD) / (2 * A);
+        const r2 = (-B + sqrtD) / (2 * A);
+        const cand = r1 > 0.005 ? r1 : r2 > 0.005 ? r2 : Infinity;
+        if (cand < tMaxFall) {
+          const yc = yD + vyD * cand - 0.5 * 9.81 * cand * cand;
+          if (yc >= 0.3 && yc <= 0.9) {
+            tHit = cand;
+            xHit = xD + vxD * tHit;
+            yHit = yc;
+            // Inelastic granular impact: dissipate normal velocity, keep tangential slide along plate minus friction
+            const vyHit = vyD - 9.81 * tHit;
+            const vnHit = vxD * ptNx + vyHit * ptNy;
+            const vtHit = vxD * ptTx + vyHit * ptTy;
+            vSlide0 = Math.max(0.28, vtHit - 0.36 * Math.abs(vnHit));
+            const sToBot = (yHit - 0.3) / (0.59 * plateInvL);
+            const dtSlide = (-vSlide0 + Math.sqrt(vSlide0 * vSlide0 + 2 * aSlide * sToBot)) / aSlide;
+            tLeavePlate = tHit + dtSlide;
+            const vExitMag = vSlide0 + aSlide * dtSlide;
+            xExit = dir * 3.3;
+            yExit = 0.3;
+            vxExit = ptTx * vExitMag;
+            vyExit = ptTy * vExitMag;
+            // Recompute total fall duration so stream reaches floor cleanly after leaving bottom lip
+            const dtPost = (vyExit + Math.sqrt(vyExit * vyExit + 2 * 9.81 * Math.max(0.05, yExit - 0.05))) / 9.81;
+            tMaxFall = tLeavePlate + dtPost;
+          }
+        }
+      }
+    }
 
     for (let m = 1; m <= STREAM_FALL_NX; m++) {
       const s = STREAM_BELT_NX - 1 + m;
@@ -2596,29 +2810,51 @@ export class ShuttleConveyorTwin {
           hFall = endH;
           wFall = endW;
         } else {
-          // Free-fall tangential CEMA parabola after detachment angle thetaDetach
           const f = (m - wrapSegs) / fallSegs;
           const t = f * tMaxFall;
-          cxFall = xD + vxD * t;
-          cyFall = yD + vyD * t - 0.5 * 9.81 * t * t;
-          // Radial non-penetration safety clamp so slow streams can never intersect the drum
-          if (cyFall > Y_DRUM - R_WRAP) {
-            const dxC = cxFall - endX;
-            const dyC = cyFall - Y_DRUM;
-            const distC = Math.hypot(dxC, dyC);
-            if (distC < R_WRAP && distC > 1e-5) {
-              cxFall = endX + (dxC / distC) * R_WRAP;
-              cyFall = Y_DRUM + (dyC / distC) * R_WRAP;
+          let vxF = vxD;
+          let vyF = vyD - 9.81 * t;
+          let spreadBoost = 0;
+
+          if (t <= tHit) {
+            // Phase 1: True CEMA free-fall parabola before hitting deflector plate
+            cxFall = xD + vxD * t;
+            cyFall = yD + vyD * t - 0.5 * 9.81 * t * t;
+            if (cyFall > Y_DRUM - R_WRAP) {
+              const dxC = cxFall - endX;
+              const dyC = cyFall - Y_DRUM;
+              const distC = Math.hypot(dxC, dyC);
+              if (distC < R_WRAP && distC > 1e-5) {
+                cxFall = endX + (dxC / distC) * R_WRAP;
+                cyFall = Y_DRUM + (dyC / distC) * R_WRAP;
+              }
             }
+          } else if (t <= tLeavePlate) {
+            // Phase 2: Granular stream sliding downward-inward along inclined AR400 deflector liner
+            const dtS = t - tHit;
+            const sDist = vSlide0 * dtS + 0.5 * aSlide * dtS * dtS;
+            const vCur = vSlide0 + aSlide * dtS;
+            cxFall = xHit + ptTx * sDist;
+            cyFall = yHit + ptTy * sDist;
+            vxF = ptTx * vCur;
+            vyF = ptTy * vCur;
+            spreadBoost = 0.09; // slight lateral spread upon impact against steel plate
+          } else {
+            // Phase 3: Detachment off bottom lip (y = 0.30 m) falling cleanly downward into pit
+            const dtP = t - tLeavePlate;
+            cxFall = xExit + vxExit * dtP;
+            cyFall = yExit + vyExit * dtP - 0.5 * 9.81 * dtP * dtP;
+            vxF = vxExit;
+            vyF = vyExit - 9.81 * dtP;
+            spreadBoost = 0.12;
           }
-          const vxF = vxD;
-          const vyF = vyD - 9.81 * t;
+
           const vMag = Math.hypot(vxF, vyF);
           nxF = (-vyF / vMag) * dir;
           nyF = (vxF / vMag) * dir;
-          const feather = 1 - smoothstep(0.72, 1.0, f);
-          hFall = endH * (vLaunch / Math.max(0.08, vMag)) * feather;
-          wFall = endW * (1 + f * 0.08);
+          const feather = 1 - smoothstep(0.76, 1.0, f);
+          hFall = Math.min(endH * 1.45, endH * (vLaunch / Math.max(0.22, vMag))) * feather;
+          wFall = Math.min(0.44, endW * (1 + f * 0.08 + spreadBoost));
         }
       }
 
@@ -2779,12 +3015,31 @@ export class ShuttleConveyorTwin {
     return Math.max(-0.072, Math.min(0.072, s));
   }
 
-  private sampleRailElevation(xWorld: number, isLeft: boolean): number {
+  private getDeflectorInnerAbsX(y: number): number {
+    // Inner AR400 wear liner surface (SP81515010: y = 0.30..0.89 m, x = 3.30..3.58 m)
+    return 3.3 + Math.max(0, y - 0.3) * (0.28 / 0.59);
+  }
+
+  private sampleRailLateralHunt(xWorld: number): number {
     if (this.faults.active !== 'rail') return 0;
-    if (this.faults.rail.side === 'left' && !isLeft) return 0;
-    if (this.faults.rail.side === 'right' && isLeft) return 0;
-    const amp = (this.faults.rail.sev / 100) * 0.0085;
-    return amp * (0.6 * Math.sin(xWorld * 7.5 + (isLeft ? 0 : 1.7)) + 0.4 * Math.sin(xWorld * 16.5));
+    const sev = this.faults.rail.sev / 100;
+    // Mathematically bounded within double-flanged wheel clearance (±12 mm to intact outer rail face)
+    // so the wheel flange kisses the worn inner rail face and NEVER penetrates either rail head.
+    const maxLat = sev * 0.0108; // up to ±10.8 mm exact zero-penetration envelope
+    // k = 2.356 rad/m -> k * WHEELBASE (4.0 m) = 3*PI (exact anti-phase between front & rear axles for authentic zigzag yaw)
+    const wave = (Math.sin(xWorld * 2.356) + 0.18 * Math.sin(xWorld * 4.712 + 0.7)) / 1.18;
+    let lat = 0;
+    if (this.faults.rail.side === 'left') {
+      // Only left (-Z) inner rail face worn: hunts between -maxLat and 0
+      lat = -Math.abs(wave) * maxLat;
+    } else if (this.faults.rail.side === 'right') {
+      // Only right (+Z) inner rail face worn: hunts between 0 and +maxLat
+      lat = Math.abs(wave) * maxLat;
+    } else {
+      // Both inner rail faces worn: crisp alternating zigzag hunting between -maxLat and +maxLat
+      lat = wave * maxLat;
+    }
+    return Math.max(-0.0108, Math.min(0.0108, lat));
   }
 
   private evalReturnLift(x: number): number {
@@ -3161,9 +3416,43 @@ export class ShuttleConveyorTwin {
             }
           }
 
-          // Pulley drum wrap & wet carryback adhesion + bottom crossbeam interaction
-          if (state === 2 && Math.abs(this.pz[i]) <= 0.44 + this.rad[i]) {
+          // Pulley drum wrap & wet carryback adhesion + bottom crossbeam interaction + end deflector plates
+          if (state === 2 && Math.abs(this.pz[i]) <= 0.48 + this.rad[i]) {
             const curLx = this.px[i] - cx;
+            // End discharge deflector plate granular impact + inclined-plane slide (SP81515010: y = 0.30..0.90 m)
+            if (Math.abs(curLx) > 3.26 && this.py[i] >= 0.3 && this.py[i] <= 0.9) {
+              const dirP = curLx > 0 ? 1 : -1;
+              const defActive = dirP > 0 ? this.tailDeflectorGroup.visible : this.headDeflectorGroup.visible;
+              if (defActive) {
+                const xLimit = this.getDeflectorInnerAbsX(this.py[i]) - this.rad[i];
+                if (Math.abs(curLx) > xLimit) {
+                  this.px[i] = cx + dirP * xLimit;
+                  // Unit inward normal (nx, ny) & downward-inward slope tangent (tx, ty) for 25.4° tilted plate
+                  const nx = -dirP * 0.9035;
+                  const ny = 0.4286;
+                  const tx = -dirP * 0.4286;
+                  const ty = -0.9035;
+                  const relVx = this.vx[i] - this.env.shuttleVel;
+                  const vn = relVx * nx + this.vy[i] * ny;
+                  if (vn < 0) {
+                    const isCullet = i >= N_SAND;
+                    const restitution = isCullet ? 0.22 : 0.08; // glass cullet rebounds slightly more than fine sand
+                    const muWall = isCullet ? 0.28 : 0.38;
+                    const vt = relVx * tx + this.vy[i] * ty;
+                    const vnOut = -restitution * vn;
+                    const vtOut = Math.max(0.22, vt - muWall * Math.abs(vn));
+                    this.vx[i] = this.env.shuttleVel + vnOut * nx + vtOut * tx;
+                    this.vy[i] = vnOut * ny + vtOut * ty;
+                    // Subtle lateral scatter on impact, contained by ±0.46 m cheek-plate wings
+                    this.vz[i] += (Math.random() - 0.5) * (isCullet ? 0.24 : 0.1) * Math.abs(vn);
+                    if (Math.abs(this.pz[i]) > 0.44) {
+                      this.pz[i] = Math.sign(this.pz[i]) * 0.44;
+                      this.vz[i] *= -0.3;
+                    }
+                  }
+                }
+              }
+            }
             // Head pulley wrap
             if (curLx < X_HEAD + 0.35) {
               const dx = curLx - X_HEAD;
@@ -3403,6 +3692,8 @@ export class ShuttleConveyorTwin {
       this.travelMotorCarrier.visible = true;
       this.mastCarrier.position.set(0, 0, 0);
       this.mastCarrier.visible = true;
+      this.headDeflectorGroup.visible = !(this.sop.active && this.sop.partId === 'head_pulley');
+      this.tailDeflectorGroup.visible = !(this.sop.active && this.sop.partId === 'tail_pulley');
       this.skirtLeftCarrier.position.y = SKIRT_Y_TOP;
       this.skirtLeftCarrier.visible = true;
       this.skirtReplaceCarrier.position.set(0, SKIRT_Y_TOP, SKIRT_Z_TOP);
@@ -3580,6 +3871,8 @@ export class ShuttleConveyorTwin {
       this.travelMotorCarrier.visible = true;
       this.mastCarrier.position.set(0, 0, 0);
       this.mastCarrier.visible = true;
+      this.headDeflectorGroup.visible = !(this.sop.active && this.sop.partId === 'head_pulley');
+      this.tailDeflectorGroup.visible = !(this.sop.active && this.sop.partId === 'tail_pulley');
       this.skirtLeftCarrier.position.y = SKIRT_Y_TOP;
       this.skirtLeftCarrier.visible = true;
       this.skirtReplaceCarrier.position.set(0, SKIRT_Y_TOP, SKIRT_Z_TOP);
@@ -3615,8 +3908,16 @@ export class ShuttleConveyorTwin {
     this.wheelWearMarkers.forEach((m, idx) => {
       m.visible = this.faults.active === 'wheel' && idx === this.faults.wheel.idx;
     });
-    this.railWearLeft.visible = this.faults.active === 'rail' && (this.faults.rail.side === 'left' || this.faults.rail.side === 'both');
-    this.railWearRight.visible = this.faults.active === 'rail' && (this.faults.rail.side === 'right' || this.faults.rail.side === 'both');
+    const leftRailWorn = this.faults.active === 'rail' && (this.faults.rail.side === 'left' || this.faults.rail.side === 'both');
+    const rightRailWorn = this.faults.active === 'rail' && (this.faults.rail.side === 'right' || this.faults.rail.side === 'both');
+    this.railWearLeft.visible = leftRailWorn;
+    this.railWearRight.visible = rightRailWorn;
+    this.railIntactLeft.visible = !leftRailWorn;
+    this.railWornLeftMesh.visible = leftRailWorn;
+    this.railIntactRightMain.visible = !rightRailWorn;
+    this.railWornRightMain.visible = rightRailWorn;
+    this.railIntactRightRep.visible = !rightRailWorn;
+    this.railWornRightRep.visible = rightRailWorn;
 
     // Tail Pulley Take-Up Adjuster Kinematics
     const sopSlack = this.sop.active ? sopOut.tailSlackM : 0;
@@ -3631,9 +3932,18 @@ export class ShuttleConveyorTwin {
     this.faults.tail_skew.diffT = Math.abs(dxR - dxL) * 42;
     this.tailAdjMatL.emissive.setHex(this.faults.active === 'tail_skew' ? 0x0891b2 : 0x000000);
     this.tailAdjMatR.emissive.setHex(this.faults.active === 'tail_skew' ? 0xb45309 : 0x000000);
-    if (dxR - dxL > 0.002) this.faults.tail_skew.guideTxt = 'Tighten Left (-Z) or Loosen Right (+Z)';
-    else if (dxL - dxR > 0.002) this.faults.tail_skew.guideTxt = 'Tighten Right (+Z) or Loosen Left (-Z)';
-    else this.faults.tail_skew.guideTxt = 'Square (Aligned)';
+    const isId = getLang() === 'id';
+    if (dxR - dxL > 0.002) {
+      this.faults.tail_skew.guideTxt = isId
+        ? 'Kencangkan Kiri (-Z) atau Kendurkan Kanan (+Z)'
+        : 'Tighten Left (-Z) or Loosen Right (+Z)';
+    } else if (dxL - dxR > 0.002) {
+      this.faults.tail_skew.guideTxt = isId
+        ? 'Kencangkan Kanan (+Z) atau Kendurkan Kiri (-Z)'
+        : 'Tighten Right (+Z) or Loosen Left (-Z)';
+    } else {
+      this.faults.tail_skew.guideTxt = isId ? 'Sejajar (Lurus)' : 'Square (Aligned)';
+    }
 
     // Environmental multipliers coupling every slider parameter to real physics
     const culletFrac = this.env.culletRatio / 100; // 0..0.70
@@ -3873,7 +4183,9 @@ export class ShuttleConveyorTwin {
     let vib = 0.85 + vAbs * 0.48 + culletVib + carrybackVib + this.faults.head_wear.slipPct * 0.08;
     let bY = 0;
     let rX = 0;
+    let rY = 0;
     let rZ = 0;
+    let latZ = 0;
     let trvExtraKW = 0;
 
     if (this.faults.active === 'wheel' && vTAbs > 0.02) {
@@ -3897,27 +4209,46 @@ export class ShuttleConveyorTwin {
       this.faults.wheel.impactG = 0;
     }
 
-    if (this.faults.active === 'rail' && vTAbs > 0.02) {
-      const yFL = this.sampleRailElevation(this.conveyor.position.x - 2.0, true);
-      const yFR = this.sampleRailElevation(this.conveyor.position.x - 2.0, false);
-      const yRL = this.sampleRailElevation(this.conveyor.position.x + 2.0, true);
-      const yRR = this.sampleRailElevation(this.conveyor.position.x + 2.0, false);
-      bY = (yFL + yFR + yRL + yRR) * 0.25;
-      rX = (yFR + yRR - (yFL + yRL)) / (2 * RAIL_GAUGE);
-      rZ = (yRL + yRR - (yFL + yFR)) / (2 * WHEELBASE);
-      this.faults.rail.elevMM = Math.abs(bY) * 1000;
-      vib += 6.8 * (this.faults.rail.sev / 100) * (vTAbs / 0.55);
-      trvExtraKW = 0.55 * (this.faults.rail.sev / 100);
-      if (Math.random() < 0.28) {
-        this.emitSpark(
-          this.conveyor.position.x + (Math.random() < 0.5 ? -2.0 : 2.0),
-          RAIL_H + 0.01,
-          this.faults.rail.side === 'left' ? -RAIL_GAUGE / 2 : RAIL_GAUGE / 2,
-          -this.env.shuttleVel
-        );
+    if (this.faults.active === 'rail' && !this.sop.active) {
+      const sev = this.faults.rail.sev / 100;
+      const zFront = this.sampleRailLateralHunt(this.conveyor.position.x - WHEELBASE * 0.5);
+      const zRear = this.sampleRailLateralHunt(this.conveyor.position.x + WHEELBASE * 0.5);
+      // Exact rigid-body centerline & yaw so front wheel = zFront and rear wheel = zRear (zero rail penetration)
+      latZ = (zFront + zRear) * 0.5;
+      rY = Math.atan2(zFront - zRear, WHEELBASE);
+      const movingFactor = Math.min(1, vTAbs / 0.18);
+      // Subtle lateral body sway when wheel flange contacts the worn inner rail face
+      rX = -latZ * 0.08 * movingFactor;
+      this.faults.rail.lateralMM = Math.max(Math.abs(zFront), Math.abs(zRear)) * 1000;
+      this.faults.rail.yawDeg = rY * (180 / Math.PI);
+      this.faults.rail.elevMM = this.faults.rail.lateralMM;
+      if (vTAbs > 0.02) {
+        vib += (5.2 + Math.abs(rY) * 140) * sev * (vTAbs / 0.55);
+        trvExtraKW = 0.58 * sev;
+        const contactPeak = Math.max(Math.abs(zFront), Math.abs(zRear)) > sev * 0.0065;
+        if (contactPeak && Math.random() < 0.38) {
+          const frontHot = Math.abs(zFront) >= Math.abs(zRear);
+          const hotZ = frontHot ? zFront : zRear;
+          const sparkLeft =
+            this.faults.rail.side === 'left'
+              ? true
+              : this.faults.rail.side === 'right'
+                ? false
+                : hotZ < 0;
+          const railZ = sparkLeft ? -RAIL_GAUGE / 2 : RAIL_GAUGE / 2;
+          const innerOff = sparkLeft ? 0.0135 : -0.0135;
+          this.emitSpark(
+            this.conveyor.position.x + (frontHot ? -WHEELBASE * 0.5 : WHEELBASE * 0.5),
+            RAIL_H - 0.01,
+            railZ + innerOff,
+            -this.env.shuttleVel
+          );
+        }
       }
     } else {
       this.faults.rail.elevMM = 0;
+      this.faults.rail.lateralMM = 0;
+      this.faults.rail.yawDeg = 0;
     }
 
     this.chuteGroup.position.y = this.explodeRatio * 0.72;
@@ -3925,7 +4256,9 @@ export class ShuttleConveyorTwin {
 
     this.faults.bounceY = bY;
     this.conveyor.position.y = bY;
+    this.conveyor.position.z += (latZ - this.conveyor.position.z) * Math.min(1, dt * 10);
     this.conveyor.rotation.x = rX;
+    this.conveyor.rotation.y += (rY - this.conveyor.rotation.y) * Math.min(1, dt * 10);
     this.conveyor.rotation.z = rZ;
 
     // Missing Return Roller
@@ -4061,60 +4394,90 @@ export class ShuttleConveyorTwin {
     if (this.faults.autoTrip && !this.faults.plcTripped) {
       if (this.faults.jam.temp > 180) {
         this.faults.plcTripped = true;
-        this.faults.tripReason = 'PLC TRIP: SEIZED IDLER >180°C';
+        this.faults.tripReason = isId ? 'PLC TRIP: IDLER MACET >180°C' : 'PLC TRIP: SEIZED IDLER >180°C';
       } else if (this.faults.head_wear.rcAlarm) {
         this.faults.plcTripped = true;
-        this.faults.tripReason = 'PLC TRIP: RC UNDERSPEED (>15% SLIP)';
+        this.faults.tripReason = isId ? 'PLC TRIP: SENSOR RC UNDERSPEED (>15% SLIP)' : 'PLC TRIP: RC UNDERSPEED (>15% SLIP)';
       } else if (maxTrcDeg > 20) {
         this.faults.plcTripped = true;
-        this.faults.tripReason = 'PLC TRIP: TRC STAGE-2 MISALIGN (>20°)';
+        this.faults.tripReason = isId ? 'PLC TRIP: TRC TAHAP-2 MELESET (>20°)' : 'PLC TRIP: TRC STAGE-2 MISALIGN (>20°)';
       } else if (pwrKW > 4.2) {
         this.faults.plcTripped = true;
-        this.faults.tripReason = 'PLC TRIP: 4.0 kW MOTOR OVERLOAD';
+        this.faults.tripReason = isId ? 'PLC TRIP: BEBAN LEBIH MOTOR 4,0 kW' : 'PLC TRIP: 4.0 kW MOTOR OVERLOAD';
       } else if (this.partState.belt.temp > 155) {
         this.faults.plcTripped = true;
-        this.faults.tripReason = 'PLC TRIP: BELT THERMAL OVERLIMIT (>155°C)';
+        this.faults.tripReason = isId ? 'PLC TRIP: SUHU SABUK MELEBIHI BATAS (>155°C)' : 'PLC TRIP: BELT THERMAL OVERLIMIT (>155°C)';
       }
     }
 
     let alertMsg = '';
     if (this.faults.plcTripped) alertMsg = this.faults.tripReason;
     else if (this.faults.active === 'jam' && this.faults.jam.temp > 90) {
-      alertMsg = `WORN SEIZED ROLLER ST#${this.faults.jam.st + 1} (${this.faults.jam.temp.toFixed(0)}°C • FLAT ${this.faults.jam.flatMM.toFixed(1)} mm)`;
+      alertMsg = isId
+        ? `ROLLER MACET & AUS ST#${this.faults.jam.st + 1} (${this.faults.jam.temp.toFixed(0)}°C • AUS ${this.faults.jam.flatMM.toFixed(1)} mm)`
+        : `WORN SEIZED ROLLER ST#${this.faults.jam.st + 1} (${this.faults.jam.temp.toFixed(0)}°C • FLAT ${this.faults.jam.flatMM.toFixed(1)} mm)`;
     } else if (this.faults.active === 'hard_batch' && hb.contacting) {
-      alertMsg = `HARDENED BATCH SCRAPING BELT (GOUGE ${hb.gougeMM.toFixed(1)} mm • +${hb.dragN.toFixed(0)} N)`;
+      alertMsg = isId
+        ? `KERAK BATCH MENGGORES SABUK (GORES ${hb.gougeMM.toFixed(1)} mm • +${hb.dragN.toFixed(0)} N)`
+        : `HARDENED BATCH SCRAPING BELT (GOUGE ${hb.gougeMM.toFixed(1)} mm • +${hb.dragN.toFixed(0)} N)`;
     } else if (this.faults.active === 'tail_skew' && Math.abs(this.faults.tail_skew.yawDeg) > 0.3) {
-      alertMsg = `TAIL PULLEY SKEWED ${this.faults.tail_skew.yawDeg.toFixed(2)}° • TRC ${maxTrcDeg.toFixed(0)}°`;
+      alertMsg = isId
+        ? `TAIL PULLEY MIRING ${this.faults.tail_skew.yawDeg.toFixed(2)}° • TRC ${maxTrcDeg.toFixed(0)}°`
+        : `TAIL PULLEY SKEWED ${this.faults.tail_skew.yawDeg.toFixed(2)}° • TRC ${maxTrcDeg.toFixed(0)}°`;
     } else if (this.faults.active === 'head_wear' && this.faults.head_wear.slipPct > 2) {
-      alertMsg = `HEAD PULLEY SLIPPING (${this.faults.head_wear.slipPct.toFixed(0)}% • RC ${this.faults.head_wear.rcAlarm ? 'UNDERSPEED ALARM' : 'WARN'})`;
+      alertMsg = isId
+        ? `HEAD PULLEY SLIP (${this.faults.head_wear.slipPct.toFixed(0)}% • RC ${this.faults.head_wear.rcAlarm ? 'ALARM UNDERSPEED' : 'PERINGATAN'})`
+        : `HEAD PULLEY SLIPPING (${this.faults.head_wear.slipPct.toFixed(0)}% • RC ${this.faults.head_wear.rcAlarm ? 'UNDERSPEED ALARM' : 'WARN'})`;
     } else if (this.faults.active === 'mis' && maxTrcDeg > 10) {
-      alertMsg = `TRC ALIGNMENT ${maxTrcDeg > 20 ? 'STAGE-2 TRIP' : 'STAGE-1 WARN'} (${maxTrcDeg.toFixed(1)}°)`;
+      alertMsg = isId
+        ? `KELURUSAN TRC ${maxTrcDeg > 20 ? 'TRIP TAHAP-2' : 'PERINGATAN TAHAP-1'} (${maxTrcDeg.toFixed(1)}°)`
+        : `TRC ALIGNMENT ${maxTrcDeg > 20 ? 'STAGE-2 TRIP' : 'STAGE-1 WARN'} (${maxTrcDeg.toFixed(1)}°)`;
     } else if (this.faults.active === 'wheel' && vTAbs > 0.02) {
-      alertMsg = `WHEEL FLAT-SPOT SHOCK (${this.faults.wheel.freqHz.toFixed(2)} Hz • ${this.faults.vibRMS.toFixed(1)} mm/s)`;
+      alertMsg = isId
+        ? `TUMBUKAN RODA FLAT-SPOT (${this.faults.wheel.freqHz.toFixed(2)} Hz • ${this.faults.vibRMS.toFixed(1)} mm/s)`
+        : `WHEEL FLAT-SPOT SHOCK (${this.faults.wheel.freqHz.toFixed(2)} Hz • ${this.faults.vibRMS.toFixed(1)} mm/s)`;
     } else if (this.faults.active === 'rail' && vTAbs > 0.02) {
-      alertMsg = `RAIL CORRUGATION VIBRATION (${this.faults.vibRMS.toFixed(1)} mm/s)`;
+      alertMsg = isId
+        ? `REL SISI DALAM AUS — GERAK ZIGZAG (±${this.faults.rail.lateralMM.toFixed(1)} mm • ${this.faults.rail.yawDeg.toFixed(2)}°)`
+        : `RAIL INNER-SIDE WEAR — ZIGZAG HUNTING (±${this.faults.rail.lateralMM.toFixed(1)} mm • ${this.faults.rail.yawDeg.toFixed(2)}°)`;
     } else if (this.faults.active === 'ret' && this.faults.ret.rubbing) {
-      alertMsg = `RETURN BELT RUBBING CROSSBEAM (SAG ${this.faults.ret.sagMM.toFixed(0)} mm)`;
+      alertMsg = isId
+        ? `SABUK BALIK MENGGESEK RANGKA (LENDUTAN ${this.faults.ret.sagMM.toFixed(0)} mm)`
+        : `RETURN BELT RUBBING CROSSBEAM (SAG ${this.faults.ret.sagMM.toFixed(0)} mm)`;
     } else if (this.faults.active === 'guide' && vAbs > 0.05) {
-      alertMsg = `UNRESTRAINED BELT SNAKING (±${this.faults.guide.snakeMM.toFixed(0)} mm)`;
+      alertMsg = isId
+        ? `SABUK BERAYUN TANPA GUIDE ROLLER (±${this.faults.guide.snakeMM.toFixed(0)} mm)`
+        : `UNRESTRAINED BELT SNAKING (±${this.faults.guide.snakeMM.toFixed(0)} mm)`;
     } else if (this.partState.belt.temp > 110) {
-      alertMsg = `EP200 BELT THERMAL EXCEEDANCE (${this.partState.belt.temp.toFixed(0)}°C > 110°C LIMIT)`;
+      alertMsg = isId
+        ? `SUHU SABUK EP200 MELEBIHI BATAS (${this.partState.belt.temp.toFixed(0)}°C > BATAS 110°C)`
+        : `EP200 BELT THERMAL EXCEEDANCE (${this.partState.belt.temp.toFixed(0)}°C > 110°C LIMIT)`;
     } else if (this.env.moisture > 3.0 && this.carrybackRollerFill > 0.25) {
-      alertMsg = `WET CARRYBACK BUILDUP ON RETURN ROLLERS & FRAME (${this.env.moisture.toFixed(1)}% MOIST • +${F_carryback_drag.toFixed(0)} N)`;
+      alertMsg = isId
+        ? `PENUMPUKAN KERAK BASAH DI RETURN ROLLER & RANGKA (LEMBAP ${this.env.moisture.toFixed(1)}% • +${F_carryback_drag.toFixed(0)} N)`
+        : `WET CARRYBACK BUILDUP ON RETURN ROLLERS & FRAME (${this.env.moisture.toFixed(1)}% MOIST • +${F_carryback_drag.toFixed(0)} N)`;
     } else if (dewProximity > 0.72) {
-      alertMsg = `CONDENSATION RISK (DEW PT ${dewPt.toFixed(1)}°C • CORROSION ACCELERATED)`;
+      alertMsg = isId
+        ? `RISIKO KONDENSASI (TITIK EMBUN ${dewPt.toFixed(1)}°C • KOROSI DIPERCEPAT)`
+        : `CONDENSATION RISK (DEW PT ${dewPt.toFixed(1)}°C • CORROSION ACCELERATED)`;
     }
 
     const activeMeta = FAULT_META.find((m) => m.id === this.faults.active)!;
     const sopLabel =
       this.sop.active && !sopOut.completeTestRun
         ? sopOut.lotoLocked
-          ? 'LOTO LOCKED OUT'
-          : 'SOP MAINTENANCE'
+          ? isId
+            ? 'LOTO TERKUNCI'
+            : 'LOTO LOCKED OUT'
+          : isId
+            ? 'SOP PERAWATAN'
+            : 'SOP MAINTENANCE'
         : activeMeta.label;
     if (this.sop.active && sopOut.lotoLocked && !this.faults.plcTripped) {
-      const partName = PARTS_SPEC[this.sop.partId].name.toUpperCase();
-      alertMsg = `LOTO ACTIVE — ${partName} REPLACEMENT IN PROGRESS (ZERO ENERGY)`;
+      const partName = (isId ? PART_COPY_ID[this.sop.partId].name : PARTS_SPEC[this.sop.partId].name).toUpperCase();
+      alertMsg = isId
+        ? `LOTO AKTIF — PENGGANTIAN ${partName} SEDANG BERLANGSUNG (ENERGI NOL)`
+        : `LOTO ACTIVE — ${partName} REPLACEMENT IN PROGRESS (ZERO ENERGY)`;
     }
     return {
       feedRate: this.env.feedRate,

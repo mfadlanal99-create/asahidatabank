@@ -220,6 +220,44 @@ body.embed-select #hud-host {
   flex-shrink: 0;
 }
 
+.lang-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 2px;
+  background: rgba(15, 23, 42, 0.055);
+  border: 1px solid rgba(15, 23, 42, 0.05);
+  border-radius: 999px;
+}
+
+.lang-btn {
+  background: transparent;
+  border: none;
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  height: 24px;
+  min-width: 28px;
+  padding: 0 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.lang-btn:hover {
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--ink);
+}
+
+.lang-btn.active {
+  background: #ffffff;
+  color: var(--accent);
+  box-shadow: 0 2px 7px rgba(15, 23, 42, 0.09);
+}
+
 .ab-btn {
   display: inline-flex;
   align-items: center;

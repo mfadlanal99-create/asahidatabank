@@ -1,3 +1,5 @@
+import type { Lang } from '../i18n';
+
 export type PartId =
   | 'taper_shaft'
   | 'eccentric_coupling_2'
@@ -43,6 +45,27 @@ export const CATEGORY_LABELS: Record<PartCategory, string> = {
   housing: 'Cylindrical Box & Covers',
   lower_drive: 'Drive Shaft, Pulley & Stopper'
 };
+
+export const CATEGORY_LABELS_ID: Record<PartCategory, string> = {
+  upper_eccentric: 'Taper & Turet Eksentrik',
+  bearings: 'Bantalan Gelinding (Bearing)',
+  housing: 'Drum Silinder & Tutup',
+  lower_drive: 'Poros Penggerak, Pulley & Stopper'
+};
+
+export function getCategoryLabel(category: PartCategory, lang: Lang): string {
+  return lang === 'id' ? CATEGORY_LABELS_ID[category] : CATEGORY_LABELS[category];
+}
+
+interface LocalizedPartText {
+  name: string;
+  drawingLabel: string;
+  manualRef: string;
+  summary: string;
+  specs: Array<{ label: string; value: string }>;
+  maintenance: string[];
+  safetyNote: string;
+}
 
 // Exact 1:1 CAD metric scale: 1 Three.js unit = 100.0 mm (0.01 unit = 1.0 mm).
 // Base plate bottom at Y = 0.00 (L-angle skids at Y = -0.50..0.00); top of Taper Shaft at Y = 6.88 (688 mm).
@@ -415,3 +438,285 @@ export const PARTS_BY_ID: Record<PartId, PartSpec> = ROTEX_PARTS.reduce(
   },
   {} as Record<PartId, PartSpec>
 );
+
+export const ROTEX_PARTS_ID: Record<PartId, LocalizedPartText> = {
+  taper_shaft: {
+    name: 'Taper Shaft (Poros Kerucut)',
+    drawingLabel: 'BOM #1 · Jurnal Ø50 → tirus kerucut → ulir Ø36,84 + lubang cotter pin',
+    manualRef: '2D Assy Rotex #1 · Section A-A',
+    summary:
+      'Poros keluaran girasi dengan offset eksentrik (+20,73 mm) dilengkapi ujung bawah sferis, ulir mur pengunci bawah (39,38) mm, jurnal bearing Ø50,0 mm, bidang tirus kerucut presisi, serta baut atas berulir luar Ø36,84 mm dengan lubang melintang untuk cotter pin.',
+    specs: [
+      { label: 'Baut Ulir Atas', value: 'Ø36,84 mm + Lubang Cotter' },
+      { label: 'Jurnal Bearing', value: 'Ø50,00 mm (pada 1310Z)' },
+      { label: 'Ulir Bawah', value: 'Mur Pengunci (39,38) mm' },
+      { label: 'Langkah Eksentrik', value: '20,73 mm (Orbit 41,46 mm)' }
+    ],
+    maintenance: [
+      'Periksa permukaan tirus kerucut terhadap keausan fretting sebelum mendudukkan yoke penggerak ayakan Rotex di atasnya.',
+      'Selalu pasang split cotter pin baru melalui lubang melintang baut ulir atas Ø36,84 mm.'
+    ],
+    safetyNote: 'Topang beban kepala penggerak ayakan di bagian atas sebelum melepas mur mahkota (castle nut) atas.'
+  },
+  eccentric_coupling_2: {
+    name: 'Kopling Eksentrik Atas (Upper Eccentric Coupling)',
+    drawingLabel: 'BOM #2 · Undakan 138 mm · lubang Ø110 · leher dalam (39,38)',
+    manualRef: '2D Assy Rotex #2 · Section A-A',
+    summary:
+      'Rumah bearing eksentrik bertingkat atas yang berpusat pada sumbu offset +20,73 mm (flensa bawah Ø236 mm setinggi 138 mm di atas tutup drum atas, bertingkat ke Ø146 / Ø136 mm), menaungi dudukan bearing 1310Z Ø110,0 mm dan kerah dalam (39,38) mm.',
+    specs: [
+      { label: 'Tinggi Bahu', value: '138,0 mm di atas Tutup Atas' },
+      { label: 'Dudukan Bearing', value: 'Ø110,0 mm H7 (1310Z)' },
+      { label: 'Lubang Leher Dalam', value: '(39,38) mm Ref' },
+      { label: 'OD Flensa', value: 'Ø236 mm (6× Baut L)' }
+    ],
+    maintenance: [
+      'Pastikan kesesuaian spigot penyambung dan kencangkan seluruh 6 baut L kopling secara merata.',
+      'Periksa lubang dalam Ø110 mm terhadap keausan fretting saat penggantian Bearing 1310Z.'
+    ],
+    safetyNote: 'Beri tanda sejajar (match-mark) pada sudut pertemuan dengan Kopling Eksentrik Bawah sebelum membuka baut.'
+  },
+  pivot_rotex: {
+    name: 'Tutup Penahan Pivot Atas (Upper Pivot Retainer Cover)',
+    drawingLabel: 'BOM #3 · Kerah sil Ø60 / lubang Ø50',
+    manualRef: '2D Assy Rotex #3 · Section A-A (Ø60 / Ø50)',
+    summary:
+      'Tutup penahan melingkar atas berbaut (flensa Ø136 mm dengan 6× baut L M8) dan kerah sil debu labirin bertingkat Ø60,0 mm yang menutup ruang pivot Bearing 1310Z Ø110 mm di sekeliling Taper Shaft Ø50 mm.',
+    specs: [
+      { label: 'OD Kerah Sil', value: 'Ø60,0 mm (keliling Ø50)' },
+      { label: 'Flensa Penahan', value: 'Ø136,0 mm (6× Baut M8)' },
+      { label: 'Garis Sumbu', value: 'Sumbu Eksentrik +20,73 mm' }
+    ],
+    maintenance: [
+      'Periksa sil bibir putar atas di dalam kerah Ø60 mm terhadap kebocoran gemuk atau masuknya debu batch.',
+      'Kencangkan 6× baut L penahan M8 dengan pola menyilang.'
+    ],
+    safetyNote: 'Ganti sil bibir debu pada setiap jadwal overhaul bearing.'
+  },
+  pivot_bearing: {
+    name: 'Pivot Bearing (Bearing 1310Z / SKF 6310)',
+    drawingLabel: 'BOM #4 · Bearing 1310Z / SKF 6310 pelindung atas (Ø50 × Ø110)',
+    manualRef: '2D Assy Rotex #4 · Section A-A (SKF 6310)',
+    summary:
+      'Pivot bearing eksentrik atas (lubang dalam 50 mm × OD 110 mm × lebar 28 mm) dengan pelindung debu logam Z menghadap ke atas, meneruskan gerak girasi melingkar dari Kopling Eksentrik Atas ke Taper Shaft.',
+    specs: [
+      { label: 'Kode Bearing', value: '1310Z / SKF 6310' },
+      { label: 'ID × OD × Lebar', value: 'Ø50 × Ø110 × 28 mm' },
+      { label: 'Arah Pelindung', value: 'Pelindung Debu Z Menghadap Atas' }
+    ],
+    maintenance: [
+      'Pastikan pelindung debu logam Z menghadap KE ATAS saat pemasangan.',
+      'Pantau getaran turet atas dan temperatur bearing (< 75 °C).'
+    ],
+    safetyNote: 'Panaskan cincin dalam menggunakan pemanas induksi (maks. 110 °C); jangan pernah menekan melalui bola bearing.'
+  },
+  eccentric_coupling_1: {
+    name: 'Kopling Eksentrik Bawah (Lower Eccentric Coupling)',
+    drawingLabel: 'BOM #5 · leher koaksial → flensa eksentrik +20,73 Ø235',
+    manualRef: '2D Assy Rotex #5 · Section A-A',
+    summary:
+      'Kopling transisi koaksial-ke-eksentrik bawah yang duduk sepusat pada poros penggerak atas Ø36,53 mm dan mur pengunci poros, sekaligus menggeser flensa atas berbaut Ø235,1 mm sebesar +20,73 mm untuk menopang Kopling Eksentrik Atas.',
+    specs: [
+      { label: 'OD Flensa', value: 'Ø235,1 mm (Offset +20,73)' },
+      { label: 'Antarmuka Poros', value: 'Ø36,53 mm + Mur Pengunci' },
+      { label: 'Elevasi Atas', value: '438 mm (datum 124 + 314)' }
+    ],
+    maintenance: [
+      'Periksa bibir spigot pengunci luar (Ø235 mm) dan kesesuaian lubang koaksial terhadap keolengan (runout).',
+      'Pastikan torsi mur pengunci poros di dalam rongga hub bawah sebelum membaut Kopling Atas.'
+    ],
+    safetyNote: 'Topang rakitan kepala eksentrik atas sebelum melonggarkan baut kopling.'
+  },
+  special_nut: {
+    name: 'Mur Pengunci Taper Shaft (Taper Shaft Locknut)',
+    drawingLabel: 'BOM #6 · ulir dalam (39,38) · berpasangan dengan mur poros 36,53',
+    manualRef: '2D Assy Rotex #6 · Section A-A',
+    summary:
+      'Mur pengunci beralur presisi yang tertanam di dalam rongga sisi bawah Kopling Eksentrik Atas di bawah Bearing 1310Z, menjepit jurnal ulir bawah (39,38) mm pada Taper Shaft.',
+    specs: [
+      { label: 'Ulir Dalam', value: 'Kaki Tirus (39,38) mm' },
+      { label: 'Lokasi', value: 'Tertanam di bawah 1310Z' },
+      { label: 'Mur Pendamping', value: 'Mur Poros Penggerak (36,53 mm)' }
+    ],
+    maintenance: [
+      'Kencangkan mur pengunci taper menggunakan kunci kait (C-spanner) sebelum menyatukan Kopling Eksentrik Atas dan Bawah.',
+      'Pastikan lidah ring pengunci (lock washer) masuk sempurna ke alur radial.'
+    ],
+    safetyNote: 'Pastikan penjepitan aksial cincin dalam Taper Shaft kuat sebelum menutup kopling eksentrik.'
+  },
+  housing_2: {
+    name: 'Rumah Bearing Atas & Bearing 6410Z',
+    drawingLabel: 'BOM #7 · Housing 2 (datum 124) + Bearing 6410Z pelindung atas',
+    manualRef: '2D Assy Rotex #7 · Section A-A (SKF 6410-Z)',
+    summary:
+      'Rumah bearing atas konsentris yang dibaut ke Tutup Drum Atas (flensa dasar Ø254 mm, laras Ø177 mm, bibir pemandu bawah 124 mm di bawah puncak poros), menaungi bantalan bola alur dalam tugas berat Bearing 6410Z (SKF 6410-Z).',
+    specs: [
+      { label: 'Kode Bearing', value: 'SKF 6410-Z (Pelindung Atas)' },
+      { label: 'Jurnal / Lubang', value: 'Poros Ø38,81 / dudukan Ø126' },
+      { label: 'Flensa Dasar', value: 'Ø254,0 mm (6× Baut L)' },
+      { label: 'Datum Ketinggian', value: '124,0 mm ke puncak poros' }
+    ],
+    maintenance: [
+      'Pasang Bearing 6410Z dengan pelindung debu logam Z menghadap KE ATAS sesuai Section A-A.',
+      'Lumasi dengan gemuk lithium kompleks EP2 setiap 4.000 jam operasi.'
+    ],
+    safetyNote: 'Periksa konsentrisitas spigot pemandu pada lubang Tutup Drum Atas saat perakitan.'
+  },
+  tutup_box: {
+    name: 'Tutup Drum Utama Atas (340 H)',
+    drawingLabel: 'BOM #8 · Pelat Ø459 mm + 4 kuping baut diagonal (340 mm)',
+    manualRef: '2D Assy Rotex #8 · Section A-A (datum 340 mm)',
+    summary:
+      'Tutup pelat melingkar SS41 bagian atas (OD Ø459 mm, permukaan atas tepat 340,0 mm dari dasar pelat bawah) dengan cincin pemandu bawah yang duduk di dalam ID Pulley Box Ø435 mm serta 4 kuping baut diagonal 45° membulat.',
+    specs: [
+      { label: 'Elevasi Atas', value: '340,0 mm dari dasar bawah' },
+      { label: 'Diameter Tutup', value: 'Ø459,0 mm (pemandu Ø435)' },
+      { label: 'Lubang Tengah', value: 'Ø115,7 mm (dudukan Housing 2)' },
+      { label: 'Kuping Keliling', value: '4× Kuping Baut Diagonal 45°' }
+    ],
+    maintenance: [
+      'Pastikan cincin pemandu sisi bawah duduk rata pada bibir atas Pulley Box sebelum mengencangkan 4 baut kuping diagonal.',
+      'Jaga permukaan dudukan atas tetap rata dan bersih di bawah flensa Rumah Bearing Atas.'
+    ],
+    safetyNote: 'Angkat secara horizontal agar cincin pemandu tidak terjepit pada dinding silinder.'
+  },
+  cover_top: {
+    name: 'Tutup Penahan Bearing Atas (Cover Top)',
+    drawingLabel: 'BOM #9 · cincin penahan Bearing 6410Z atas',
+    manualRef: '2D Assy Rotex #9 · Section A-A',
+    summary:
+      'Cincin penahan bearing melingkar berbaut (OD Ø158 mm, 6× baut L) yang menjepit cincin luar Bearing 6410Z di bagian atas Rumah Bearing Atas tepat di bawah Kopling Eksentrik Bawah.',
+    specs: [
+      { label: 'Diameter Luar', value: 'Ø157,8 mm' },
+      { label: 'Pengikat', value: '6× Baut L (Socket Cap)' },
+      { label: 'Fungsi', value: 'Menjepit cincin luar 6410Z' }
+    ],
+    maintenance: [
+      'Periksa celah jepit aksial pada cincin luar Bearing 6410Z dan inspeksi bibir sil poros.',
+      'Kencangkan 6× baut penahan dengan torsi merata.'
+    ],
+    safetyNote: 'Lindungi bibir sil bagian dalam saat meluncurkannya melewati ulir poros Ø36,53 mm.'
+  },
+  shaft_driving: {
+    name: 'Poros Penggerak Utama Modifikasi & Kerah',
+    drawingLabel: 'BOM #10 · 344 P · 24,63 / 32,12 / 38,81 / 51,05 / 36,53 + kerah Ø90',
+    manualRef: '2D Assy Rotex #10 · Section A-A',
+    summary:
+      'Poros penggerak vertikal modifikasi sepanjang 344,0 mm (koaksial X=0, Z=0) bertingkat pada Ø24,63 (pulley), Ø32,12, Ø38,81 (NF410), Ø51,05 (dengan kerah Ø90 mm pada elevasi 197 mm), Ø38,81 (6410Z), dan ulir atas Ø36,53 mm + mur pengunci poros.',
+    specs: [
+      { label: 'Panjang Total', value: '344,0 mm (Y = 94..438)' },
+      { label: 'Tingkat Bawah', value: 'Ø24,63 → Ø32,12 → Ø38,81' },
+      { label: 'Badan & Kerah', value: 'Poros Ø51,05 · Kerah Ø90 (197)' },
+      { label: 'Jurnal Atas', value: 'Ø38,81 (6410Z) → Ø36,53' }
+    ],
+    maintenance: [
+      'Periksa keolengan (runout < 0,02 mm TIR) pada kedua jurnal bearing Ø38,81 mm dan dudukan pulley Ø24,63 mm.',
+      'Pastikan kerah pengatur jarak Ø90 mm duduk rapat di 197 mm dari ujung bawah poros (42 mm di atas tutup tengah).'
+    ],
+    safetyNote: 'Lubang ulir stopper di ujung bawah menggunakan ULIR KIRI, sedangkan ulir atas Ø36,53 menggunakan ulir kanan.'
+  },
+  cover_1: {
+    name: 'Tutup Penahan Bearing Dek Tengah (Cover 1)',
+    drawingLabel: 'BOM #11 · Cover 1 pada flensa bearing tengah (celah 42 / 68–72)',
+    manualRef: '2D Assy Rotex #11 · Section A-A (42 / 68–72 mm)',
+    summary:
+      'Tutup penahan bearing melingkar bertingkat (flensa Ø163 mm + bos sil tengah Ø73,5 mm) yang dibaut di atas Rumah Bearing Dek Tengah di dalam Pulley Box, berada 42 mm di bawah kerah Ø90 mm (68–72 mm di bawah bibir dek atas).',
+    specs: [
+      { label: 'Ø Flensa / Bos', value: 'Ø163,0 mm / Ø73,5 mm' },
+      { label: 'Celah ke Kerah', value: '42,0 mm di bawah kerah Ø90' },
+      { label: 'Celah ke Dek Atas', value: '68–72 mm di bawah bibir atas' }
+    ],
+    maintenance: [
+      'Periksa sil gemuk di sekeliling poros Ø51,05 mm dan kencangkan 6× baut L ke Rumah Bearing Dek Tengah.',
+      'Pastikan celah aksial 42 mm di bawah kerah poros Ø90 mm tetap terjaga.'
+    ],
+    safetyNote: 'Akses baut penahan internal dilakukan dengan mengangkat Tutup Drum Utama Atas (#8) dari drum atas.'
+  },
+  house_bearing_modif: {
+    name: 'Rumah Bearing Dek Tengah & Bearing NF410',
+    drawingLabel: 'BOM #12 · Flensa modifikasi + Bearing NF410 / SKF 6410',
+    manualRef: '2D Assy Rotex #12 · Section A-A (NF410)',
+    summary:
+      'Rumah bearing internal modifikasi (flensa dasar Ø248 mm, bos atas Ø163 mm) yang dibaut langsung ke dek partisi horizontal tengah di dalam Pulley Box tepat di atas V-pulley penggerak, menaungi bantalan rol silinder Bearing NF410.',
+    specs: [
+      { label: 'Kode Bearing', value: 'Bearing NF410 / SKF 6410' },
+      { label: 'Ø Flensa / Bos', value: 'Ø248,0 mm / Ø163,0 mm' },
+      { label: 'Jurnal Poros', value: 'Dudukan bawah Ø38,81 mm' },
+      { label: 'Pemasangan', value: 'Pada dek tengah Y = 191 mm' }
+    ],
+    maintenance: [
+      'Periksa rol silinder dan lintasan Bearing NF410 terhadap keausan akibat tegangan radial V-belt.',
+      'Kencangkan 6× baut flensa dasar dengan kuat pada dek partisi internal Pulley Box.'
+    ],
+    safetyNote: 'Jaga tegangan V-belt tetap sesuai standar untuk memaksimalkan umur pakai Bearing NF410.'
+  },
+  dudukan_housing: {
+    name: 'Pulley Box & Rangka Skid Dasar',
+    drawingLabel: 'BOM #13 · Drum 316 T × Ø459 OD · dasar 470² · 2× skid siku L',
+    manualRef: '2D Assy Rotex #13 · Section A-A (316 / 340 / 85 / 47)',
+    summary:
+      'Drum silinder las material SS41 (tinggi 316 mm, OD Ø459 mm / ID Ø435 mm) dengan portal bukaan belt sisi +X hingga ke pelat dasar persegi 470×470×16 mm, dek partisi bearing internal tengah (85 mm di atas ujung poros), lubang bawah melingkar Ø115,7 mm, 4 kuping baut atas, serta 2 skid paralel siku L 50×50×6 di sisi bawah.',
+    specs: [
+      { label: 'Tinggi × OD Drum', value: '316,0 mm T × Ø459 mm OD' },
+      { label: 'Portal V-Belt', value: '280 L × 150 T (ke pelat dasar)' },
+      { label: 'Dek Internal', value: '85 mm di atas ujung bawah poros' },
+      { label: 'Pelat Dasar & Skid', value: '470×470×16 + 2× L 280×50' }
+    ],
+    maintenance: [
+      'Periksa sambungan las pada dinding silinder 316 mm, dek partisi tengah internal, pelat dasar 470×470, dan kedua skid siku L.',
+      'Jaga portal bukaan belt samping dan lubang bawah melingkar Ø115,7 mm tetap bebas dari debu batch/cullet.'
+    ],
+    safetyNote: 'Pastikan pelindung (guard) V-belt eksternal terpasang aman sebelum menyalakan motor.'
+  },
+  pulley_driven: {
+    name: 'Driven V-Belt Pulley (Ø277,62)',
+    drawingLabel: 'BOM #14 · OD Ø277,62 mm · 5 alur V-belt · celah bawah 47 mm',
+    manualRef: '2D Assy Rotex #14 · Section A-A (Ø277.62 / 47)',
+    summary:
+      'Puli penggerak V-belt 5 alur dengan diameter luar presisi Ø277,62 mm dan badan cor cekung asimetris, duduk pada tingkat poros bawah Ø24,63 mm di dalam ruang bawah dengan celah 47,0 mm di atas pelat dasar.',
+    specs: [
+      { label: 'Diameter Luar', value: 'Ø277,62 mm (5× Alur V)' },
+      { label: 'Celah ke Dasar', value: '47,0 mm di atas pelat dasar' },
+      { label: 'Lubang Hub', value: 'Ø24,63 mm + Pasak Paralel' },
+      { label: 'Lebar Rim', value: '101,0 mm (Y = 63..164)' }
+    ],
+    maintenance: [
+      'Periksa seluruh 5 alur V-belt melalui portal silinder terbuka 280 mm terhadap keausan dinding alur.',
+      'Pastikan kelurusan bidang puli dalam toleransi 1,0 mm sepanjang bentangan belt.'
+    ],
+    safetyNote: 'Lakukan Lock-Out Tag-Out (LOTO) motor penggerak sebelum menjangkau melalui portal belt.'
+  },
+  stopper_pulley: {
+    name: 'Pelat Stopper Pulley & Baut Ulir Kiri',
+    drawingLabel: 'BOM #15 · Mangkuk bertingkat + baut stopper Ulir Kiri (via lubang Ø115,7)',
+    manualRef: '2D Assy Rotex #15 · Section A-A (Ulir Kiri / LH)',
+    summary:
+      'Pelat penahan puli melingkar bertingkat (OD Ø68,1 mm) dan baut pengunci tengah berulir KIRI yang mengikat ujung bawah Poros Penggerak Utama Modifikasi, dapat diakses dari bawah melalui lubang dasar melingkar Ø115,7 mm di antara kedua skid siku L.',
+    specs: [
+      { label: 'Ulir Tengah', value: 'ULIR KIRI (Left-Hand Thread)' },
+      { label: 'Pelat Stopper', value: 'Mangkuk bertingkat Ø68,1 mm' },
+      { label: 'Akses Bawah', value: 'Melalui lubang bulat Ø115,7 mm' }
+    ],
+    maintenance: [
+      'PERHATIAN: Baut stopper tengah menggunakan ULIR KIRI — putar SEARAH JARUM JAM (dilihat dari bawah) untuk MELONGGARKAN.',
+      'Periksa dudukan pelat stopper melalui bukaan dasar melingkar Ø115,7 mm.'
+    ],
+    safetyNote: 'Beri label arah Ulir Kiri secara jelas sebelum memutar kunci dari sisi bawah.'
+  }
+};
+
+export function getLocalizedPart(part: PartSpec, lang: Lang): PartSpec {
+  if (lang === 'en') return part;
+  const loc = ROTEX_PARTS_ID[part.id];
+  if (!loc) return part;
+  return {
+    ...part,
+    name: loc.name,
+    drawingLabel: loc.drawingLabel,
+    manualRef: loc.manualRef,
+    summary: loc.summary,
+    specs: loc.specs,
+    maintenance: loc.maintenance,
+    safetyNote: loc.safetyNote
+  };
+}

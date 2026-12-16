@@ -1,3 +1,5 @@
+import type { Lang } from '../i18n';
+
 export type PartId =
   | 'tank_frame'
   | 'wear_floor'
@@ -55,6 +57,18 @@ export const CATEGORY_LABELS: Record<PartCategory, string> = {
   drive: 'Drive & Transmission',
   discharge: 'Discharge & Hydraulics'
 };
+
+export const CATEGORY_LABELS_ID: Record<PartCategory, string> = {
+  tank: 'Tangki Pencampur & Pelapis Aus',
+  hood: 'Tudung Pelindung & Keselamatan',
+  rotor: 'Rotor & Alat Pencampur',
+  drive: 'Penggerak & Transmisi',
+  discharge: 'Pembuangan & Hidraulik'
+};
+
+export function getCategoryLabel(category: PartCategory, lang: Lang): string {
+  return lang === 'id' ? CATEGORY_LABELS_ID[category] : CATEGORY_LABELS[category];
+}
 
 export const MIXER_PARTS: PartSpec[] = [
   {
@@ -618,3 +632,460 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
       'Sec. 13.2.2 (Fig. 68): The separate hydraulic unit carries its own tank, vertical motor, filter, Cetop valve, PRV, gauge, and hand pump.'
   }
 ];
+
+interface PartTranslation {
+  name: string;
+  manualRef: string;
+  summary: string;
+  specs: Array<{ label: string; value: string }>;
+  maintenance: string[];
+  safetyNote: string;
+}
+
+const PARTS_ID: Record<PartId, PartTranslation> = {
+  tank_frame: {
+    name: 'Tangki Pencampur & Rangka Kotak',
+    manualRef: 'Bag. 3.2, 4.3.1 · Gbr. 25, Gbr. 26 #2, Gbr. 60 #1',
+    summary:
+      'Palung cincin pelat baja stasioner dengan lantai datar sepenuhnya untuk pembuangan cepat tanpa sisa, terintegrasi pada dudukan gelagar kotak pusat las dengan pelindung miring di bagian bawah.',
+    specs: [
+      { label: 'Model', value: 'TEKA THZ 4500 A' },
+      { label: 'Pengisian Maks.', value: '4.500 L (~7.200 kg)' },
+      { label: 'Keluaran Beton', value: '3,0 m³ / batch' },
+      { label: 'Diameter Panci', value: '3.460 mm' },
+      { label: 'Berat Kering', value: '~10.300 kg' }
+    ],
+    maintenance: [
+      'Jaga pelat nama (Nameplate) pada dinding luar tetap bersih dan terbaca; pengoperasian tanpa pelat nama dilarang.',
+      'Kencangkan kembali baut struktural M6–M30 kelas 8.8+ yang terlihat sesuai torsi spesifikasi (M20 = 280 Nm, M24 = 480 Nm).',
+      'Bilas sisa beton setiap hari dan biarkan pintu pembuangan terbuka setelah giliran kerja berakhir.'
+    ],
+    safetyNote:
+      'Putar sakelar pemutus utama ke posisi "0" dan lakukan penguncian (LOTO) sebelum memasuki panci atau menyervis komponen bagian bawah.'
+  },
+  wear_floor: {
+    name: 'Segmen Pelapis Aus Lantai',
+    manualRef: 'Bag. 10.1.7, 10.1.7.2 · Gbr. 52, Gbr. 53 #3–4',
+    summary:
+      'Ubin pelapis aus lantai tersegmentasi yang dapat diganti dari besi cor dingin (chill-cast) atau baja Hardox, dipasang dengan baut kepala benam dan bibir aus menonjol di sisi bukaan pembuangan.',
+    specs: [
+      { label: 'Material', value: 'Besi Cor Dingin / Hardox' },
+      { label: 'Pengikatan', value: 'Baut kepala benam & mur' },
+      { label: 'Batas Aus', value: 'Kepala baut rata permukaan' },
+      { label: 'Celah Sudu', value: '1–2 mm sejajar' }
+    ],
+    maintenance: [
+      'Periksa setiap hari kerja terhadap pengelupasan atau kepala sekrup benam yang aus (Gbr. 52 "Schleißgrenze").',
+      'Segera ganti begitu pelat aus terkikis rata dengan kepala sekrup benam.',
+      'Mulai pembongkaran dan penyetelan ulang dari kedua sisi pintu geser pembuangan.'
+    ],
+    safetyNote:
+      'Jangan pernah mengoperasikan mesin dengan segmen pelapis lantai yang longgar atau menonjol—sudu dapat tersangkut dan pecah.'
+  },
+  wear_walls: {
+    name: 'Pelapis Aus Dinding Luar & Dalam',
+    manualRef: 'Bag. 10.1.7.1, 10.1.7.3 · Gbr. 53 #1–2',
+    summary:
+      'Pelapis abrasi lengkung yang dapat diganti untuk melindungi dinding silinder luar panci (segmen berbaut) dan silinder inti rotor pusat (busur baja las titik).',
+    specs: [
+      { label: 'Dinding Luar', value: '16 busur cor/baja berbaut' },
+      { label: 'Inti Dalam', value: '8 busur baja las titik' },
+      { label: 'Celah Pengerik', value: 'Jarak dinding 1–2 mm' }
+    ],
+    maintenance: [
+      'Periksa setiap hari terhadap keausan tembus dan pastikan tidak ada undakan pada sambungan vertikal.',
+      'Segmen luar: lepas baut dari dinding luar panci dan pasang rata.',
+      'Segmen dalam: gerinda las titik lama, jepit rata ke cincin pusat, lalu las titik kembali.'
+    ],
+    safetyNote:
+      'Hilangkan setiap perbedaan ketinggian tepi antar pelapis dinding sebelum menjalankan pengerik dinding.'
+  },
+  hood_fixed: {
+    name: 'Tudung Pelindung Tetap & Cincin Air',
+    manualRef: 'Bag. 4.3.2, 13.1, 13.3 · Gbr. 26 #6, Gbr. 65, Gbr. 69',
+    summary:
+      'Tudung baja kerucut kedap debu stasioner dengan dek atas datar tanpa halangan, leher flensa pemasukan agregat/ventilasi, serta pipa cincin dosis air melingkar di bagian dalam dengan 12 nosel semprot kuningan.',
+    specs: [
+      { label: 'Profil', value: 'Kerucut terpancung kedap debu' },
+      { label: 'Leher Atas', value: 'Inlet flensa & ventilasi debu' },
+      { label: 'Dosis Air', value: 'Cincin internal + 12 nosel' }
+    ],
+    maintenance: [
+      'Sambungkan pasokan air bersih lokasi menggunakan selang fleksibel untuk meredam getaran.',
+      'Periksa nosel air secara berkala terhadap kerak agar pembasahan adonan tetap merata.',
+      'Jaga leher ventilasi debu dan kantong filter udara opsional bebas dari sumbatan.'
+    ],
+    safetyNote:
+      'Jangan pernah membuka penutup tudung saat injeksi uap panas atau pembersihan bertekanan tinggi sedang aktif.'
+  },
+  folding_segment: {
+    name: 'Segmen Lipat, Derek & Interlock',
+    manualRef: 'Bag. 2.12.1, 2.13.1 · Gbr. 19–21, Gbr. 26 #3',
+    summary:
+      'Penutup pembersihan dan servis berengsel tipe gullwing yang diangkat melalui derek tangan di sisi samping, diamankan dalam posisi terbuka dengan rantai pengaman baja, dan dipantau oleh sakelar pemutus keselamatan listrik.',
+    specs: [
+      { label: 'Alat Angkat', value: 'Derek samping + rantai pengaman' },
+      { label: 'Kunci Keliling', value: 'Pengunci cepat & braket' },
+      { label: 'Sirkuit Aman', value: 'Interlock memutus motor >3°' }
+    ],
+    maintenance: [
+      'Uji sakelar interlock keselamatan setiap minggu—membuka penutup harus langsung memutus daya penggerak.',
+      'Bersihkan debu semen yang mengeras dari engsel dan kait pengunci, lalu lumasi pinnya.',
+      'Tekan tombol konfirmasi pada panel kontrol setelah menutup sebelum menyalakan kembali.'
+    ],
+    safetyNote:
+      'BAHAYA: Selalu kaitkan rantai pengaman ke kuping penahan saat dibuka untuk mencegah tudung terjatuh!'
+  },
+  inspection_flap: {
+    name: 'Palka Inspeksi & Kisi Pelindung',
+    manualRef: 'Bag. 2.13.2 · Gbr. 22, Gbr. 26 #4',
+    summary:
+      'Palka pengamat berengsel rata pada lereng kerucut tudung yang memungkinkan pengamatan visual adonan secara aman melalui kisi pelindung kawat baja yang dibaut permanen.',
+    specs: [
+      { label: 'Pelindung Aman', value: 'Kisi kawat baja berbaut' },
+      { label: 'Pemasangan', value: 'Rata pada lereng tudung lipat' },
+      { label: 'APD Operator', value: 'Wajib kacamata pelindung' }
+    ],
+    maintenance: [
+      'Pastikan keempat baut pemasangan kisi pelindung kencang sebelum setiap giliran kerja.',
+      'Jaga gasket palka dan pin engsel bersih dari tumpukan mortar.'
+    ],
+    safetyNote:
+      'PERHATIAN: Jangan pernah melepas baut kisi kawat pelindung atau memasukkan batang ke dalamnya saat mixer beroperasi!'
+  },
+  rotor_hub: {
+    name: 'Rotor Pusat & Pengaturan Pegas',
+    manualRef: 'Bag. 4.3.4, 7.7.1, 10.1.1, 13.4 · Gbr. 42, 48, 50, 70',
+    summary:
+      'Menara rotor pusat fabrikasi berat yang menampung pegas koil prabeban 210 mm, cincin penyetel, bushing bantalan lengan perunggu, reservoir gemuk pusat progresif, dan penutup debu kerucut.',
+    specs: [
+      { label: 'Prabeban Pegas', value: 'Panjang koil 210 mm' },
+      { label: 'Bantalan Lengan', value: 'Bushing berpelumas + segel' },
+      { label: 'Pelumasan', value: 'Setiap 50 jam (KP 2 K-30)' },
+      { label: 'Pelumas Pusat', value: 'Pompa progresif (Gbr. 70)' }
+    ],
+    maintenance: [
+      'Lumasi bantalan lengan setiap 50 jam operasi dengan gemuk litium KP 2 K-30.',
+      'Lumasi ulang bibir kontak penutup rotor kerucut dan periksa segel debu karetnya.',
+      'Ganti bushing bantalan lengan dan cincin segel pengerik setiap kali lengan dilepas.'
+    ],
+    safetyNote:
+      'Kendurkan sekrup prabeban pegas secara bertahap sebelum mencabut baut pasak atau lengan pencampur atas.'
+  },
+  mixing_arms: {
+    name: 'Lengan Pencampur Berpegas & Selongsong',
+    manualRef: 'Bag. 7.7.1, 10.1.1–10.1.3, 10.1.7.5 · Gbr. 48, 49, 55',
+    summary:
+      'Tujuh lengan tempa dua bagian bersusun (lengan atas horizontal + tangkai bawah berbaut) yang menyapu seluruh jalur melingkar, dilindungi dari abrasi agregat oleh selongsong aus PUR berwarna kuning amber.',
+    specs: [
+      { label: 'Tata Letak', value: '7 zona radial bersusun' },
+      { label: 'Sambungan', value: 'Klem berbaut + pelat penahan' },
+      { label: 'Torsi Awal', value: 'Kencangkan ulang setelah 5 jam' },
+      { label: 'Pelindung Tangkai', value: 'Selongsong aus PUR berkontur' }
+    ],
+    maintenance: [
+      'KRITIS: Kencangkan kembali baut klem lengan atas-ke-bawah setelah 5 jam operasi pertama.',
+      'Setel posisi vertikal lengan melalui sekrup penyetel #4 dan jalur radial melalui baut pasak #3.',
+      'Tekan selongsong aus PUR pengganti pada tangkai bawah dan kunci penahan belakang.'
+    ],
+    safetyNote:
+      'Kelonggaran baut yang tidak diperiksa setelah 5 jam operasi awal berisiko menyebabkan benturan sudu dengan pelat lantai.'
+  },
+  mixing_paddles: {
+    name: 'Sudu Pencampur Cor Keras',
+    manualRef: 'Bag. 4.3.4, 7.7.1, 10.1.6 · Gbr. 26 #1, Gbr. 42 #2, Gbr. 51',
+    summary:
+      'Bilah bajak cekung cor dingin W4 / berlapis karbida yang dipasang dengan baut kepala-T dan bantalan kertas perantara basah pada sudut berselang-seling untuk menghasilkan aliran 3D intensif.',
+    specs: [
+      { label: 'Paduan', value: 'Cor Keras W4 / Opsi Karbida' },
+      { label: 'Celah Lantai', value: 'Jarak sejajar 1–2 mm' },
+      { label: 'Pengikat', value: 'Baut kepala-T + lapisan kertas' }
+    ],
+    maintenance: [
+      'Periksa semua sudu setiap hari terhadap keausan atau retak tepi; segera ganti bilah yang aus.',
+      'Pasang bantalan kertas perantara yang dibasahi air di antara kaki lengan dan sudu baru.',
+      'Setel lubang slot ke celah lantai 1–2 mm dan kencangkan kembali mur setelah 5 jam operasi.'
+    ],
+    safetyNote:
+      'Putar rotor perlahan (jog) setelah penyetelan dengan pintu pembuangan tertutup maupun terbuka untuk memastikan jarak bebas.'
+  },
+  wall_scrapers: {
+    name: 'Pengerik Dinding Luar & Dalam',
+    manualRef: 'Bag. 7.7.1, 10.1.2 · Gbr. 43, Gbr. 48 #1',
+    summary:
+      'Lengan pengerik luar berbentuk bumerang dan bilah pengerik inti dalam yang membersihkan mortar dari pelapis dinding vertikal serta mengarahkan adonan ke aliran pembuangan.',
+    specs: [
+      { label: 'Celah Dinding Luar', value: '1–2 mm sepanjang sapuan 360°' },
+      { label: 'Celah Dinding Dalam', value: '1–2 mm dari pelapis inti' },
+      { label: 'Interval Cek', value: 'Pemeriksaan visual & celah harian' }
+    ],
+    maintenance: [
+      'Setel jarak bebas 1–2 mm pada beberapa sudut putar rotor untuk mengantisipasi toleransi dinding.',
+      'Periksa keausan bilah setiap hari dan kencangkan ulang klem dudukan beralur.'
+    ],
+    safetyNote:
+      'Kunci sakelar daya utama (LOTO) sebelum memasuki atau menjangkau ke dalam palung untuk menyetel pengerik.'
+  },
+  drive_motor: {
+    name: 'Motor Penggerak Utama (110 kW)',
+    manualRef: 'Bag. 4.3.3, 4.3.3.1, 7.2 · Gbr. 26 #9, Gbr. 27 #1, Gbr. 38',
+    summary:
+      'Motor listrik TEFC IEC 315M/L 110 kW dudukan kaki horizontal skala penuh pada sadel baja kantilever di samping panci, dilindungi termistor belitan PTC DIN 44081/44082 seri.',
+    specs: [
+      { label: 'Daya Nominal', value: '110 kW (THZ 4500 A)' },
+      { label: 'Sensor Termal', value: 'PTC DIN 44081 (≤2,5 V DC)' },
+      { label: 'Gemuk Bantalan', value: 'Sabun litium KP 2 K-30' }
+    ],
+    maintenance: [
+      'Pastikan arah putaran motor sesuai stiker panah kuning sebelum komisioning.',
+      'Jangan pernah memberikan tegangan eksternal (>2,5 V batas uji) pada kabel termistor PTC.',
+      'Jaga sirip pendingin stator tetap bersih dan lindungi kotak listrik sebelum pencucian.'
+    ],
+    safetyNote:
+      'Setelah berhenti darurat saat berbeban, keluarkan sebagian beton melalui pompa tangan sebelum menyalakan ulang.'
+  },
+  fluid_coupling: {
+    name: 'Kopling Turbo Voith & Sensor Kecepatan',
+    manualRef: 'Bag. 2.13.5, 4.3.3.3–4 · Gbr. 27 #2–3, Gbr. 28',
+    summary:
+      'Kopling fluida hidrodinamik opsional Voith TVV / TVVS dengan ruang tunda cincin bertingkat untuk start halus bebas hentakan pada beban penuh 4.500 L, dilengkapi sumbat lebur dan sensor kecepatan induktif.',
+    specs: [
+      { label: 'Tipe Model', value: 'Voith TVV / TVVS Hidrodinamik' },
+      { label: 'Ruang Tunda', value: 'Soft-start cincin bertingkat' },
+      { label: 'Perangkat Aman', value: 'Sumbat lebur + sensor induktif' }
+    ],
+    maintenance: [
+      'Pastikan celah sensor kecepatan/termal induktif tepat agar selip atau panas berlebih langsung memutus kontroler.',
+      'Periksa pelindung kopling berlubang serta cek isi oli Voith dan sumbat lebur sesuai jadwal.'
+    ],
+    safetyNote:
+      'Jangan pernah menjalankan rangkaian penggerak saat rumah pelindung kopling fluida dilepas.'
+  },
+  cardan_shaft: {
+    name: 'Poros Kardan & Pelindung Ayun',
+    manualRef: 'Bag. 2.13.4, 4.3.3.2, 10.3 · Gbr. 24, Gbr. 26 #10, Gbr. 27 #4–5',
+    summary:
+      'Poros penggerak sambungan universal ganda (double U-joint) yang menyalurkan torsi dari motor/kopling turbo ke pinion masukan girboks pusat di dalam kotak pelat baja berpintu pelumasan bawah berengsel.',
+    specs: [
+      { label: 'Tipe Sambungan', value: 'U-joint ganda + spline geser' },
+      { label: 'Perlindungan', value: 'Kotak lipat dgn pintu bawah ayun' },
+      { label: 'Pelumasan', value: 'Setiap 50 jam (KP 2 K-30)' }
+    ],
+    maintenance: [
+      'Isolasi dan kunci daya (LOTO), lalu ayunkan terbuka pelat bawah berengsel kotak pelindung.',
+      'Lumasi kedua nipel silang U-joint setiap 50 jam operasi dengan gemuk KP 2 K-30.',
+      'Kaitkan dan baut penutup bawah dengan kencang sebelum memulihkan daya.'
+    ],
+    safetyNote:
+      'BAHAYA: Poros berputar kecepatan tinggi—jangan pernah membuka atau menjalankan mesin saat pelindung bawah tidak terkunci!'
+  },
+  transmission: {
+    name: 'Transmisi Pusat, Ventilasi & Dipstick',
+    manualRef: 'Bag. 7.5, 7.6, 10.2.1–2 · Gbr. 26 #11, 40, 41, 60–61',
+    summary:
+      'Girboks bevel-planetary pusat ringkas yang terpasang di dalam ruang rangka bawah melingkar, dilengkapi kipas pendingin masukan, nosel ventilasi kuningan permanen, sumbat kuras, dan dipstick oli di sisi samping.',
+    specs: [
+      { label: 'Volume Oli', value: '67 liter (THZ 4500 A)' },
+      { label: 'Kelas Oli', value: 'CLP 220 / SAE 85W-90' },
+      { label: 'Ganti Oli', value: '100 jam pertama, lalu tiap 1.500 jam' },
+      { label: 'Cek Level', value: 'Harian melalui dipstick samping' }
+    ],
+    maintenance: [
+      'SEBELUM START AWAL: Lepas tutup karet pada nosel ventilasi kuningan (Gbr. 40) dan buka 2 putaran secara permanen!',
+      'Periksa level oli setiap hari saat mesin diam melalui dipstick oli di sisi samping (Gbr. 60 #7).',
+      'Ganti 67 L oli dan filter pada 100 jam pertama lalu setiap 1.500 jam; jangan mencampur kelas oli atau membilas.'
+    ],
+    safetyNote:
+      'Biarkan oli girboks mendingin sebelum dikuras; pastikan nosel ventilasi selalu terbuka saat beroperasi.'
+  },
+  discharge_slide: {
+    name: 'Pintu Geser Putar & Penggerak Ayun',
+    manualRef: 'Bag. 4.3.5, 7.7.2–3, 10.2.5 · Gbr. 26 #8, 44–46, 54, 64',
+    summary:
+      'Pintu lantai berporos rata di sudut dinding luar palung: saat tertutup, tutup besi cor kerasnya sejajar sempurna dengan pelapis lantai; saat membuka, penggerak ayun hidraulik vertikal mengayunkannya keluar melalui celah rendah dinding panci ke dalam pelindung pembuangan.',
+    specs: [
+      { label: 'Sudut Bukaan', value: '0° tertutup · 30°–120° terbuka' },
+      { label: 'Tinggi Tutup', value: 'Rata pelapis lantai (Bag. 7.7.3)' },
+      { label: 'Torsi Klem M24', value: '510 Nm (SW 36, Bag. 7.7.3)' },
+      { label: 'Pelumasan Ayun', value: 'Gemuk harian (KP 2 K-30)' }
+    ],
+    maintenance: [
+      'Lumasi penggerak ayun pembuangan setiap hari melalui saluran pelumasan tembaganya.',
+      'Buang udara melalui dua sekrup ventilasi kuningan atas (Gbr. 64 #1) setelah penggantian oli.',
+      'Ratakan pintu dengan pelat lantai memakai sekrup bawah A/F 12; kencangkan mur M24 ke 510 Nm.'
+    ],
+    safetyNote:
+      'BAHAYA: Risiko terjepit/terpotong berat—kunci sakelar utama sebelum menyetel pintu atau segel.'
+  },
+  discharge_protector: {
+    name: 'Pelindung Pembuangan & Sakelar Batas',
+    manualRef: 'Bag. 2.13.3, 7.3, 7.7.2 · Gbr. 23, Gbr. 26 #7, 39, 44–45',
+    summary:
+      'Pelindung baja berbentuk huruf D yang ringkas untuk menutup busur ayunan keluar pintu geser pembuangan, menampung leher cincin pembuangan serta 3 sakelar batas yang dapat disetel (Tertutup, Sebagian, Terbuka).',
+    specs: [
+      { label: 'Sensor Posisi', value: 'Tertutup · Sebagian · Penuh' },
+      { label: 'Rentang Sebagian', value: 'Braket stepless 30°–120°' },
+      { label: 'Uji Fungsi', value: 'Pengujian sakelar mingguan' }
+    ],
+    maintenance: [
+      'Setel sakelar batas agar pintu melambat halus tanpa membentur stopper mekanis.',
+      'Verifikasi sinyal sakelar Tertutup, Sebagian, dan Terbuka setiap minggu di meja kontrol pabrik.'
+    ],
+    safetyNote:
+      'Mengoperasikan mixer tanpa pelindung pembuangan terpasang dilarang keras!'
+  },
+  hydraulics_integrated: {
+    name: 'Pompa Roda Gigi PTO, Filter & Pompa Manual',
+    manualRef: 'Bag. 4.3.5, 9.3, 10.2.2–4 · Gbr. 47, 60–63',
+    summary:
+      'Sirkuit hidraulik oli bersama standar THZ 4500 A: pompa roda gigi penggerak girboks, filter isap tabung, katup solenoida Cetop 100 bar + katup pelepas tekanan (PRV), serta pompa tangan darurat bertuas.',
+    specs: [
+      { label: 'Tekanan Sistem', value: '100 bar (maks. 125 bar)' },
+      { label: 'Port Manometer', value: 'G ¼" pada pelat dasar katup' },
+      { label: 'Buka Saat Mati Listrik', value: 'Tahan pin koil + pompa tuas' }
+    ],
+    maintenance: [
+      'Pastikan tekanan kerja 100 bar setiap 200 jam; atur pada sekrup PRV kuningan.',
+      'Ganti elemen filter tabung & segel (Gbr. 62) pada 100 jam pertama lalu tiap 1.500 jam.',
+      'Pembuangan darurat (Gbr. 47): tekan pin override solenoida sambil memompa tuas tangan.'
+    ],
+    safetyNote:
+      'Bebaskan tekanan hidraulik dan biarkan oli dingin sebelum membuka tutup rumah filter.'
+  },
+  separate_hydraulic_unit: {
+    name: 'Unit Hidraulik Terpisah (Opsi Gbr. 68)',
+    manualRef: 'Bag. 4.3.5, 13.2 · Gbr. 26 #12, Gbr. 67–68',
+    summary:
+      'Unit tenaga hidraulik independen opsional yang terpasang di bawah overhang panci pada braket-L (#3): tangki oli dengan kaca pengamat (#8), motor pompa listrik vertikal (#4), filter balik + indikator sumbat (#6, #9), katup Cetop (#10), PRV (#11), manometer 0–160 bar (#2), dan pompa tangan (#12).',
+    specs: [
+      { label: 'Spesifikasi Fluida', value: 'Oli HLP 68 / HLP 100' },
+      { label: 'Interval Servis', value: '100 jam pertama, lalu 1.500 jam' },
+      { label: 'Tata Letak Pompa', value: 'Motor TEFC vertikal di atas tangki' },
+      { label: 'Indikator', value: 'Manometer 0–160 bar + kaca intip' }
+    ],
+    maintenance: [
+      'Periksa kaca pengamat level oli depan (#8) setiap hari dan cek indikator sumbat filter hijau (#9).',
+      'Biarkan sumbat sekrup buta samping (#5) tertutup secara permanen.',
+      'Ganti oli hidraulik HLP 68/100 pada 100 jam operasi pertama, lalu setiap 1.500 jam.'
+    ],
+    safetyNote:
+      'Periksa selang tekanan tinggi ganda (#1) secara rutin terhadap abrasi, kebocoran, atau kerusakan fitting.'
+  }
+};
+
+const QUIZ_QUESTIONS_ID: Record<
+  string,
+  { prompt: string; hint: string; explanation: string }
+> = {
+  q1: {
+    prompt:
+      'Listrik padam saat 3,0 m³ beton aduk masih di dalam panci. Rakitan mana yang memuat pin override solenoida dan tuas pompa tangan manual untuk membuka pintu pembuangan?',
+    hint: 'Periksa blok katup hidraulik PTO dan pompa tangan di samping girboks pusat.',
+    explanation:
+      'Bag. 9.3 (Gbr. 47): Tahan baut kontrol solenoida kiri/kanan sambil memompa tuas tangan manual terintegrasi untuk membuka pembuangan.'
+  },
+  q2: {
+    prompt:
+      'Sebelum pengoperasian awal, Anda harus melepas tutup karet dari nosel kuningan dan memutarnya terbuka ~2 putaran secara permanen. Klik rakitan tersebut.',
+    hint: 'Periksa girboks bevel-planetary pusat di dalam ruang rangka bawah.',
+    explanation:
+      'Bag. 7.5 (Gbr. 40): Tutup karet nosel ventilasi transmisi pusat harus dilepas dan dibuka ~2 putaran secara permanen.'
+  },
+  q3: {
+    prompt:
+      'Saat inspeksi harian panci, kepala sekrup benam sudah rata dengan pelat logam ("Schleißgrenze"). Komponen aus mana yang harus segera diganti?',
+    hint: 'Buka tudung dan periksa pelat ubin yang melapisi dasar palung datar.',
+    explanation:
+      'Bag. 10.1.7 (Gbr. 52): Ketika kepala baut benam sejajar rata dengan pelapis aus lantai, batas keausan telah tercapai.'
+  },
+  q4: {
+    prompt:
+      'Dipasang dengan lapisan kertas basah dan disetel pada celah lantai sejajar 1–2 mm, baut kepala-T-nya harus dikencangkan ulang setelah 5 jam. Klik komponen tersebut.',
+    hint: 'Bilah bajak lengkung yang terpasang di bagian bawah ke-7 lengan pencampur.',
+    explanation:
+      'Bag. 7.7.1 & 10.1.6 (Gbr. 51): Sudu pencampur cor keras menggunakan bantalan kertas perantara dan baut kepala-T dengan celah lantai 1–2 mm.'
+  },
+  q5: {
+    prompt:
+      'Penutup berengsel mana yang harus dikunci terbuka dengan rantai pengaman dan langsung memutus daya motor penggerak 110 kW melalui sakelar interlock saat diangkat?',
+    hint: 'Penutup servis gullwing besar di bagian depan tudung pelindung.',
+    explanation:
+      'Bag. 2.12.1 & 2.13.1 (Gbr. 19–21): Segmen lipat menggunakan derek manual, kuping rantai pengaman, dan sakelar interlock keselamatan listrik.'
+  },
+  q6: {
+    prompt:
+      'Setiap 50 jam operasi Anda membuka pintu bawah terowongan pelat baja di kolong mixer untuk melumasi nipel silang U-joint dengan KP 2 K-30. Klik komponen tersebut.',
+    hint: 'Menghubungkan kopling turbo Voith ke poros masukan girboks pusat.',
+    explanation:
+      'Bag. 2.13.4 & 10.3 (Gbr. 24): Poros kardan berputar di dalam kotak pelindung berpintu bawah ayun dan memerlukan gemuk KP 2 K-30 tiap 50 jam.'
+  },
+  q7: {
+    prompt:
+      'Pelindung berbentuk D ringkas mana yang menampung sakelar posisi pembuangan Tertutup, Sebagian (30°–120°), dan Terbuka Penuh?',
+    hint: 'Lihat rumah melengkung di tepi bawah depan-kanan panci.',
+    explanation:
+      'Bag. 7.3 & 7.7.2 (Gbr. 39, 44–45): Pelindung pembuangan menutup busur ayunan pintu dan menampung 3 sakelar batas.'
+  },
+  q8: {
+    prompt:
+      'Untuk meratakan pintu pembuangan sejajar lantai panci, Anda mengendurkan 4 mur klem M24 (510 Nm) pada cincin jepit dan memutar dua sekrup A/F 12. Klik rakitan ini.',
+    hint: 'Pintu sektor putar dan silinder ayun hidraulik vertikal.',
+    explanation:
+      'Bag. 7.7.3 (Gbr. 46): Pintu geser putar terpasang pada penggerak ayun hidraulik dengan cincin jepit dan baut klem M24 bertorsi 510 Nm.'
+  },
+  q9: {
+    prompt:
+      'Menara berputar pusat mana yang berisi pegas koil prabeban 210 mm, bushing bantalan lengan perunggu, dan reservoir gemuk pusat progresif?',
+    hint: 'Terletak di pusat panci pencampur di bawah penutup debu rotor kerucut.',
+    explanation:
+      'Bag. 7.7.1 & 10.1.1 (Gbr. 42, 48, 70): Rumah rotor pusat menampung pegas 210 mm, bushing, dan unit pelumasan pusat.'
+  },
+  q10: {
+    prompt:
+      'Palka miring rata mana yang memungkinkan operator mengamati adonan saat mesin berjalan, dilindungi oleh kisi kawat baja berbaut permanen?',
+    hint: 'Terpasang rata pada lereng kanan-depan segmen tudung lipat.',
+    explanation:
+      'Bag. 2.13.2 (Gbr. 22): Palka inspeksi terbuka di atas kisi pengaman kawat baja yang dibaut permanen.'
+  },
+  q11: {
+    prompt:
+      'Komponen penggerak hidrodinamik mana yang memakai ruang tunda cincin bertingkat, sumbat lebur, dan sensor putaran induktif untuk start halus berbeban penuh?',
+    hint: 'Terpasang koaksial di antara motor penggerak 110 kW dan poros kardan.',
+    explanation:
+      'Bag. 4.3.3.3–4 (Gbr. 27–28): Kopling fluida turbo Voith memberikan start halus bebas hentakan dan perlindungan selip beban berlebih.'
+  },
+  q12: {
+    prompt:
+      'Identifikasi unit tenaga mandiri opsional (Gbr. 68) dengan motor pompa vertikal di atas tangki, kaca intip oli, indikator sumbat, dan manometer 0–160 bar.',
+    hint: 'Terpasang di bawah overhang depan bagian bawah pada braket baja bentuk-L.',
+    explanation:
+      'Bag. 13.2.2 (Gbr. 68): Unit hidraulik terpisah memiliki tangki sendiri, motor vertikal, filter, katup Cetop, PRV, manometer, dan pompa tangan.'
+  }
+};
+
+export function getLocalizedPart(part: PartSpec, lang: Lang): PartSpec {
+  if (lang === 'en') return part;
+  const tr = PARTS_ID[part.id];
+  if (!tr) return part;
+  return {
+    ...part,
+    name: tr.name,
+    manualRef: tr.manualRef,
+    summary: tr.summary,
+    specs: tr.specs,
+    maintenance: tr.maintenance,
+    safetyNote: tr.safetyNote
+  };
+}
+
+export function getLocalizedParts(lang: Lang): PartSpec[] {
+  return MIXER_PARTS.map((p) => getLocalizedPart(p, lang));
+}
+
+export function getLocalizedQuizQuestions(lang: Lang): QuizQuestion[] {
+  if (lang === 'en') return QUIZ_QUESTIONS;
+  return QUIZ_QUESTIONS.map((q) => {
+    const tr = QUIZ_QUESTIONS_ID[q.id];
+    return tr ? { ...q, ...tr } : q;
+  });
+}
