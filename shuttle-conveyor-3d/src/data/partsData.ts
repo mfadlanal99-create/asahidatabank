@@ -72,7 +72,7 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
     ],
     safetyNote: 'Apply 1-man-1-key LOTO on both 4.0 kW belt & 1.5 kW travel drives, try-start verify, and chock rail wheels before touching belt.',
     anchor: [0.4, 0.96, 0.0],
-    explodeOffset: [0, 0.42, 0],
+    explodeOffset: [0, 1.44, 0],
     cameraPose: { pos: [-2.6, 2.05, 3.0], target: [0.2, 0.9, 0] }
   },
   head_pulley: {
@@ -100,7 +100,7 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
     ],
     safetyNote: 'Keep nip-point guards closed during drive rotation tests.',
     anchor: [-3.0, 0.72, 0.56],
-    explodeOffset: [-0.35, 0, 0],
+    explodeOffset: [-0.88, 0.46, 0],
     cameraPose: { pos: [-4.45, 1.35, 1.55], target: [-3.0, 0.72, 0] }
   },
   tail_pulley: {
@@ -128,7 +128,7 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
     ],
     safetyNote: 'Release belt tension gradually when re-squaring tail pillow blocks.',
     anchor: [2.95, 0.72, 0.56],
-    explodeOffset: [0.35, 0, 0],
+    explodeOffset: [0.88, 0.46, 0],
     cameraPose: { pos: [4.55, 1.38, 1.45], target: [3.0, 0.75, 0] }
   },
   frame: {
@@ -157,7 +157,7 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
     ],
     safetyNote: 'Chock rail wheels before disconnecting travel brake or loosening structural bolts.',
     anchor: [-1.72, 1.48, -0.62],
-    explodeOffset: [0, -0.25, 0],
+    explodeOffset: [0, 0.52, -0.8],
     cameraPose: { pos: [-4.85, 2.75, 5.1], target: [0, 0.78, 0] }
   },
   skirtboard: {
@@ -185,7 +185,7 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
     ],
     safetyNote: 'Lock out upstream batch feeder gate before clearing clogged hopper throat.',
     anchor: [0.0, 1.65, 0.42],
-    explodeOffset: [0, 0.65, 0],
+    explodeOffset: [0, 1.4, 0],
     cameraPose: { pos: [-2.85, 2.65, 3.1], target: [0, 1.35, 0] }
   },
   carry_idlers: {
@@ -213,7 +213,7 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
     ],
     safetyNote: 'Never clear jammed idlers while conveyor belt is moving.',
     anchor: [-0.6, 0.88, 0.42],
-    explodeOffset: [0, 0.2, 0],
+    explodeOffset: [0, 0.66, 0],
     cameraPose: { pos: [1.35, 1.55, 1.65], target: [-0.4, 0.88, 0] }
   },
   return_rollers: {
@@ -241,7 +241,7 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
     ],
     safetyNote: 'Support return belt strand with a wooden wedge before unbolting roller brackets.',
     anchor: [-0.1, 0.46, 0.5],
-    explodeOffset: [0, -0.32, 0],
+    explodeOffset: [0, 0.2, 0],
     cameraPose: { pos: [-0.8, 0.55, 2.55], target: [-0.4, 0.45, 0] }
   },
   belt_motor: {
@@ -269,7 +269,7 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
     ],
     safetyNote: 'Reinstall yellow rotating-shaft guard before energizing drive contactor.',
     anchor: [-2.65, 0.72, -0.82],
-    explodeOffset: [0, 0, -0.45],
+    explodeOffset: [-0.88, 0.46, -0.68],
     cameraPose: { pos: [-3.95, 1.25, -2.55], target: [-2.65, 0.72, -0.55] }
   },
   travel_motor: {
@@ -296,8 +296,8 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
       'Clear dust from vertical motor fan cowl.'
     ],
     safetyNote: 'De-energize travel VFD and verify rail end bumpers before entering track pit.',
-    anchor: [-2.0, 0.55, -0.92],
-    explodeOffset: [0, 0, -0.45],
+    anchor: [-2.0, 0.46, -0.92],
+    explodeOffset: [0, 0.17, -0.92],
     cameraPose: { pos: [-3.4, 1.05, -2.45], target: [-2.0, 0.45, -0.6] }
   },
   wheels: {
@@ -325,7 +325,7 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
     ],
     safetyNote: 'Always place physical rail wheel chocks on both rails when servicing axles.',
     anchor: [2.0, 0.22, 0.74],
-    explodeOffset: [0, -0.35, 0],
+    explodeOffset: [0, 0.17, 0],
     cameraPose: { pos: [3.2, 0.55, 2.05], target: [2.0, 0.22, 0.74] }
   },
   rails: {
@@ -353,7 +353,7 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
     ],
     safetyNote: 'Maintain clear 500 mm walkway beside active shuttle travel rails.',
     anchor: [3.6, 0.08, 0.74],
-    explodeOffset: [0, -0.45, 0],
+    explodeOffset: [0, 0, 0.22],
     cameraPose: { pos: [4.6, 0.85, 2.35], target: [3.2, 0.08, 0.74] }
   },
   guides_trc: {
@@ -382,7 +382,7 @@ export const PARTS_SPEC: Record<PartId, PartSpec> = {
     ],
     safetyNote: 'Never tie or bypass pull-cord trip wires or TRC alignment switches.',
     anchor: [-2.26, 0.92, 0.56],
-    explodeOffset: [0, 0.35, 0.25],
+    explodeOffset: [0, 0.62, 0.38],
     cameraPose: { pos: [-1.15, 1.42, 2.25], target: [-2.26, 0.88, 0.45] }
   }
 };
@@ -431,10 +431,10 @@ export interface CameraPresetSpec {
 }
 
 export const CAMERA_PRESETS: CameraPresetSpec[] = [
-  { id: 'iso', label: 'Overview', pos: [-4.85, 2.75, 5.1], tgt: [0, 0.78, 0] },
-  { id: 'side', label: 'Side', pos: [0, 1.15, 7.2], tgt: [0, 0.78, 0] },
+  { id: 'iso', label: 'Overview', pos: [-6.75, 3.65, 7.65], tgt: [0.55, 1.12, 0] },
+  { id: 'side', label: 'Side', pos: [0.95, 1.55, 11.4], tgt: [0.95, 1.18, 0] },
   { id: 'section', label: 'Section', pos: [4.2, 0.88, 0.02], tgt: [0, 0.76, 0] },
-  { id: 'head', label: 'Head', pos: [-4.35, 1.15, 1.25], tgt: [-3.0, 0.72, 0] },
+  { id: 'head', label: 'Head', pos: [-5.15, 1.35, 2.05], tgt: [-3.15, 0.85, -0.25] },
   { id: 'tail', label: 'Tail', pos: [4.45, 1.32, 1.25], tgt: [3.0, 0.75, 0] },
   { id: 'underside', label: 'Under', pos: [-1.25, -1.45, 2.85], tgt: [-0.2, 0.45, 0] }
 ];

@@ -438,6 +438,10 @@ function smooth01(t: number): number {
   return c * c * (3 - 2 * c);
 }
 
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
 /**
  * High-realism, ultra-lightweight batched 3D Industrial Maintenance Technician
  * featuring full-length V-tapered ANSI Class-2 safety vest, natural clothed human anatomy,
@@ -488,6 +492,7 @@ export class MaintenanceWorkerRig {
   private readonly L_THIGH = 0.425;
   private readonly L_SHIN = 0.415;
   private readonly L_ANKLE_H = 0.080;
+  private readonly L_ANKLE_H_SOLE = 0.0807; // exact bottom of midsole capsule in footP local space
   private readonly HIP_HALF_W = 0.094;
 
   private readonly L_UPPER_ARM = 0.272;
@@ -520,8 +525,9 @@ export class MaintenanceWorkerRig {
   private smGripR = 0.22;
   private smWristL = 0;
   private smWristR = 0;
-  private smArmL: [number, number, number] = [0.07, 0.09, -0.22];
-  private smArmR: [number, number, number] = [0.07, -0.09, -0.22];
+  private locoFwdSign = 1;
+  private smArmL: [number, number, number] = [0.06, 0.14, -0.22];
+  private smArmR: [number, number, number] = [0.06, -0.14, -0.22];
   private smIkBlendL = 0;
   private smIkBlendR = 0;
   private readonly smHandWorldL = new THREE.Vector3();
@@ -544,8 +550,13 @@ export class MaintenanceWorkerRig {
   private readonly _m2 = new THREE.Matrix4();
   private readonly _mGroup = new THREE.Matrix4();
   private readonly _mThorax = new THREE.Matrix4();
+  private readonly _mThoraxInv = new THREE.Matrix4();
   private readonly _mClav = new THREE.Matrix4();
+  private readonly _mClavToThorax = new THREE.Matrix4();
   private readonly _mElbow = new THREE.Matrix4();
+  private readonly _v6 = new THREE.Vector3();
+  private readonly _clampedHandL = new THREE.Vector3();
+  private readonly _clampedHandR = new THREE.Vector3();
   private readonly _q1 = new THREE.Quaternion();
   private readonly _q2 = new THREE.Quaternion();
   private readonly _q3 = new THREE.Quaternion();
@@ -571,8 +582,8 @@ export class MaintenanceWorkerRig {
       map: isPartner ? tex.coverallSlateMap : tex.coverallNavyMap,
       bumpMap: tex.fabricBump,
       bumpScale: 0.0022,
-      roughness: 0.80,
-      metalness: 0.03
+      roughness: 0.88,
+      metalness: 0.02
     });
     const corduraPatchMat = new THREE.MeshStandardMaterial({
       color: isPartner ? 0x172230 : 0x121e30,
@@ -845,10 +856,10 @@ export class MaintenanceWorkerRig {
     shirtCollar.scale.set(1.0, 1.0, 0.92);
     shirtCollar.position.set(0, 0.322, -0.002);
 
-    // Full-Length Contoured ANSI Class-2 Safety Vest (extends from y = -0.105 right above belt up to shoulders y = +0.295!)
+    // Full-Length Contoured ANSI Class-2 Safety Vest (extends from y = -0.122 right above belt up to shoulders y = +0.298!)
     const vestShell = buildTorsoLathe(
       [
-        [-0.105, 0.166], // sits right above leather tool belt! (No cropped midriff!)
+        [-0.122, 0.165], // sits snugly above leather tool belt! (No cropped midriff!)
         [-0.02, 0.169],
         [0.08, 0.178],
         [0.18, 0.192], // athletic pectoral contour
@@ -864,12 +875,12 @@ export class MaintenanceWorkerRig {
       new THREE.BoxGeometry(0.044, 0.060, 0.005),
       new THREE.MeshStandardMaterial({ map: tex.badgeMap, roughness: 0.32 })
     );
-    badgeHolder.position.set(0.092, 0.188, 0.132);
-    badgeHolder.rotation.x = -0.10;
+    badgeHolder.position.set(0.092, 0.188, 0.120);
+    badgeHolder.rotation.set(-0.08, 0.45, 0);
 
     const shoulderMic = new THREE.Mesh(new THREE.BoxGeometry(0.030, 0.046, 0.020), strapMat);
-    shoulderMic.position.set(-0.102, 0.232, 0.118);
-    shoulderMic.rotation.z = 0.14;
+    shoulderMic.position.set(-0.100, 0.232, 0.114);
+    shoulderMic.rotation.set(-0.06, -0.45, 0.14);
 
     this.thoraxPivot.add(innerShirt, shoulderBridge, shirtCollar, vestShell, badgeHolder, shoulderMic);
 
@@ -877,7 +888,8 @@ export class MaintenanceWorkerRig {
       const shTapeTop = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.008, 0.094), hiVisTapeMat);
       shTapeTop.position.set(sx * 0.096, 0.300, -0.004);
       const vestPocket = new THREE.Mesh(new THREE.BoxGeometry(0.060, 0.076, 0.010), vestMat);
-      vestPocket.position.set(sx * 0.086, -0.015, 0.118);
+      vestPocket.position.set(sx * 0.086, -0.015, 0.105);
+      vestPocket.rotation.y = sx * 0.48;
       this.thoraxPivot.add(shTapeTop, vestPocket);
     });
     bakeRigidMeshes(this.thoraxPivot);
@@ -984,8 +996,33 @@ export class MaintenanceWorkerRig {
     helmetShell.rotation.x = -0.05;
     helmetShell.castShadow = true;
 
-    const vRidge = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.016, 0.175), helmetMat);
-    vRidge.position.set(0, hatY + 0.098, 0.0);
+    // Curved MSA V-Gard crown rib hugging the exact dome profile (no flat tab sticking out at front/back)
+    const ribShape = new THREE.Shape();
+    const ribSteps = 14;
+    const ribStart = Math.PI * 0.17;
+    const ribEnd = Math.PI * 0.83;
+    for (let i = 0; i <= ribSteps; i++) {
+      const f = i / ribSteps;
+      const a = ribStart + (ribEnd - ribStart) * f;
+      const crownH = 0.0065 * Math.sin(f * Math.PI);
+      const r = 0.1055 + crownH;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ribShape.moveTo(px, py);
+      else ribShape.lineTo(px, py);
+    }
+    for (let i = ribSteps; i >= 0; i--) {
+      const f = i / ribSteps;
+      const a = ribStart + (ribEnd - ribStart) * f;
+      ribShape.lineTo(Math.cos(a) * 0.097, Math.sin(a) * 0.097);
+    }
+    ribShape.closePath();
+    const vRidgeGeo = new THREE.ExtrudeGeometry(ribShape, { depth: 0.020, bevelEnabled: false });
+    vRidgeGeo.translate(0, 0, -0.010);
+    vRidgeGeo.rotateY(Math.PI / 2);
+    vRidgeGeo.scale(1, 0.96, 1.04);
+    const vRidge = new THREE.Mesh(vRidgeGeo, helmetMat);
+    vRidge.position.set(0, hatY, 0.002);
     vRidge.rotation.x = -0.05;
 
     const rainTrough = new THREE.Mesh(new THREE.TorusGeometry(0.107, 0.0055, 6, 22), helmetMat);
@@ -1039,9 +1076,9 @@ export class MaintenanceWorkerRig {
       shP.position.set(sideX * 0.122, 0.004, -0.004);
       clavP.add(shP);
 
-      const deltoidCap = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), coverallMat);
-      deltoidCap.scale.set(1.05, 1.06, 0.98);
-      deltoidCap.position.set(-sideX * 0.012, 0.008, 0);
+      const deltoidCap = new THREE.Mesh(new THREE.SphereGeometry(0.057, 12, 10), coverallMat);
+      deltoidCap.scale.set(1.02, 1.02, 0.98);
+      deltoidCap.position.set(-sideX * 0.008, 0.002, 0);
 
       const upperArm = buildContouredLimb(
         [
@@ -1111,15 +1148,16 @@ export class MaintenanceWorkerRig {
       });
       bakeRigidMeshes(finP, false, false);
 
-      thmP.position.set(-sideX * 0.033, -0.027, 0.010);
+      thmP.position.set(sideX * 0.033, -0.027, 0.010);
       wrP.add(thmP);
       const thumbProx = new THREE.Mesh(new THREE.CapsuleGeometry(0.0080, 0.023, 3, 6), gloveBackMat);
-      thumbProx.position.set(-sideX * 0.008, -0.015, 0.013);
-      thumbProx.rotation.z = -sideX * 0.42;
-      thumbProx.rotation.x = -0.40;
+      thumbProx.position.set(sideX * 0.005, -0.015, 0.013);
+      thumbProx.rotation.z = sideX * 0.26;
+      thumbProx.rotation.x = -0.38;
       const thumbTip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0070, 0.017, 3, 6), glovePalmMat);
-      thumbTip.position.set(-sideX * 0.006, -0.034, 0.025);
-      thumbTip.rotation.x = -0.65;
+      thumbTip.position.set(sideX * 0.004, -0.032, 0.026);
+      thumbTip.rotation.z = -sideX * 0.22;
+      thumbTip.rotation.x = -0.62;
       thmP.add(thumbProx, thumbTip);
       bakeRigidMeshes(thmP, false, false);
 
@@ -1150,103 +1188,146 @@ export class MaintenanceWorkerRig {
     );
 
     // ── 6. Batched High-Detail Millwright Tools ──
+    // All grips originate near z = -0.010 (zero protrusion back through the knuckles) and align along +Z
     const lotoGrp = new THREE.Group();
     const lockBody = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.060, 0.024), redMat);
-    lockBody.position.set(0, -0.01, 0.042);
+    lockBody.position.set(0, -0.01, 0.038);
     const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.0042, 6, 14, Math.PI), steelMat);
-    shackle.position.set(0, 0.024, 0.042);
+    shackle.position.set(0, 0.020, 0.038);
+    const tagZip = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.036, 6), strapMat);
+    tagZip.rotation.x = 0.25;
+    tagZip.position.set(0.004, -0.018, 0.050);
     const tagMesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.048, 0.078, 0.003),
       new THREE.MeshStandardMaterial({ map: tex.lotoTagMap, roughness: 0.6 })
     );
-    tagMesh.position.set(0.006, -0.062, 0.056);
-    tagMesh.rotation.z = 0.08;
-    lotoGrp.add(lockBody, shackle, tagMesh);
+    tagMesh.position.set(0.006, -0.060, 0.054);
+    tagMesh.rotation.z = 0.06;
+    lotoGrp.add(lockBody, shackle, tagZip, tagMesh);
 
     const wrenchGrp = new THREE.Group();
-    const knurledGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.015, 0.135, 12), redMat);
-    knurledGrip.rotation.x = Math.PI / 2;
-    knurledGrip.position.set(0, 0, 0.01);
-    const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.016, 0.018, 12), darkMetalMat);
+    const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.015, 0.014, 12), darkMetalMat);
     pommel.rotation.x = Math.PI / 2;
-    pommel.position.set(0, 0, -0.062);
-    const beamShaft = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.012, 0.25), steelMat);
-    beamShaft.position.set(0, 0, 0.19);
-    const pearHead = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.022, 16), steelMat);
+    pommel.position.set(0, 0, -0.012);
+    const knurledGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.0145, 0.014, 0.095, 12), redMat);
+    knurledGrip.rotation.x = Math.PI / 2;
+    knurledGrip.position.set(0, 0, 0.040);
+    const gripCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.0155, 0.015, 0.014, 12), darkMetalMat);
+    gripCollar.rotation.x = Math.PI / 2;
+    gripCollar.position.set(0, 0, 0.092);
+    const beamShaft = new THREE.Mesh(new THREE.BoxGeometry(0.017, 0.011, 0.220), steelMat);
+    beamShaft.position.set(0, 0, 0.205);
+    const pearHead = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.024, 0.022, 16), steelMat);
     pearHead.position.set(0, 0, 0.32);
+    const revSwitch = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.006, 0.018), darkMetalMat);
+    revSwitch.position.set(0, 0.014, 0.312);
     const impactSocket = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.052, 14), darkMetalMat);
     impactSocket.position.set(0, -0.032, 0.32);
-    wrenchGrp.add(knurledGrip, pommel, beamShaft, pearHead, impactSocket);
+    const socketRim = new THREE.Mesh(new THREE.CylinderGeometry(0.0225, 0.0225, 0.008, 14), steelMat);
+    socketRim.position.set(0, -0.010, 0.32);
+    wrenchGrp.add(pommel, knurledGrip, gripCollar, beamShaft, pearHead, revSwitch, impactSocket, socketRim);
     bakeRigidMeshes(wrenchGrp, false, false);
 
     const brushGrp = new THREE.Group();
-    const bHandle = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.016, 0.23), woodMat);
-    bHandle.position.set(0, 0, 0.095);
-    const bristles = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.028, 0.096), brassMat);
-    bristles.position.set(0, -0.018, 0.172);
-    brushGrp.add(bHandle, bristles);
+    const bHandle = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.016, 0.215), woodMat);
+    bHandle.position.set(0, 0, 0.112);
+    const bFerrule = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.010, 0.102), darkMetalMat);
+    bFerrule.position.set(0, -0.008, 0.174);
+    const bristles = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.024, 0.094), brassMat);
+    bristles.position.set(0, -0.021, 0.174);
+    brushGrp.add(bHandle, bFerrule, bristles);
+    bakeRigidMeshes(brushGrp, false, false);
 
     const slingGrp = new THREE.Group();
-    const slingEye = new THREE.Mesh(new THREE.TorusGeometry(0.030, 0.007, 6, 14), yellowMat);
-    slingEye.position.set(0, 0, 0.042);
-    slingGrp.add(slingEye);
+    const slingWeb = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.014, 0.024), yellowMat);
+    slingWeb.position.set(0, 0, 0.004);
+    const slingEye = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.007, 6, 14), yellowMat);
+    slingEye.position.set(0, 0, 0.028);
+    slingGrp.add(slingWeb, slingEye);
+    bakeRigidMeshes(slingGrp, false, false);
 
     const makeClipboard = (): THREE.Group => {
       const g = new THREE.Group();
+      // Seated snugly over the palm center (zero floating/waiter-tray protrusion);
+      // rotated 180 deg in Z so the clip is away from the chest and text reads right-side-up to the worker.
       const tiltGrp = new THREE.Group();
-      tiltGrp.rotation.x = -0.62;
-      tiltGrp.position.set(-0.02, 0.04, 0.095);
-      const board = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.27, 0.009), woodMat);
+      tiltGrp.position.set(0.0, -0.022, 0.022);
+      tiltGrp.rotation.x = -0.18;
+      const contentGrp = new THREE.Group();
+      contentGrp.rotation.z = Math.PI;
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.23, 0.008), woodMat);
       const sheet = new THREE.Mesh(
-        new THREE.BoxGeometry(0.178, 0.235, 0.003),
+        new THREE.BoxGeometry(0.164, 0.204, 0.003),
         new THREE.MeshStandardMaterial({ map: tex.clipboardMap, roughness: 0.85 })
       );
-      sheet.position.set(0, -0.004, 0.006);
-      const clipMetal = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.024, 0.012), steelMat);
-      clipMetal.position.set(0, 0.122, 0.011);
-      tiltGrp.add(board, sheet, clipMetal);
+      sheet.position.set(0, -0.004, 0.0065);
+      const clipMetal = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.020, 0.010), steelMat);
+      clipMetal.position.set(0, 0.105, 0.0115);
+      const clipBail = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.0022, 6, 10, Math.PI), darkMetalMat);
+      clipBail.position.set(0, 0.115, 0.0115);
+      contentGrp.add(board, sheet, clipMetal, clipBail);
+      tiltGrp.add(contentGrp);
       g.add(tiltGrp);
       return g;
     };
 
     const penGrp = new THREE.Group();
-    const penBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.005, 0.135, 8), strapMat);
+    const penBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.005, 0.120, 8), strapMat);
     penBarrel.rotation.x = Math.PI / 2;
-    penBarrel.position.set(0, 0, 0.035);
+    penBarrel.position.set(0, 0, 0.052);
+    const penClip = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.004, 0.032), steelMat);
+    penClip.position.set(0, 0.006, 0.022);
     const penTip = new THREE.Mesh(new THREE.ConeGeometry(0.005, 0.018, 8), redMat);
     penTip.rotation.x = Math.PI / 2;
-    penTip.position.set(0, 0, 0.11);
-    penGrp.add(penBarrel, penTip);
+    penTip.position.set(0, 0, 0.120);
+    penGrp.add(penBarrel, penClip, penTip);
+    bakeRigidMeshes(penGrp, false, false);
 
     const makeRag = (): THREE.Group => {
       const g = new THREE.Group();
-      const fold = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.022, 0.12), ragBlueMat);
-      fold.position.set(0, -0.015, 0.035);
-      fold.rotation.z = 0.12;
-      g.add(fold);
+      const fold1 = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.018, 0.105), ragBlueMat);
+      fold1.position.set(0, -0.012, 0.028);
+      fold1.rotation.set(0.08, 0, 0.12);
+      const fold2 = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.016, 0.085), ragBlueMat);
+      fold2.position.set(0.008, -0.024, 0.036);
+      fold2.rotation.set(-0.14, 0.16, -0.08);
+      g.add(fold1, fold2);
+      bakeRigidMeshes(g, false, false);
       return g;
     };
 
     const knifeGrp = new THREE.Group();
-    const kGrip = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.020, 0.135), yellowMat);
-    kGrip.position.set(0, 0, 0.025);
-    const kBolster = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.024, 0.022), darkMetalMat);
-    kBolster.position.set(0, 0, 0.102);
-    const kBlade = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.020, 0.056), steelMat);
-    kBlade.position.set(0, -0.002, 0.141);
-    knifeGrp.add(kGrip, kBolster, kBlade);
+    const kGrip = new THREE.Mesh(new THREE.BoxGeometry(0.021, 0.022, 0.118), yellowMat);
+    kGrip.position.set(0, 0, 0.048);
+    const kSlider = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.007, 0.022), redMat);
+    kSlider.position.set(0, 0.013, 0.088);
+    const kBolster = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.023, 0.018), darkMetalMat);
+    kBolster.position.set(0, 0, 0.114);
+    const kBlade = new THREE.Mesh(new THREE.BoxGeometry(0.0035, 0.019, 0.048), steelMat);
+    kBlade.position.set(0, -0.002, 0.144);
+    knifeGrp.add(kGrip, kSlider, kBolster, kBlade);
     bakeRigidMeshes(knifeGrp, false, false);
 
     const rollerGrp = new THREE.Group();
-    const rGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.012, 0.125, 10), woodMat);
+    const rGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.012, 0.104, 10), woodMat);
     rGrip.rotation.x = Math.PI / 2;
-    rGrip.position.set(0, 0, 0.02);
-    const rFork = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.014, 0.088), darkMetalMat);
-    rFork.position.set(0, 0, 0.12);
+    rGrip.position.set(0, 0, 0.044);
+    const rStem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.040, 8), darkMetalMat);
+    rStem.rotation.x = Math.PI / 2;
+    rStem.position.set(0, 0, 0.114);
+    const rCross = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.010, 0.010), darkMetalMat);
+    rCross.position.set(0, 0, 0.132);
+    const rForkL = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.010, 0.040), darkMetalMat);
+    rForkL.position.set(0.0285, 0, 0.151);
+    const rForkR = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.010, 0.040), darkMetalMat);
+    rForkR.position.set(-0.0285, 0, 0.151);
+    const rAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.066, 8), steelMat);
+    rAxle.rotation.z = Math.PI / 2;
+    rAxle.position.set(0, 0, 0.168);
     const rWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.046, 14), brassMat);
     rWheel.rotation.z = Math.PI / 2;
     rWheel.position.set(0, 0, 0.168);
-    rollerGrp.add(rGrip, rFork, rWheel);
+    rollerGrp.add(rGrip, rStem, rCross, rForkL, rForkR, rAxle, rWheel);
     bakeRigidMeshes(rollerGrp, false, false);
 
     this.toolsR = {
@@ -1359,7 +1440,41 @@ export class MaintenanceWorkerRig {
     footP.quaternion.copy(this._q1).multiply(this._q2);
   }
 
+  /**
+   * Pushes an arm point (in thorax local space) outside the vest/ribcage clearance envelope
+   * so wrists, elbows, and forearms never clip into the torso during cross-body reaches.
+   */
+  private pushOutOfTorso(pt: THREE.Vector3, sideX: 1 | -1, biasFwd = true): boolean {
+    if (pt.y < -0.38 || pt.y > 0.28) return false;
+    let moved = false;
+    // Prevent arms from folding unnaturally far behind the scapula during stale/cross reaches
+    if (pt.z < -0.16 && Math.abs(pt.x) < 0.34) {
+      pt.z = -0.16;
+      moved = true;
+    }
+    const rx = 0.238;
+    const rz = 0.184;
+    const nx = pt.x / rx;
+    const nz = pt.z / rz;
+    const d2 = nx * nx + nz * nz;
+    if (d2 >= 1.0) return moved;
+
+    if (biasFwd && pt.z >= -0.02) {
+      // Cross-body / front chest reach: smoothly place hand cleanly in front of vest/clipboard
+      const minFrontZ = rz * Math.sqrt(Math.max(0, 1 - nx * nx));
+      pt.z = Math.max(pt.z, minFrontZ + 0.012);
+    } else if (d2 < 1e-4) {
+      pt.x = sideX * (rx + 0.012);
+    } else {
+      const inv = 1.02 / Math.sqrt(d2);
+      pt.x *= inv;
+      pt.z *= inv;
+    }
+    return true;
+  }
+
   private solveArmIK(
+    sideX: 1 | -1,
     clavMatInRoot: THREE.Matrix4,
     shP: THREE.Group,
     elP: THREE.Group,
@@ -1373,7 +1488,14 @@ export class MaintenanceWorkerRig {
     ikBlendRaw: number
   ): void {
     const ikBlend = smooth01(ikBlendRaw);
-    this._e1.set(fkAngles[0], 0, fkAngles[1], 'XYZ');
+    // Keep resting/mid-swing FK arms slightly abducted clear of the vest & waist tool pouches
+    const safeFkRz =
+      fkAngles[0] > -0.45 && fkAngles[0] < 0.45
+        ? sideX === 1
+          ? Math.max(fkAngles[1], 0.11)
+          : Math.min(fkAngles[1], -0.11)
+        : fkAngles[1];
+    this._e1.set(fkAngles[0], 0, safeFkRz, 'XYZ');
     this._q3.setFromEuler(this._e1);
     const fkElbow = fkAngles[2];
 
@@ -1398,7 +1520,7 @@ export class MaintenanceWorkerRig {
     const pole = poleClav.sub(shP.position);
     const proj = dir.dot(pole);
     const elbowOut = this._v4.copy(pole).addScaledVector(dir, -proj);
-    if (elbowOut.lengthSq() < 1e-6) elbowOut.set(0, 0, -1);
+    if (elbowOut.lengthSq() < 1e-6) elbowOut.set(sideX * 0.6, 0, -0.8);
     elbowOut.normalize();
 
     const cosAlpha = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
@@ -1406,7 +1528,64 @@ export class MaintenanceWorkerRig {
     const cosBeta = clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1);
     const theta = Math.PI - Math.acos(cosBeta);
 
-    const uArm = this._v5
+    // Relax elbow pole outward/forward if the elbow, upper arm, or forearm would clip inside the torso/vest
+    this._mClavToThorax.copy(this._mThoraxInv).multiply(clavMatInRoot);
+    const uArm = this._v5;
+    const checkPt = this._v6;
+    const rx = 0.236;
+    const rz = 0.180;
+    for (let iter = 0; iter < 4; iter++) {
+      uArm
+        .copy(dir)
+        .multiplyScalar(Math.cos(alpha))
+        .addScaledVector(elbowOut, Math.sin(alpha))
+        .normalize();
+
+      // Check elbow position in thorax space
+      checkPt.copy(shP.position).addScaledVector(uArm, L1).applyMatrix4(this._mClavToThorax);
+      let hit =
+        checkPt.y >= -0.36 &&
+        checkPt.y <= 0.26 &&
+        (checkPt.x * checkPt.x) / (rx * rx) + (checkPt.z * checkPt.z) / (rz * rz) < 1.0;
+
+      // Check mid-forearm if elbow was clear
+      if (!hit) {
+        const elX = shP.position.x + uArm.x * L1;
+        const elY = shP.position.y + uArm.y * L1;
+        const elZ = shP.position.z + uArm.z * L1;
+        checkPt
+          .set((elX + tgtClav.x) * 0.5, (elY + tgtClav.y) * 0.5, (elZ + tgtClav.z) * 0.5)
+          .applyMatrix4(this._mClavToThorax);
+        hit =
+          checkPt.y >= -0.36 &&
+          checkPt.y <= 0.24 &&
+          (checkPt.x * checkPt.x) / (rx * rx) + (checkPt.z * checkPt.z) / (rz * rz) < 1.0;
+      }
+
+      // Check mid-upper arm (lower half below deltoid cap) if still clear
+      if (!hit) {
+        checkPt.copy(shP.position).addScaledVector(uArm, L1 * 0.60).applyMatrix4(this._mClavToThorax);
+        hit =
+          checkPt.y >= -0.36 &&
+          checkPt.y <= 0.19 &&
+          (checkPt.x * checkPt.x) / (rx * rx) + (checkPt.z * checkPt.z) / (rz * rz) < 1.0;
+      }
+
+      if (!hit) break;
+
+      // Nudge elbowOut laterally outward & slightly forward perpendicular to dir
+      const outBiasX = sideX * 0.88;
+      const outBiasY = -0.14;
+      const outBiasZ = 0.44;
+      const outDot = dir.x * outBiasX + dir.y * outBiasY + dir.z * outBiasZ;
+      elbowOut.x = elbowOut.x * 0.55 + (outBiasX - dir.x * outDot) * 0.75;
+      elbowOut.y = elbowOut.y * 0.55 + (outBiasY - dir.y * outDot) * 0.75;
+      elbowOut.z = elbowOut.z * 0.55 + (outBiasZ - dir.z * outDot) * 0.75;
+      if (elbowOut.lengthSq() < 1e-6) elbowOut.set(sideX, 0, 0);
+      elbowOut.normalize();
+    }
+
+    uArm
       .copy(dir)
       .multiplyScalar(Math.cos(alpha))
       .addScaledVector(elbowOut, Math.sin(alpha))
@@ -1437,17 +1616,24 @@ export class MaintenanceWorkerRig {
       this._m2.extractRotation(this._mElbow);
       this._q2.setFromRotationMatrix(this._m2).invert();
 
+      // Smoothly blend fallback up-vector so vertical tool vectors never snap 90 degrees
       const zAxis = this._bZ.copy(dirInRoot).normalize();
-      this._v4.set(0, 1, 0);
-      if (Math.abs(zAxis.dot(this._v4)) > 0.92) this._v4.set(0, 0, 1);
+      const absY = Math.abs(zAxis.y);
+      const blendZ = smooth01((absY - 0.72) / 0.24);
+      this._v4.set(0, 1 - blendZ, zAxis.y >= 0 ? -blendZ : blendZ).normalize();
       const xAxis = this._bX.crossVectors(this._v4, zAxis).normalize();
       const yAxis = this._bY.crossVectors(zAxis, xAxis).normalize();
       this._m2.makeBasis(xAxis, yAxis, zAxis);
       this._q1.setFromRotationMatrix(this._m2);
       this._q1.premultiply(this._q2);
 
+      // Clamp impossible >85 deg wrist hyper-twist while keeping tool-on-bolt grips exact
       this._e1.set(0, wristSpin, 0, 'XYZ');
       this._q3.setFromEuler(this._e1);
+      const relAng = this._q3.angleTo(this._q1);
+      if (relAng > 1.48) {
+        this._q1.copy(this._q3).slerp(this._q1, 1.48 / relAng);
+      }
       wrP.quaternion.copy(this._q3).slerp(this._q1, ikBlend);
     } else {
       wrP.rotation.set(0, wristSpin, 0);
@@ -1456,13 +1642,14 @@ export class MaintenanceWorkerRig {
 
   /**
    * Omnidirectional velocity-locked 60/40 human gait foot trajectory in character group space.
-   * Supports forward walk, backward walk, and lateral sidestepping with zero foot skate!
+   * Negative pitch lifts toe (heel strike), positive pitch lifts heel (toe-off).
    */
   private evalFootGait(
     phase: number,
     walkAmp: number,
     fwdRatio: number,
-    sideRatio: number
+    sideRatio: number,
+    sideX: 1 | -1
   ): { x: number; z: number; yLift: number; pitch: number } {
     if (walkAmp <= 0.001) return { x: 0, z: 0, yLift: 0, pitch: 0 };
     const u = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
@@ -1477,22 +1664,31 @@ export class MaintenanceWorkerRig {
       const s = u / stanceEnd;
       sOffset = strideHalf * (1 - 2 * s);
       if (s < 0.16) {
-        pitch = (1 - s / 0.16) * 0.23 * walkAmp * fwdRatio;
+        // Heel strike: heel touches ground first (negative X rotation lifts toe)
+        pitch = -(1 - s / 0.16) * 0.22 * walkAmp * fwdRatio;
       } else if (s > 0.72) {
+        // Toe-off push: heel lifts off ground (positive X rotation lifts heel)
         const p = (s - 0.72) / 0.28;
-        pitch = -p * p * 0.32 * walkAmp * fwdRatio;
+        pitch = p * p * 0.30 * walkAmp * fwdRatio;
       }
     } else {
       const sw = (u - stanceEnd) / (1 - stanceEnd);
       const ease = sw * sw * (3 - 2 * sw);
       sOffset = -strideHalf + 2 * strideHalf * ease;
       const arc = Math.sin(sw * Math.PI);
-      yLift = Math.pow(arc, 0.85) * 0.068 * walkAmp;
-      pitch = (-0.32 * (1 - ease) + 0.23 * ease) * walkAmp * fwdRatio;
+      yLift = Math.pow(arc, 0.85) * 0.070 * walkAmp;
+      pitch = (0.30 * (1 - ease) - 0.22 * ease) * walkAmp * fwdRatio;
     }
 
+    // Clamp lateral sidestep excursion so left and right boots never cross through each other
+    const rawLat = sOffset * sideRatio * 0.62;
+    const safeLat =
+      sideX === 1
+        ? clamp(rawLat, -0.025, 0.16)
+        : clamp(rawLat, -0.16, 0.025);
+
     return {
-      x: sOffset * sideRatio * 0.72,
+      x: safeLat,
       z: sOffset * fwdRatio,
       yLift,
       pitch
@@ -1501,10 +1697,14 @@ export class MaintenanceWorkerRig {
 
   public applyPose(p: WorkerPoseParams, dt = 0.016): void {
     const clampedDt = clamp(dt, 0.004, 0.05);
-    const kPos = this.smInitialized ? 1 - Math.exp(-12.5 * clampedDt) : 1;
-    const kBody = this.smInitialized ? 1 - Math.exp(-9.5 * clampedDt) : 1;
-    const kHead = this.smInitialized ? 1 - Math.exp(-8.5 * clampedDt) : 1;
-    const kHand = this.smInitialized ? 1 - Math.exp(-14.5 * clampedDt) : 1;
+    // Snap cleanly on large single-frame jumps (e.g. step switch or scrub) so workers never slide through conveyors
+    const jumpDist = Math.hypot(p.x - this.smX, p.z - this.smZ);
+    const shouldSnap = !this.smInitialized || jumpDist > 0.95;
+
+    const kPos = shouldSnap ? 1 : 1 - Math.exp(-12.5 * clampedDt);
+    const kBody = shouldSnap ? 1 : 1 - Math.exp(-9.5 * clampedDt);
+    const kHead = shouldSnap ? 1 : 1 - Math.exp(-8.5 * clampedDt);
+    const kHand = shouldSnap ? 1 : 1 - Math.exp(-14.5 * clampedDt);
 
     let tgtToolL: WorkerToolId = p.toolL ?? 'none';
     let tgtToolR: WorkerToolId = p.toolR ?? p.tool ?? 'none';
@@ -1516,12 +1716,15 @@ export class MaintenanceWorkerRig {
 
     let stepDx = 0;
     let stepDz = 0;
-    if (!this.smInitialized) {
+    if (shouldSnap) {
       this.smX = p.x;
       this.smZ = p.z;
       this.smYaw = p.yaw;
       this.smVelFwd = 0;
       this.smVelSide = 0;
+      this.smTurnBank = 0;
+      this.smTurnLeadYaw = 0;
+      this.locoFwdSign = 1;
     } else {
       const prevX = this.smX;
       const prevZ = this.smZ;
@@ -1546,10 +1749,15 @@ export class MaintenanceWorkerRig {
     const dsSide = stepDx * cosY - stepDz * sinY;
     const dsTotal = Math.hypot(dsFwd, dsSide);
 
-    // Exact ground-locked stride phase: stance foot moves 2*0.255 = 0.51 m during 58% of 2*PI -> factor = 2*PI*0.58/0.51 = 7.145 rad/m!
-    if (dsTotal > 1e-5) {
-      const dirSign = dsFwd >= -0.0002 ? 1 : -1;
-      this.locoPhase += dirSign * dsTotal * 7.15;
+    // Variable-speed ground-locked stride phase: scale factor by 1/walkAmp so slow walks never skate!
+    if (dsTotal > 1e-5 && !shouldSnap) {
+      if (dsFwd < -Math.abs(dsSide) * 0.5 && dsFwd < -0.0008) {
+        this.locoFwdSign = -1;
+      } else if (dsFwd > 0.0008 || Math.abs(dsSide) > Math.abs(dsFwd) * 1.4) {
+        this.locoFwdSign = 1;
+      }
+      const effAmp = Math.max(0.32, this.smWalkAmp);
+      this.locoPhase += this.locoFwdSign * dsTotal * (7.145 / effAmp);
     }
 
     const instVelFwd = dsFwd / clampedDt;
@@ -1575,62 +1783,71 @@ export class MaintenanceWorkerRig {
 
     const walkAmp = this.smWalkAmp;
     const crouch = this.smCrouch;
-    const walkPhase = this.locoPhase;
+    const kneel = this.smKneel * (1 - walkAmp);
+    const walkPhase = p.walkPhase !== undefined ? p.walkPhase : this.locoPhase;
 
     const velMag = Math.max(0.05, actualSpeed);
     const fwdRatio = actualSpeed > 0.04 ? clamp(this.smVelFwd / velMag, -1, 1) : 1;
     const sideRatio = actualSpeed > 0.04 ? clamp(this.smVelSide / velMag, -1, 1) : 0;
 
     // Subtle organic idle micro-motion
-    const idleBlend = (1 - walkAmp) * (1 - crouch * 0.5);
+    const idleBlend = (1 - walkAmp) * (1 - crouch * 0.5) * (1 - kneel * 0.5);
     const breath = Math.sin(breathT) * (0.0042 + effort * 0.0038);
     const idleSwayX = Math.sin(breathT * 0.43 + this.phaseSeed) * 0.012 * idleBlend;
     const idleSwayZ = Math.cos(breathT * 0.31 + this.phaseSeed) * 0.006 * idleBlend;
 
     // ── Biomechanical Gait & Grounded Pelvis Placement ──
-    const footL = this.evalFootGait(walkPhase, walkAmp, fwdRatio, sideRatio);
-    const footR = this.evalFootGait(walkPhase + Math.PI, walkAmp, fwdRatio, sideRatio);
+    const footL = this.evalFootGait(walkPhase, walkAmp, fwdRatio, sideRatio, 1);
+    const footR = this.evalFootGait(walkPhase + Math.PI, walkAmp, fwdRatio, sideRatio, -1);
 
     const gaitVert = -Math.cos((walkPhase - 0.35) * 2) * 0.016 * walkAmp - 0.010 * walkAmp;
     const gaitShiftX = -Math.cos(walkPhase - 0.35) * 0.022 * walkAmp;
     const pelvicListZ = Math.cos(walkPhase - 0.35) * 0.032 * walkAmp;
-    const pelvicTwistY = Math.cos(walkPhase) * 0.082 * walkAmp * Math.abs(fwdRatio);
+    // Negative Y twist sends left hip (+X) forward (+Z) when left leg steps forward (cos(0)=+1)
+    const pelvicTwistY = -Math.cos(walkPhase) * 0.082 * walkAmp * Math.abs(fwdRatio);
 
     const standHipY = this.L_THIGH + this.L_SHIN + this.L_ANKLE_H - 0.010;
-    const crouchDrop = crouch * 0.245 + this.smKneel * 0.13;
+    const crouchDrop = crouch * 0.245 + kneel * 0.14;
     const hipY = standHipY - crouchDrop + gaitVert + breath * 0.5;
 
-    this.hipPivot.position.set(gaitShiftX + idleSwayX, hipY, idleSwayZ - crouch * 0.048);
+    this.hipPivot.position.set(gaitShiftX + idleSwayX, hipY, idleSwayZ - crouch * 0.048 - kneel * 0.040);
     this.hipPivot.rotation.set(
-      crouch * 0.11 + walkAmp * 0.028 * fwdRatio,
-      pelvicTwistY - crouch * 0.09,
+      crouch * 0.11 + kneel * 0.05 + walkAmp * 0.028 * fwdRatio,
+      pelvicTwistY - crouch * 0.09 - kneel * 0.06,
       pelvicListZ + this.smTurnBank + idleSwayX * -0.7
     );
     this.hipPivot.updateMatrix();
 
-    const stanceMul = (p.stanceWidth ?? 1.0) + crouch * 0.22;
+    const stanceMul = (p.stanceWidth ?? 1.0) + crouch * 0.22 + Math.abs(sideRatio) * walkAmp * 0.24;
     const splitZ = crouch * 0.135 * (1 - walkAmp);
+    const footPitchL = footL.pitch;
+    const footPitchR = footR.pitch + kneel * 0.55;
 
-    const rockerLiftL = footL.pitch > 0 ? 0.052 * Math.sin(footL.pitch) : 0.112 * Math.sin(-footL.pitch);
-    const rockerLiftR = footR.pitch > 0 ? 0.052 * Math.sin(footR.pitch) : 0.112 * Math.sin(-footR.pitch);
+    const soleRockerLift = (pitch: number): number => {
+      if (Math.abs(pitch) < 1e-4) return 0;
+      const baseCos = this.L_ANKLE_H_SOLE * (Math.cos(pitch) - 1);
+      // Negative pitch = heel strike (heel at -0.068 m); positive pitch = toe-off (ball/toe tangent at +0.122 m)
+      const lever = pitch < 0 ? 0.068 * Math.sin(-pitch) : 0.122 * Math.sin(pitch);
+      return Math.max(0, baseCos + lever);
+    };
 
     const ankleL = this._ankleL.set(
       this.HIP_HALF_W * stanceMul + 0.010 + footL.x,
-      (this.L_ANKLE_H + footL.yLift + rockerLiftL) / this.bodyScale,
-      footL.z + splitZ
+      this.L_ANKLE_H_SOLE + (footL.yLift + soleRockerLift(footPitchL)) / this.bodyScale,
+      footL.z + splitZ + kneel * 0.11
     );
     const ankleR = this._ankleR.set(
       -this.HIP_HALF_W * stanceMul - 0.010 + footR.x,
-      (this.L_ANKLE_H + footR.yLift + rockerLiftR) / this.bodyScale,
-      footR.z - splitZ
+      this.L_ANKLE_H_SOLE + (footR.yLift + soleRockerLift(footPitchR)) / this.bodyScale,
+      footR.z - splitZ - kneel * 0.29
     );
 
     const kneePoleL = this._kneePoleL.set(this.HIP_HALF_W * stanceMul + 0.05 + footL.x, hipY * 0.52, 0.72 + footL.z);
-    const kneePoleR = this._kneePoleR.set(-this.HIP_HALF_W * stanceMul - 0.05 + footR.x, hipY * 0.52, 0.72 + footR.z);
+    const kneePoleR = this._kneePoleR.set(-this.HIP_HALF_W * stanceMul - 0.05 + footR.x, hipY * 0.52 - kneel * 0.18, 0.72 + footR.z);
 
     const toeOut = 0.085 * (1 - walkAmp * 0.65);
-    this.solveLegIK(this.legLPivot, this.kneeLPivot, this.footLPivot, ankleL, kneePoleL, footL.pitch, toeOut);
-    this.solveLegIK(this.legRPivot, this.kneeRPivot, this.footRPivot, ankleR, kneePoleR, footR.pitch, -toeOut);
+    this.solveLegIK(this.legLPivot, this.kneeLPivot, this.footLPivot, ankleL, kneePoleL, footPitchL, toeOut);
+    this.solveLegIK(this.legRPivot, this.kneeRPivot, this.footRPivot, ankleR, kneePoleR, footPitchR, -toeOut);
 
     // ── Automatic Upper-Body Reach Assist + 2-Segment Spine Kinematics ──
     this.group.updateMatrix();
@@ -1644,6 +1861,8 @@ export class MaintenanceWorkerRig {
     let clavYawL = 0;
     let clavPitchR = 0;
     let clavYawR = 0;
+    let localArmRelYL = 0;
+    let localArmRelYR = 0;
 
     if (p.handTargetR) {
       const localR = this._v1.set(p.handTargetR[0], p.handTargetR[1], p.handTargetR[2]).applyMatrix4(this._m1);
@@ -1651,6 +1870,7 @@ export class MaintenanceWorkerRig {
       autoReachTwist += clamp(Math.atan2(localR.x + 0.16, Math.max(0.2, localR.z)) * 0.32, -0.34, 0.36);
       clavPitchR = clamp((localR.y - 1.25) * 0.16, -0.04, 0.11);
       clavYawR = clamp((localR.z - 0.30) * 0.12, -0.04, 0.08);
+      localArmRelYR = localR.y - (hipY + 0.48);
     }
     if (p.handTargetL) {
       const localL = this._v1.set(p.handTargetL[0], p.handTargetL[1], p.handTargetL[2]).applyMatrix4(this._m1);
@@ -1661,6 +1881,7 @@ export class MaintenanceWorkerRig {
       autoReachTwist += clamp(Math.atan2(localL.x - 0.16, Math.max(0.2, localL.z)) * 0.26, -0.36, 0.34);
       clavPitchL = clamp((localL.y - 1.25) * 0.16, -0.04, 0.11);
       clavYawL = -clamp((localL.z - 0.30) * 0.12, -0.04, 0.08);
+      localArmRelYL = localL.y - (hipY + 0.48);
     }
 
     const tgtLeanFwd = (p.leanFwd ?? 0) + crouch * 0.25 + walkAmp * 0.042 * fwdRatio + autoReachLean * 0.52;
@@ -1671,7 +1892,8 @@ export class MaintenanceWorkerRig {
     this.smLeanSide += (tgtLeanSide - this.smLeanSide) * kBody;
     this.smTwist += (tgtTwist - this.smTwist) * kBody;
 
-    const gaitCounterTwist = -Math.cos(walkPhase) * 0.105 * walkAmp * Math.abs(fwdRatio);
+    // Positive Y counter-twist rotates right shoulder forward opposite left hip
+    const gaitCounterTwist = Math.cos(walkPhase) * 0.105 * walkAmp * Math.abs(fwdRatio);
     const totalTwist = this.smTwist + gaitCounterTwist + crouch * 0.09;
 
     this.lumbarPivot.rotation.set(
@@ -1698,8 +1920,8 @@ export class MaintenanceWorkerRig {
       .multiply(this.thoraxPivot.matrix);
 
     // ── Natural 3D Gaze Tracking + Head-Leads-Turn Anticipation ──
-    let tgtHeadPitch = (p.headPitch ?? 0) - this.smLeanFwd * 0.46;
-    let tgtHeadYaw = (p.headYaw ?? 0) + this.smTurnLeadYaw * walkAmp;
+    let tgtHeadPitch = clamp((p.headPitch ?? 0) - this.smLeanFwd * 0.46, -0.70, 0.65);
+    let tgtHeadYaw = clamp((p.headYaw ?? 0) + this.smTurnLeadYaw * walkAmp, -1.08, 1.08);
     const tgtHeadRoll = Math.sin(breathT * 0.37 + this.phaseSeed) * 0.022 * idleBlend - this.smTurnBank * 0.35;
 
     if (p.lookTarget) {
@@ -1708,7 +1930,7 @@ export class MaintenanceWorkerRig {
         .set(p.lookTarget[0], p.lookTarget[1], p.lookTarget[2])
         .applyMatrix4(this._m2);
       const dx = lookLocal.x;
-      const dy = lookLocal.y - 0.38;
+      const dy = lookLocal.y - 0.44;
       const dz = lookLocal.z;
       const horiz = Math.max(0.08, Math.hypot(dx, dz));
       tgtHeadYaw = clamp(Math.atan2(dx, dz) + this.smTurnLeadYaw * 0.35 * walkAmp, -1.08, 1.08);
@@ -1725,23 +1947,29 @@ export class MaintenanceWorkerRig {
     this.neckPivot.rotation.set(this.smHeadPitch * 0.36, this.smHeadYaw * 0.35, this.smHeadRoll * 0.35);
     this.headPivot.rotation.set(this.smHeadPitch * 0.64, this.smHeadYaw * 0.65, this.smHeadRoll * 0.65);
 
-    // ── Pendulum FK Arm Swing + Smoothly Blended 2-Bone Analytical Arm IK ──
-    const swingL = -footL.z * 1.75;
-    const swingR = -footR.z * 1.75;
-    const lagL = Math.sin(walkPhase - 0.48) * 0.20 * walkAmp;
-    const lagR = Math.sin(walkPhase + Math.PI - 0.48) * 0.20 * walkAmp;
+    // ── Contralateral Pendulum FK Arm Swing + Smoothly Blended 2-Bone Analytical Arm IK ──
+    // Positive footL.z (left leg forward) -> positive swingL -> left arm swings BACKWARD (+X rot)
+    const swingL = footL.z * 1.65;
+    const swingR = footR.z * 1.65;
+    const lagL = Math.sin(walkPhase + Math.PI - 0.50) * 0.10 * walkAmp;
+    const lagR = Math.sin(walkPhase - 0.50) * 0.10 * walkAmp;
 
     const defArmL: [number, number, number] =
       tgtToolL === 'clipboard'
-        ? [-0.58 + swingL * 0.14, 0.16, -0.84]
-        : [0.06 + swingL, 0.09 + Math.abs(swingL) * 0.035, -0.22 - Math.max(0, -swingL) * 0.38 + lagL * 0.32];
+        ? [-0.30 + swingL * 0.10, 0.16, -1.28]
+        : [0.06 + swingL, 0.14 + Math.abs(swingL) * 0.04, -0.20 - Math.max(0, -swingL) * 0.44 - lagL];
     const defArmR: [number, number, number] = [
       0.06 + swingR,
-      -0.09 - Math.abs(swingR) * 0.035,
-      -0.22 - Math.max(0, -swingR) * 0.38 + lagR * 0.32
+      -0.14 - Math.abs(swingR) * 0.04,
+      -0.20 - Math.max(0, -swingR) * 0.44 - lagR
     ];
 
-    const tgtFkL = p.armL ?? defArmL;
+    const rawFkL = p.armL ?? defArmL;
+    // Cradle clipboard closer to the torso (elbow ~75-90 deg) instead of stiff waiter-tray reach
+    const tgtFkL: [number, number, number] =
+      tgtToolL === 'clipboard'
+        ? [clamp(rawFkL[0], -0.38, -0.14), clamp(rawFkL[1], 0.12, 0.24), Math.min(rawFkL[2], -1.22)]
+        : rawFkL;
     const tgtFkR = p.armR ?? defArmR;
     for (let i = 0; i < 3; i++) {
       this.smArmL[i] += (tgtFkL[i] - this.smArmL[i]) * kBody;
@@ -1755,18 +1983,18 @@ export class MaintenanceWorkerRig {
 
     if (p.handTargetL) {
       this._v1.set(p.handTargetL[0], p.handTargetL[1], p.handTargetL[2]);
-      if (!this.smInitialized || this.smIkBlendL < 0.06) this.smHandWorldL.copy(this._v1);
+      if (shouldSnap || this.smIkBlendL < 0.06) this.smHandWorldL.copy(this._v1);
       else this.smHandWorldL.lerp(this._v1, kHand);
     }
     if (p.handTargetR) {
       this._v1.set(p.handTargetR[0], p.handTargetR[1], p.handTargetR[2]);
-      if (!this.smInitialized || this.smIkBlendR < 0.06) this.smHandWorldR.copy(this._v1);
+      if (shouldSnap || this.smIkBlendR < 0.06) this.smHandWorldR.copy(this._v1);
       else this.smHandWorldR.lerp(this._v1, kHand);
     }
 
     if (p.handDirL) {
       this._v1.set(p.handDirL[0], p.handDirL[1], p.handDirL[2]).normalize();
-      if (!this.hasDirL) this.smHandDirL.copy(this._v1);
+      if (!this.hasDirL || shouldSnap) this.smHandDirL.copy(this._v1);
       else this.smHandDirL.lerp(this._v1, kHand).normalize();
       this.hasDirL = true;
     } else {
@@ -1775,7 +2003,7 @@ export class MaintenanceWorkerRig {
 
     if (p.handDirR) {
       this._v1.set(p.handDirR[0], p.handDirR[1], p.handDirR[2]).normalize();
-      if (!this.hasDirR) this.smHandDirR.copy(this._v1);
+      if (!this.hasDirR || shouldSnap) this.smHandDirR.copy(this._v1);
       else this.smHandDirR.lerp(this._v1, kHand).normalize();
       this.hasDirR = true;
     } else {
@@ -1785,39 +2013,96 @@ export class MaintenanceWorkerRig {
     this.smWristL += ((p.wristL ?? 0) - this.smWristL) * kHand;
     this.smWristR += ((p.wristR ?? 0) - this.smWristR) * kHand;
 
-    const poleWorldL = this._poleWorldL.set(0.42, -0.05, -0.46).applyMatrix4(this._mThorax);
-    const poleWorldR = this._poleWorldR.set(-0.42, -0.05, -0.46).applyMatrix4(this._mThorax);
+    // Clamp smoothed IK hand targets outside the torso/vest clearance envelope (non-mutating copy)
+    // and auto-fade unreachable/stale world-space pins when walking away so arms never fold back behind shoulders.
+    this._mThoraxInv.copy(this._mThorax).invert();
+    this._clampedHandL.copy(this.smHandWorldL);
+    this._clampedHandR.copy(this.smHandWorldR);
+
+    let guardL = 0;
+    let guardR = 0;
+    let effIkBlendL = this.smIkBlendL;
+    let effIkBlendR = this.smIkBlendR;
+    if (hasIkL || this.smIkBlendL > 0.01) {
+      const localL = this._v1.copy(this._clampedHandL).applyMatrix4(this._mThoraxInv);
+      const distShL = Math.hypot(localL.x - 0.176, localL.y - 0.252, localL.z);
+      if (walkAmp > 0.25 && distShL > 0.68) {
+        effIkBlendL *= 1 - smooth01((distShL - 0.68) / 0.22);
+      }
+      if (localL.z < -0.22 && distShL > 0.56) {
+        effIkBlendL *= 1 - smooth01((-0.22 - localL.z) / 0.18);
+      }
+      const crossL = clamp(-localL.x / 0.20, 0, 1);
+      const closeL = clamp((0.20 - localL.z) / 0.20, 0, 1);
+      guardL = Math.max(crossL * clamp((0.36 - localL.z) / 0.22, 0.25, 1), closeL * 0.85);
+      if (this.pushOutOfTorso(localL, 1, true)) {
+        this._clampedHandL.copy(localL).applyMatrix4(this._mThorax);
+      }
+    }
+    if (hasIkR || this.smIkBlendR > 0.01) {
+      const localR = this._v1.copy(this._clampedHandR).applyMatrix4(this._mThoraxInv);
+      const distShR = Math.hypot(localR.x + 0.176, localR.y - 0.252, localR.z);
+      if (walkAmp > 0.25 && distShR > 0.68) {
+        effIkBlendR *= 1 - smooth01((distShR - 0.68) / 0.22);
+      }
+      if (localR.z < -0.22 && distShR > 0.56) {
+        effIkBlendR *= 1 - smooth01((-0.22 - localR.z) / 0.18);
+      }
+      const crossR = clamp(localR.x / 0.20, 0, 1);
+      const closeR = clamp((0.20 - localR.z) / 0.20, 0, 1);
+      guardR = Math.max(crossR * clamp((0.36 - localR.z) / 0.22, 0.25, 1), closeR * 0.85);
+      if (this.pushOutOfTorso(localR, -1, true)) {
+        this._clampedHandR.copy(localR).applyMatrix4(this._mThorax);
+      }
+    }
+
+    // Height- & cross-body-adaptive elbow pole vectors:
+    // - Overhead pulls drop the elbow below the shoulder.
+    // - Cross-body / close-chest reaches (e.g. writing on clipboard) flare the elbow outward & forward clear of ribs.
+    const overheadL = smooth01((localArmRelYL - 0.12) / 0.34);
+    const overheadR = smooth01((localArmRelYR - 0.12) / 0.34);
+    const poleLX = lerp(0.46, 0.66, guardL);
+    const poleLY = lerp(lerp(-0.06, -0.38, overheadL), -0.16, guardL * 0.7);
+    const poleLZ = lerp(lerp(-0.44, 0.10, overheadL), 0.34, guardL);
+    const poleRX = -lerp(0.46, 0.66, guardR);
+    const poleRY = lerp(lerp(-0.06, -0.38, overheadR), -0.16, guardR * 0.7);
+    const poleRZ = lerp(lerp(-0.44, 0.10, overheadR), 0.34, guardR);
+
+    const poleWorldL = this._poleWorldL.set(poleLX, poleLY, poleLZ).applyMatrix4(this._mThorax);
+    const poleWorldR = this._poleWorldR.set(poleRX, poleRY, poleRZ).applyMatrix4(this._mThorax);
 
     this.clavicleLPivot.updateMatrix();
     this._mClav.copy(this._mThorax).multiply(this.clavicleLPivot.matrix);
     this.solveArmIK(
+      1,
       this._mClav,
       this.shoulderLPivot,
       this.elbowLPivot,
       this.wristLPivot,
-      this.smHandWorldL,
+      this._clampedHandL,
       poleWorldL,
       this.hasDirL,
       this.smHandDirL,
       this.smWristL,
       this.smArmL,
-      this.smIkBlendL
+      effIkBlendL
     );
 
     this.clavicleRPivot.updateMatrix();
     this._mClav.copy(this._mThorax).multiply(this.clavicleRPivot.matrix);
     this.solveArmIK(
+      -1,
       this._mClav,
       this.shoulderRPivot,
       this.elbowRPivot,
       this.wristRPivot,
-      this.smHandWorldR,
+      this._clampedHandR,
       poleWorldR,
       this.hasDirR,
       this.smHandDirR,
       this.smWristR,
       this.smArmR,
-      this.smIkBlendR
+      effIkBlendR
     );
 
     const defaultGripL = tgtToolL !== 'none' ? 0.88 : hasIkL ? 0.65 : 0.24;
@@ -1826,9 +2111,9 @@ export class MaintenanceWorkerRig {
     this.smGripR += ((p.gripR ?? defaultGripR) - this.smGripR) * kHand;
 
     this.fingersLPivot.rotation.x = -0.22 - this.smGripL * 1.15;
-    this.thumbLPivot.rotation.z = -0.15 - this.smGripL * 0.55;
+    this.thumbLPivot.rotation.z = 0.24 - this.smGripL * 0.62;
     this.fingersRPivot.rotation.x = -0.22 - this.smGripR * 1.15;
-    this.thumbRPivot.rotation.z = 0.15 + this.smGripR * 0.55;
+    this.thumbRPivot.rotation.z = -0.24 + this.smGripR * 0.62;
 
     this.smInitialized = true;
   }
@@ -1837,6 +2122,8 @@ export class MaintenanceWorkerRig {
 export interface MaintenanceWorkshopProps {
   root: THREE.Group;
   trolleyGroup: THREE.Group;
+  trolleyChocksGroup: THREE.Group;
+  setTrolleyChocksVisible: (visible: boolean) => void;
   newPulleyCradleSlot: THREE.Group;
   oldPulleyCradleSlot: THREE.Group;
   capTrayGroup: THREE.Group;
@@ -1915,7 +2202,7 @@ export function buildMaintenanceWorkshopProps(): MaintenanceWorkshopProps {
   upperTray.castShadow = true;
   upperTray.receiveShadow = true;
   const trayMatPad = new THREE.Mesh(new THREE.BoxGeometry(cW - 0.06, 0.008, cD - 0.06), rubberMat);
-  trayMatPad.position.set(0, deckY + 0.02, 0);
+  trayMatPad.position.set(0, deckY + 0.022, 0);
   trolleyGroup.add(lowerTray, upperTray, trayMatPad);
 
   [-cD / 2 + 0.08, cD / 2 - 0.08].forEach((cz) => {
@@ -1929,26 +2216,43 @@ export function buildMaintenanceWorkshopProps(): MaintenanceWorkshopProps {
   trolleyGroup.add(handleBar);
 
   const toolBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.19, 0.22), redMat);
-  toolBox.position.set(-0.34, 0.35, 0.08);
-  const tbHandle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.025), machinedMat);
-  tbHandle.position.set(-0.34, 0.455, 0.08);
+  toolBox.position.set(-0.34, 0.351, 0.08);
+  const tbHandle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.014, 0.022), machinedMat);
+  tbHandle.position.set(-0.34, 0.466, 0.08);
+  const tbEarL = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.018, 0.022), machinedMat);
+  tbEarL.position.set(-0.393, 0.453, 0.08);
+  const tbEarR = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.018, 0.022), machinedMat);
+  tbEarR.position.set(-0.287, 0.453, 0.08);
   const greaseTub = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.08, 0.18, 14), craneYellowMat);
-  greaseTub.position.set(0.24, 0.345, 0.18);
+  greaseTub.position.set(0.24, 0.346, 0.18);
   const ragStack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.18), boxMat);
-  ragStack.position.set(0.26, 0.29, -0.14);
-  trolleyGroup.add(toolBox, tbHandle, greaseTub, ragStack);
+  ragStack.position.set(0.26, 0.286, -0.14);
+  trolleyGroup.add(toolBox, tbHandle, tbEarL, tbEarR, greaseTub, ragStack);
 
+  // Flat-bottomed extruded wooden V-cradle chocks resting flush on trayMatPad (y = deckY + 0.026)
+  // Grouped separately so SOPs carrying flat/long non-drum cargo can hide them cleanly.
+  const trolleyChocksGroup = new THREE.Group();
+  const cradleWedgeShape = new THREE.Shape();
+  cradleWedgeShape.moveTo(0, 0);
+  cradleWedgeShape.lineTo(0.115, 0);
+  cradleWedgeShape.lineTo(0.115, 0.072);
+  cradleWedgeShape.lineTo(0.025, 0.022);
+  cradleWedgeShape.closePath();
+  const cradleWedgeGeo = new THREE.ExtrudeGeometry(cradleWedgeShape, { depth: 0.056, bevelEnabled: false });
+  cradleWedgeGeo.translate(0, 0, -0.028);
+  const deckPadTopY = deckY + 0.026;
   [-0.36, 0.36].forEach((sx) => {
     [-0.24, 0.24].forEach((sz) => {
-      const chockL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.05), woodMat);
-      chockL.position.set(sx - 0.12, deckY + 0.055, sz);
-      chockL.rotation.z = -0.35;
-      const chockR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.05), woodMat);
-      chockR.position.set(sx + 0.12, deckY + 0.055, sz);
-      chockR.rotation.z = 0.35;
-      trolleyGroup.add(chockL, chockR);
+      const chockR = new THREE.Mesh(cradleWedgeGeo, woodMat);
+      chockR.position.set(sx + 0.065, deckPadTopY, sz);
+      const chockL = new THREE.Mesh(cradleWedgeGeo, woodMat);
+      chockL.rotation.y = Math.PI;
+      chockL.position.set(sx - 0.065, deckPadTopY, sz);
+      trolleyChocksGroup.add(chockL, chockR);
     });
   });
+  bakeRigidMeshes(trolleyChocksGroup);
+  trolleyGroup.add(trolleyChocksGroup);
 
   const newPulleyCradleSlot = new THREE.Group();
   newPulleyCradleSlot.position.set(-0.36, deckY + 0.22, 0);
@@ -2021,13 +2325,13 @@ export function buildMaintenanceWorkshopProps(): MaintenanceWorkshopProps {
     });
 
     const midH = footY + legVecH * 0.45;
-    const midSpan = (baseSpreadX - 0.05) * (1 - 0.45) * 2 + 0.10;
+    const midSpan = (baseSpreadX - 0.05) * (1 - 0.45) * 2 + 0.06;
     const midBar = new THREE.Mesh(new THREE.BoxGeometry(midSpan, 0.062, 0.062), gantryOrangeMat);
     midBar.position.set(0, midH, az);
     midBar.castShadow = true;
 
     const baseBar = new THREE.Mesh(new THREE.BoxGeometry(baseSpreadX * 2 + 0.12, 0.082, 0.085), gantryOrangeMat);
-    baseBar.position.set(0, footY + 0.038, az);
+    baseBar.position.set(0, footY + 0.041, az);
     baseBar.castShadow = true;
     gantryGroup.add(midBar, baseBar);
   });
@@ -2038,19 +2342,25 @@ export function buildMaintenanceWorkshopProps(): MaintenanceWorkshopProps {
   bakeRigidMeshes(gantryGroup);
 
   [-0.085, 0.085].forEach((tx) => {
-    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.15, 0.26), craneYellowMat);
-    cheek.position.set(tx, -0.02, 0);
+    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.16, 0.26), craneYellowMat);
+    cheek.position.set(tx, -0.004, 0);
     gantryTrolleyGroup.add(cheek);
     [-0.08, 0.08].forEach((tz) => {
-      const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.022, 12), darkSteelMat);
+      // Bottom flange top sits at local y = +0.018; roller r=0.028 centered at y=+0.046 rides cleanly atop it
+      const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.024, 12), darkSteelMat);
       roller.rotation.z = Math.PI / 2;
-      roller.position.set(tx * 0.72, 0.028, tz);
-      gantryTrolleyGroup.add(roller);
+      roller.position.set(Math.sign(tx) * 0.044, 0.046, tz);
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.068, 8), machinedMat);
+      axle.rotation.z = Math.PI / 2;
+      axle.position.set(Math.sign(tx) * 0.064, 0.046, tz);
+      gantryTrolleyGroup.add(roller, axle);
     });
   });
   const trolleyPin = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.20, 10), darkSteelMat);
   trolleyPin.rotation.z = Math.PI / 2;
-  trolleyPin.position.set(0, -0.075, 0);
+  trolleyPin.position.set(0, -0.068, 0);
+  const clevisEye = new THREE.Mesh(new THREE.BoxGeometry(0.030, 0.044, 0.036), darkSteelMat);
+  clevisEye.position.set(0, -0.092, 0);
   const topHook = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.008, 6, 12), darkSteelMat);
   topHook.position.set(0, -0.125, 0);
   const chainBlock = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.125, 18), craneYellowMat);
@@ -2060,7 +2370,7 @@ export function buildMaintenanceWorkshopProps(): MaintenanceWorkshopProps {
   const blockRim = new THREE.Mesh(new THREE.TorusGeometry(0.112, 0.012, 6, 18), darkSteelMat);
   blockRim.rotation.y = Math.PI / 2;
   blockRim.position.set(0, -0.255, 0);
-  gantryTrolleyGroup.add(trolleyPin, topHook, chainBlock, blockRim);
+  gantryTrolleyGroup.add(trolleyPin, clevisEye, topHook, chainBlock, blockRim);
 
   const hoistHandChainLoop = new THREE.Group();
   hoistHandChainLoop.position.set(0.09, -0.26, 0);
@@ -2080,7 +2390,8 @@ export function buildMaintenanceWorkshopProps(): MaintenanceWorkshopProps {
 
   const hoistLoadChainMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 1.0, 8), handChainMat);
   const hoistHookGroup = new THREE.Group();
-  const hookShank = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.075, 0.06), darkSteelMat);
+  const hookShank = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.105, 0.06), darkSteelMat);
+  hookShank.position.y = -0.022;
   const hookBar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.08, 10), machinedMat);
   hookBar.rotation.x = Math.PI / 2;
   hookBar.position.y = -0.055;
@@ -2155,21 +2466,37 @@ export function buildMaintenanceWorkshopProps(): MaintenanceWorkshopProps {
   jackBody.castShadow = true;
   const jackHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.42, 8), machinedMat);
   jackHandle.rotation.x = Math.PI / 2 - 0.35;
-  jackHandle.position.set(0.05, 0.12, 0.21);
+  jackHandle.position.set(0.048, 0.12, 0.22);
+  const jackSocket = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.056, 10), darkSteelMat);
+  jackSocket.rotation.x = Math.PI / 2 - 0.35;
+  jackSocket.position.set(0.048, 0.058, 0.045);
+  const jackMount = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.036, 0.044), darkSteelMat);
+  jackMount.position.set(0.036, 0.055, 0.032);
   const hydJackRam = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.12, 12), machinedMat);
   hydJackRam.position.y = 0.19;
-  hydJackGroup.add(jackBase, jackBody, jackHandle, hydJackRam);
+  hydJackGroup.add(jackBase, jackBody, jackMount, jackSocket, jackHandle, hydJackRam);
   hydJackGroup.visible = false;
   root.add(hydJackGroup);
 
-  // ── 5. Dual Yellow Rail Wheel Chocks (Fore & Aft Bogie Lock) ──
+  // ── 5. Dual Yellow Rail Wheel Chocks (True Wedges Flush on Rail Head y = 0.090 m) ──
   const wheelChocksGroup = new THREE.Group();
-  [-0.24, 0.24].forEach((cx) => {
-    const wedge = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.075, 0.095), craneYellowMat);
-    wedge.position.set(cx, 0.125, 0);
-    wedge.rotation.z = cx < 0 ? 0.32 : -0.32;
+  const railChockShape = new THREE.Shape();
+  railChockShape.moveTo(0.062, 0);
+  railChockShape.lineTo(0.205, 0);
+  railChockShape.lineTo(0.205, 0.066);
+  railChockShape.lineTo(0.132, 0.072);
+  railChockShape.lineTo(0.095, 0.036);
+  railChockShape.closePath();
+  const railChockGeo = new THREE.ExtrudeGeometry(railChockShape, { depth: 0.072, bevelEnabled: false });
+  railChockGeo.translate(0, 0, -0.036);
+  [-1, 1].forEach((sx) => {
+    const wedge = new THREE.Mesh(railChockGeo, craneYellowMat);
+    wedge.position.set(0, 0.090, 0);
+    if (sx < 0) wedge.rotation.y = Math.PI;
     wedge.castShadow = true;
-    wheelChocksGroup.add(wedge);
+    const grabTab = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.012, 0.048), darkSteelMat);
+    grabTab.position.set(sx * 0.214, 0.146, 0);
+    wheelChocksGroup.add(wedge, grabTab);
   });
   bakeRigidMeshes(wheelChocksGroup);
   wheelChocksGroup.visible = false;
@@ -2186,7 +2513,7 @@ export function buildMaintenanceWorkshopProps(): MaintenanceWorkshopProps {
     const legB = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.56, 0.055), craneYellowMat);
     legB.position.set(-0.16, 0.30, sz);
     legB.rotation.z = -0.28;
-    const vCradle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.085), darkSteelMat);
+    const vCradle = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.05, 0.085), darkSteelMat);
     vCradle.position.set(0, 0.545, sz);
     beltStandGroup.add(baseSkid, legF, legB, vCradle);
   });
@@ -2219,10 +2546,10 @@ export function buildMaintenanceWorkshopProps(): MaintenanceWorkshopProps {
     upperBar.castShadow = true;
     beltClampsGroup.add(lowerBar, upperBar);
     [-0.45, 0.45].forEach((cz) => {
-      const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.11, 10), machinedMat);
-      stud.position.set(cx, 0.008, cz);
+      const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.122, 10), machinedMat);
+      stud.position.set(cx, 0.011, cz);
       const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.018, 6), machinedMat);
-      nut.position.set(cx, 0.052, cz);
+      nut.position.set(cx, 0.051, cz);
       beltClampsGroup.add(stud, nut);
     });
   });
@@ -2242,22 +2569,25 @@ export function buildMaintenanceWorkshopProps(): MaintenanceWorkshopProps {
     crossBeam.position.set(bx, 1.162, 0);
     spliceTableGroup.add(crossBeam);
   });
-  const toolTray = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.016, 0.16), darkSteelMat);
-  toolTray.position.set(0.28, 1.202, 0.54);
+  // Tool tray seated cleanly ON TOP of tabletop (benchBoard top = 1.210; zero z-fighting or overhang)
+  const toolTray = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.014, 0.15), darkSteelMat);
+  toolTray.position.set(0.28, 1.217, 0.485);
   const cementTin = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.115, 16), blueFrameMat);
-  cementTin.position.set(0.18, 1.268, 0.54);
+  cementTin.position.set(0.18, 1.2815, 0.485);
   const cementLabel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 16), craneYellowMat);
-  cementLabel.position.set(0.18, 1.272, 0.54);
+  cementLabel.position.set(0.18, 1.285, 0.485);
   const hardenerBot = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.022, 0.085, 12), craneYellowMat);
-  hardenerBot.position.set(0.29, 1.253, 0.54);
+  hardenerBot.position.set(0.29, 1.2665, 0.485);
   const solventCan = new THREE.Mesh(
     new THREE.BoxGeometry(0.068, 0.11, 0.052),
     new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35, metalness: 0.45 })
   );
-  solventCan.position.set(0.39, 1.265, 0.54);
-  const tSquareLong = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.005, 0.032), machinedMat);
-  tSquareLong.position.set(-0.22, 1.213, 0.48);
-  spliceTableGroup.add(toolTray, cementTin, cementLabel, hardenerBot, solventCan, tSquareLong);
+  solventCan.position.set(0.39, 1.279, 0.485);
+  const tSquareLong = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.005, 0.032), machinedMat);
+  tSquareLong.position.set(-0.21, 1.213, 0.48);
+  const tSquareHead = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.009, 0.15), darkSteelMat);
+  tSquareHead.position.set(-0.48, 1.215, 0.48);
+  spliceTableGroup.add(toolTray, cementTin, cementLabel, hardenerBot, solventCan, tSquareLong, tSquareHead);
   bakeRigidMeshes(spliceTableGroup);
   spliceTableGroup.visible = false;
   root.add(spliceTableGroup);
@@ -2295,6 +2625,10 @@ export function buildMaintenanceWorkshopProps(): MaintenanceWorkshopProps {
   return {
     root,
     trolleyGroup,
+    trolleyChocksGroup,
+    setTrolleyChocksVisible: (visible: boolean) => {
+      trolleyChocksGroup.visible = visible;
+    },
     newPulleyCradleSlot,
     oldPulleyCradleSlot,
     capTrayGroup,

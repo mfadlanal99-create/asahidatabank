@@ -186,6 +186,36 @@ const R_PULLEY_OUT = DRUM_R + BELT_CLEAR + BELT_THICK;
 const NUM_SMOKE = 72;
 const NUM_SPARKS = 96;
 
+// CAD Exploded View displacements (meters at explodeRatio = 1.0), verified zero-overlap
+const EXPLODE = {
+  conveyorY: 0.46,
+  railsZ: 0.22,
+  wheelsY: -0.29,
+  returnY: -0.26,
+  carryY: 0.2,
+  beltY: 0.98,
+  chuteY: 1.4,
+  skirtFrameY: 0.18,
+  skirtFrameZ: 0.66,
+  skirtPlateY: 0.32,
+  skirtPlateZ: 0.42,
+  headX: -0.88,
+  tailX: 0.88,
+  tailAdjZ: 0.16,
+  pbCapY: 0.26,
+  rcY: 0.16,
+  rcZ: 0.14,
+  deflectorX: 1.46,
+  beltMotorZ: -0.68,
+  travelMotorZ: -0.92,
+  mastY: 0.06,
+  mastZ: -0.8,
+  guidesY: 0.16,
+  guidesZ: 0.38,
+  rswZ: 0.4
+} as const;
+const MAX_EXPLODE_GUIDE_SEGS = 48;
+
 /** Ultra-fine tileable silica sand + soda-ash granular texture for the calm laminar batch stream. */
 function createFineSandTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -334,7 +364,22 @@ export class ShuttleConveyorTwin {
   private readonly conveyor = new THREE.Group();
   private readonly chuteGroup = new THREE.Group();
   private readonly skirtboardGroup = new THREE.Group();
+  private readonly skirtFrameLeft = new THREE.Group();
+  private readonly skirtFrameRight = new THREE.Group();
   private readonly railsGroup = new THREE.Group();
+  private readonly railLeftExplodeGrp = new THREE.Group();
+  private readonly railRightExplodeGrp = new THREE.Group();
+  private readonly wheelsGroup = new THREE.Group();
+  private readonly carryGroup = new THREE.Group();
+  private readonly returnGroup = new THREE.Group();
+  private readonly guidesLeftGrp = new THREE.Group();
+  private readonly guidesRightGrp = new THREE.Group();
+  private readonly rswGrp = new THREE.Group();
+  private readonly explodeGuides: THREE.LineSegments;
+  private readonly explodeGuidePos: Float32Array;
+  private readonly explodeGuideMat: THREE.LineDashedMaterial;
+  private lastGuideE = -1;
+  private lastGuideCx = 999;
   private readonly railWearLeft = new THREE.Group();
   private readonly railWearRight = new THREE.Group();
   private railIntactLeft!: THREE.Mesh;
@@ -760,6 +805,24 @@ export class ShuttleConveyorTwin {
     this.smokeMesh.instanceMatrix.needsUpdate = true;
     this.sparkMesh.instanceMatrix.needsUpdate = true;
     this.root.add(this.smokeMesh, this.sparkMesh);
+
+    // Pre-allocated CAD dashed blueprint guide lines for Exploded View (zero per-frame allocations)
+    this.explodeGuidePos = new Float32Array(MAX_EXPLODE_GUIDE_SEGS * 2 * 3);
+    const guideGeo = new THREE.BufferGeometry();
+    guideGeo.setAttribute('position', new THREE.BufferAttribute(this.explodeGuidePos, 3));
+    guideGeo.setDrawRange(0, 0);
+    this.explodeGuideMat = new THREE.LineDashedMaterial({
+      color: 0x38bdf8,
+      dashSize: 0.14,
+      gapSize: 0.08,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
+    });
+    this.explodeGuides = new THREE.LineSegments(guideGeo, this.explodeGuideMat);
+    this.explodeGuides.visible = false;
+    this.explodeGuides.frustumCulled = false;
+    this.root.add(this.explodeGuides);
   }
 
   public setPaintTheme(theme: PaintTheme): void {
@@ -899,6 +962,7 @@ export class ShuttleConveyorTwin {
     this.conveyor.position.z = 0;
     this.conveyor.rotation.y = 0;
     this.conveyor.rotation.z = 0;
+    this.resetExplodeVisuals();
     this.beltObj.mesh.visible = true;
     this.streamMesh.visible = true;
     this.sandMesh.visible = true;
@@ -915,7 +979,9 @@ export class ShuttleConveyorTwin {
     this.mastCarrier.visible = true;
     this.headDeflectorGroup.visible = true;
     this.tailDeflectorGroup.visible = true;
-    this.skirtLeftCarrier.position.y = SKIRT_Y_TOP;
+    this.headDeflectorGroup.position.set(0, 0, 0);
+    this.tailDeflectorGroup.position.set(0, 0, 0);
+    this.skirtLeftCarrier.position.set(0, SKIRT_Y_TOP, -SKIRT_Z_TOP);
     this.skirtLeftCarrier.visible = true;
     this.skirtReplaceCarrier.position.set(0, SKIRT_Y_TOP, SKIRT_Z_TOP);
     this.skirtReplaceCarrier.visible = true;
@@ -947,6 +1013,9 @@ export class ShuttleConveyorTwin {
     });
     this.tailRcGroup.position.set(0, 0, 0);
     this.tailRcGroup.rotation.set(0, 0, 0);
+    this.tailAdjL.position.set(X_TAIL, Y_DRUM, -PB_Z);
+    this.tailAdjR.position.set(X_TAIL, Y_DRUM, PB_Z);
+    this.tailDrumPivot.position.set(X_TAIL, Y_DRUM, 0);
     if (this.tailShellMesh) this.tailShellMesh.material = this.mats.tailPlain;
     if (this.faults.active === 'head_wear') {
       this.updateHeadPulleyProfile(this.faults.head_wear.sev, this.faults.head_wear.profile);
@@ -1031,13 +1100,242 @@ export class ShuttleConveyorTwin {
   public getPinWorldPosition(partId: PartId, out: THREE.Vector3): THREE.Vector3 {
     const a = PARTS_SPEC[partId].anchor;
     const isStaticRailOrChute = partId === 'rails' || partId === 'skirtboard';
+    const e = this.sop.active ? 0 : Math.max(0, Math.min(1, this.explodeRatio));
     const ex = PARTS_SPEC[partId].explodeOffset;
     out.set(
-      a[0] + (isStaticRailOrChute ? 0 : this.conveyor.position.x) + ex[0] * this.explodeRatio,
-      a[1] + (partId === 'skirtboard' ? this.explodeRatio * 0.45 : ex[1] * this.explodeRatio),
-      a[2] + ex[2] * this.explodeRatio
+      a[0] + (isStaticRailOrChute ? 0 : this.conveyor.position.x) + ex[0] * e,
+      a[1] + ex[1] * e,
+      a[2] + (isStaticRailOrChute ? 0 : this.conveyor.position.z) + ex[2] * e
     );
     return out;
+  }
+
+  private resetExplodeVisuals(): void {
+    this.railLeftExplodeGrp.position.set(0, 0, 0);
+    this.railRightExplodeGrp.position.set(0, 0, 0);
+    this.wheelsGroup.position.set(0, 0, 0);
+    this.returnGroup.position.set(0, 0, 0);
+    this.carryGroup.position.set(0, 0, 0);
+    this.beltObj.mesh.position.set(0, 0, 0);
+    this.chuteGroup.position.set(0, 0, 0);
+    this.skirtboardGroup.position.set(0, 0, 0);
+    this.skirtFrameLeft.position.set(0, 0, 0);
+    this.skirtFrameRight.position.set(0, 0, 0);
+    this.guidesLeftGrp.position.set(0, 0, 0);
+    this.guidesRightGrp.position.set(0, 0, 0);
+    this.rswGrp.position.set(0, 0, 0);
+    this.headDeflectorGroup.position.set(0, 0, 0);
+    this.tailDeflectorGroup.position.set(0, 0, 0);
+    this.explodeGuides.visible = false;
+    this.explodeGuideMat.opacity = 0;
+    this.lastGuideE = -1;
+  }
+
+  private applyExplodeTransforms(e: number): void {
+    if (e <= 0.0005) {
+      this.resetExplodeVisuals();
+      this.headDrumCarrier.position.set(0, 0, 0);
+      this.tailDrumCarrier.position.set(0, 0, 0);
+      this.beltMotorSlideGroup.position.set(0, 0, 0);
+      this.travelMotorCarrier.position.set(0, 0, 0);
+      this.mastCarrier.position.set(0, 0, 0);
+      this.skirtLeftCarrier.position.set(0, SKIRT_Y_TOP, -SKIRT_Z_TOP);
+      this.skirtReplaceCarrier.position.set(0, SKIRT_Y_TOP, SKIRT_Z_TOP);
+      this.tailRcGroup.position.set(0, 0, 0);
+      for (const cap of this.headPbCaps) cap.position.set(0, 0, 0);
+      for (const cap of this.tailPbCaps) cap.position.set(0, 0, 0);
+      this.streamMesh.visible = true;
+      this.sandMesh.visible = true;
+      this.culletMesh.visible = true;
+      return;
+    }
+
+    // Rails spread symmetrically on floor plane (y = 0)
+    this.railLeftExplodeGrp.position.set(0, 0, -EXPLODE.railsZ * e);
+    this.railRightExplodeGrp.position.set(0, 0, EXPLODE.railsZ * e);
+
+    // Lower mechanical layers (relative to lifted conveyor chassis)
+    this.wheelsGroup.position.set(0, EXPLODE.wheelsY * e, 0);
+    this.returnGroup.position.set(0, EXPLODE.returnY * e, 0);
+    this.travelMotorCarrier.position.set(0, EXPLODE.wheelsY * e, EXPLODE.travelMotorZ * e);
+
+    // Upper layers: carrying idlers -> closed-loop belt -> overhead feed hopper
+    this.carryGroup.position.set(0, EXPLODE.carryY * e, 0);
+    this.beltObj.mesh.position.set(0, EXPLODE.beltY * e, 0);
+    this.chuteGroup.position.set(0, EXPLODE.chuteY * e, 0);
+
+    // Skirtboard butterfly split: inner plates + wear liners flank belt, outer posts flank wider
+    this.skirtboardGroup.position.set(0, 0, 0);
+    this.skirtFrameLeft.position.set(0, EXPLODE.skirtFrameY * e, -EXPLODE.skirtFrameZ * e);
+    this.skirtFrameRight.position.set(0, EXPLODE.skirtFrameY * e, EXPLODE.skirtFrameZ * e);
+    this.skirtLeftCarrier.position.set(0, SKIRT_Y_TOP + EXPLODE.skirtPlateY * e, -(SKIRT_Z_TOP + EXPLODE.skirtPlateZ * e));
+    this.skirtReplaceCarrier.position.set(0, SKIRT_Y_TOP + EXPLODE.skirtPlateY * e, SKIRT_Z_TOP + EXPLODE.skirtPlateZ * e);
+
+    // Axial head & tail disassembly + split bearing caps + RC sensor + end deflectors
+    this.headDrumCarrier.position.set(EXPLODE.headX * e, 0, 0);
+    this.tailDrumCarrier.position.set(EXPLODE.tailX * e, 0, 0);
+    this.beltMotorSlideGroup.position.set(EXPLODE.headX * e, 0, EXPLODE.beltMotorZ * e);
+    this.headDeflectorGroup.position.set(-EXPLODE.deflectorX * e, 0, 0);
+    this.tailDeflectorGroup.position.set(EXPLODE.deflectorX * e, 0, 0);
+    for (const cap of this.headPbCaps) cap.position.set(0, EXPLODE.pbCapY * e, 0);
+    for (const cap of this.tailPbCaps) cap.position.set(0, EXPLODE.pbCapY * e, 0);
+    this.tailRcGroup.position.set(0, EXPLODE.rcY * e, EXPLODE.rcZ * e);
+
+    // Cable festoon mast & lateral tracking / pull-cord protection
+    this.mastCarrier.position.set(0, EXPLODE.mastY * e, EXPLODE.mastZ * e);
+    this.guidesLeftGrp.position.set(0, EXPLODE.guidesY * e, -EXPLODE.guidesZ * e);
+    this.guidesRightGrp.position.set(0, EXPLODE.guidesY * e, EXPLODE.guidesZ * e);
+    this.rswGrp.position.set(0, 0, EXPLODE.rswZ * e);
+
+    // Gracefully hide flowing bulk stream / grains so particles don't hover mid-air during CAD explode
+    const showBulk = e <= 0.06;
+    this.streamMesh.visible = showBulk;
+    this.sandMesh.visible = showBulk;
+    this.culletMesh.visible = showBulk;
+
+    this.updateExplodeGuides(e);
+  }
+
+  private updateExplodeGuides(e: number): void {
+    if (e <= 0.01) {
+      this.explodeGuides.visible = false;
+      this.explodeGuideMat.opacity = 0;
+      return;
+    }
+    this.explodeGuides.visible = true;
+    this.explodeGuideMat.opacity = Math.min(0.88, smoothstep(0.01, 0.28, e) * 0.9);
+    const cx = this.conveyor.position.x;
+    if (Math.abs(e - this.lastGuideE) <= 0.0005 && Math.abs(cx - this.lastGuideCx) <= 0.0005) {
+      return;
+    }
+    this.lastGuideE = e;
+    this.lastGuideCx = cx;
+
+    const arr = this.explodeGuidePos;
+    let ptr = 0;
+    const addSeg = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
+      if (ptr + 6 > arr.length) return;
+      arr[ptr++] = x0;
+      arr[ptr++] = y0;
+      arr[ptr++] = z0;
+      arr[ptr++] = x1;
+      arr[ptr++] = y1;
+      arr[ptr++] = z1;
+    };
+
+    const cy = EXPLODE.conveyorY * e;
+    const frameTopY = Y_FRAME_TOP + cy;
+    const drumY = Y_DRUM + cy;
+    const wheelY = WHEEL_Y + cy + EXPLODE.wheelsY * e;
+
+    // 1. Feed hopper throat down to lifted belt
+    const beltRefY = Y_BELT_TOP + cy + EXPLODE.beltY * e;
+    const chuteBotY = 1.24 + EXPLODE.chuteY * e;
+    addSeg(cx - 0.29, beltRefY, -0.23, -0.29, chuteBotY, -0.23);
+    addSeg(cx + 0.29, beltRefY, -0.23, 0.29, chuteBotY, -0.23);
+    addSeg(cx - 0.29, beltRefY, 0.23, -0.29, chuteBotY, 0.23);
+    addSeg(cx + 0.29, beltRefY, 0.23, 0.29, chuteBotY, 0.23);
+
+    // 2. Closed-loop belt down to carry idlers
+    const idlerTopY = Y_BASE + cy + EXPLODE.carryY * e;
+    const beltBotY = Y_RET_UNDER + cy + EXPLODE.beltY * e;
+    [-2.4, 2.4].forEach((lx) => {
+      [-0.36, 0.36].forEach((lz) => {
+        addSeg(cx + lx, idlerTopY, lz, cx + lx, beltBotY, lz);
+      });
+    });
+
+    // 3. Carrying idler stations (#1 & #9) down to frame C-channel top
+    const idlerBotY = Y_FRAME_TOP + cy + EXPLODE.carryY * e;
+    [-2.4, 2.4].forEach((lx) => {
+      [-STR_Z, STR_Z].forEach((lz) => {
+        addSeg(cx + lx, frameTopY, lz, cx + lx, idlerBotY, lz);
+      });
+    });
+
+    // 4. Skirtboard posts (L & R) & sloped wear plates (L & R)
+    [-1, 1].forEach((s) => {
+      const postZ = s * (STR_Z + EXPLODE.skirtFrameZ * e);
+      const postY = frameTopY + EXPLODE.skirtFrameY * e;
+      [-2.1, 2.1].forEach((lx) => {
+        addSeg(cx + lx, frameTopY, s * STR_Z, cx + lx, postY, postZ);
+      });
+      const plateZ = s * (SKIRT_Z_TOP + EXPLODE.skirtPlateZ * e);
+      const plateY = SKIRT_Y_TOP + cy + EXPLODE.skirtPlateY * e;
+      [-2.1, 2.1].forEach((lx) => {
+        addSeg(cx + lx, postY + 0.49, postZ, cx + lx, plateY, plateZ);
+      });
+    });
+
+    // 5. Head pulley (-X), split caps (+Y), SEW belt motor (-Z), head deflector (-X)
+    const headX = cx + X_HEAD + EXPLODE.headX * e;
+    [-PB_Z, PB_Z].forEach((pz) => {
+      addSeg(cx + X_HEAD, drumY, pz, headX, drumY, pz);
+      addSeg(cx + X_HEAD, drumY + 0.04, pz, cx + X_HEAD, drumY + EXPLODE.pbCapY * e, pz);
+    });
+    addSeg(headX, drumY, -0.58, headX, drumY, -0.76 + EXPLODE.beltMotorZ * e);
+    [-0.4, 0.4].forEach((dz) => {
+      addSeg(cx - 3.35, 0.3325 + cy, dz, cx - 3.35 - EXPLODE.deflectorX * e, 0.3325 + cy, dz);
+    });
+
+    // 6. Tail pulley (+X), take-up blocks (+X, ±Z), split caps (+Y), RC sensor, tail deflector (+X)
+    const tailX = cx + X_TAIL + EXPLODE.tailX * e;
+    [-1, 1].forEach((s) => {
+      const adjZ = s * (PB_Z + EXPLODE.tailAdjZ * e);
+      addSeg(cx + X_TAIL, drumY, s * PB_Z, tailX, drumY, s * PB_Z);
+      addSeg(tailX, drumY, s * PB_Z, tailX, drumY, adjZ);
+      addSeg(tailX, drumY + 0.04, adjZ, tailX, drumY + EXPLODE.pbCapY * e, adjZ);
+    });
+    addSeg(tailX, drumY + EXPLODE.pbCapY * e + 0.06, PB_Z + EXPLODE.tailAdjZ * e, tailX, drumY + EXPLODE.rcY * e + 0.05, PB_Z + EXPLODE.tailAdjZ * e + EXPLODE.rcZ * e);
+    [-0.4, 0.4].forEach((dz) => {
+      addSeg(cx + 3.35, 0.3325 + cy, dz, cx + 3.35 + EXPLODE.deflectorX * e, 0.3325 + cy, dz);
+    });
+
+    // 7. Cable festoon mast (-Z clamps -> mast)
+    [0.56, 0.66].forEach((clampY) => {
+      addSeg(cx - 1.72, clampY + cy, -(FRAME_W / 2 + 0.016), cx - 1.72, clampY + cy + EXPLODE.mastY * e, -(FRAME_W / 2 + 0.038) + EXPLODE.mastZ * e);
+    });
+
+    // 8. Edge guides / TRC switches (±Z) & Pull-cord RSW (+Z)
+    [-1, 1].forEach((s) => {
+      addSeg(cx + TRC_X, frameTopY, s * STR_Z, cx + TRC_X, frameTopY + EXPLODE.guidesY * e, s * (STR_Z + EXPLODE.guidesZ * e));
+      addSeg(cx + 2.48, frameTopY, s * STR_Z, cx + 2.48, frameTopY + EXPLODE.guidesY * e, s * (STR_Z + EXPLODE.guidesZ * e));
+    });
+    addSeg(cx - 0.22, frameTopY, FRAME_W / 2, cx - 0.22, frameTopY, FRAME_W / 2 + 0.1 + EXPLODE.rswZ * e);
+
+    // 9. Return rollers (-Y from C-channel bottom flange)
+    const strBotY = Y_FRAME_TOP - 0.16 + cy;
+    [
+      [TENS_X, Y_RET_1],
+      [RET_MID_X, Y_RET_2],
+      [RET_TAIL_X, Y_RET_3]
+    ].forEach(([rx, ry]) => {
+      addSeg(cx + rx, strBotY, -STR_Z, cx + rx, ry + cy + EXPLODE.returnY * e, -STR_Z);
+      addSeg(cx + rx, strBotY, STR_Z, cx + rx, ry + cy + EXPLODE.returnY * e, STR_Z);
+    });
+
+    // 10. Wheelsets (-Y from pedestals -> axles -> rails) + SEW Travel Motor coaxial (-Z)
+    const railZOut = RAIL_GAUGE / 2 + EXPLODE.railsZ * e;
+    [-WHEELBASE / 2, WHEELBASE / 2].forEach((wx) => {
+      [-PEDESTAL_GAUGE / 2, PEDESTAL_GAUGE / 2].forEach((pz) => {
+        addSeg(cx + wx, 0.294 + cy, pz, cx + wx, wheelY, pz);
+      });
+      [-RAIL_GAUGE / 2, RAIL_GAUGE / 2].forEach((rz) => {
+        addSeg(cx + wx, wheelY - WHEEL_R, rz, cx + wx, RAIL_H, Math.sign(rz) * railZOut);
+      });
+    });
+    addSeg(cx - WHEELBASE / 2, wheelY, -RAIL_GAUGE / 2, cx - WHEELBASE / 2, wheelY, -0.92 + EXPLODE.travelMotorZ * e);
+
+    // 11. Vignoles rail floor spread indicators
+    [-4.5, 4.5].forEach((rx) => {
+      addSeg(rx, 0.015, -RAIL_GAUGE / 2, rx, 0.015, -railZOut);
+      addSeg(rx, 0.015, RAIL_GAUGE / 2, rx, 0.015, railZOut);
+    });
+
+    const geo = this.explodeGuides.geometry;
+    geo.attributes.position.needsUpdate = true;
+    geo.setDrawRange(0, ptr / 3);
+    this.explodeGuides.computeLineDistances();
   }
 
   private tagPart(obj: THREE.Object3D, id: PartId): void {
@@ -1266,6 +1564,7 @@ export class ShuttleConveyorTwin {
 
     const stopGeo = new THREE.BoxGeometry(0.11, 0.14, 0.12);
     [-RAIL_GAUGE / 2, RAIL_GAUGE / 2].forEach((z, rIdx) => {
+      const railSideGrp = rIdx === 0 ? this.railLeftExplodeGrp : this.railRightExplodeGrp;
       if (rIdx === 0) {
         const r = new THREE.Mesh(leftIntactGeo, this.mats.rail);
         r.position.set(0, 0, z);
@@ -1278,7 +1577,7 @@ export class ShuttleConveyorTwin {
         rWorn.receiveShadow = true;
         rWorn.visible = false;
         this.railWornLeftMesh = rWorn;
-        this.railsGroup.add(r, rWorn);
+        railSideGrp.add(r, rWorn);
       } else {
         const rMain = new THREE.Mesh(rightMainIntactGeo, this.mats.rail);
         rMain.position.set(0, 0, z);
@@ -1305,16 +1604,16 @@ export class ShuttleConveyorTwin {
         this.railWornRightRep = rRepWorn;
 
         this.railSegCarrier.add(rRep, rRepWorn);
-        this.railsGroup.add(rMain, rMainWorn);
+        railSideGrp.add(rMain, rMainWorn);
       }
       [-TRACK_LEN / 2 + 0.12, TRACK_LEN / 2 - 0.12].forEach((sx) => {
         const sb = new THREE.Mesh(stopGeo, this.mats.yellow);
         sb.position.set(sx, RAIL_H + 0.06, z);
         if (rIdx === 1 && sx > 0) this.railSegCarrier.add(sb);
-        else this.railsGroup.add(sb);
+        else railSideGrp.add(sb);
       });
       for (let x = -5.4; x <= 5.41; x += 0.6) {
-        const dst = rIdx === 1 && x >= 2.4 ? this.railSegCarrier : this.railsGroup;
+        const dst = rIdx === 1 && x >= 2.4 ? this.railSegCarrier : railSideGrp;
         const p = new THREE.Mesh(tieGeo, this.mats.darkSteel);
         p.position.set(x, 0.006, z);
         p.receiveShadow = true;
@@ -1348,13 +1647,15 @@ export class ShuttleConveyorTwin {
         }
       }
     });
-    this.railsGroup.add(this.railSegCarrier, this.railWearLeft, this.railWearRight);
+    this.railLeftExplodeGrp.add(this.railWearLeft);
+    this.railRightExplodeGrp.add(this.railSegCarrier, this.railWearRight);
+    this.railsGroup.add(this.railLeftExplodeGrp, this.railRightExplodeGrp);
     this.root.add(this.railsGroup);
     this.tagPart(this.railsGroup, 'rails');
   }
 
   private buildWheelsAndFrame(): void {
-    const wheelsGroup = new THREE.Group();
+    const wheelsGroup = this.wheelsGroup;
     const frameGroup = new THREE.Group();
     const flatSpotMat = new THREE.MeshStandardMaterial({ color: 0x3b1e12, roughness: 0.92, metalness: 0.3 });
 
@@ -1900,7 +2201,7 @@ export class ShuttleConveyorTwin {
   }
 
   private buildCarryIdlers() {
-    const carryGroup = new THREE.Group();
+    const carryGroup = this.carryGroup;
     const baseCarryGeo = new THREE.CylinderGeometry(CARRY_R, CARRY_R, CARRY_LEN, 28, 1);
     const carryPos = Float32Array.from(baseCarryGeo.attributes.position.array);
     const cShaftGeo = new THREE.CylinderGeometry(0.011, 0.011, CARRY_LEN + 0.05, 10);
@@ -1988,7 +2289,7 @@ export class ShuttleConveyorTwin {
   }
 
   private buildReturnRollers(): void {
-    const returnGroup = new THREE.Group();
+    const returnGroup = this.returnGroup;
     const crustMat = new THREE.MeshStandardMaterial({ color: 0xa38e6d, roughness: 0.94, metalness: 0.02 });
     const crustBandGeo = new THREE.CylinderGeometry(RET_R + 0.002, RET_R + 0.002, 0.72, 20);
     [
@@ -2137,6 +2438,7 @@ export class ShuttleConveyorTwin {
   private buildSkirtboard(): void {
     const boltGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.024, 6);
     [-1, 1].forEach((side) => {
+      const skirtFrameSide = side < 0 ? this.skirtFrameLeft : this.skirtFrameRight;
       // Per SP81515010 section view: skirt support posts stand directly ON TOP of the inward-facing
       // 1150 mm C-channel top flange (y = 0.690 m, outer edge flush with 1150 mm web), bolted via base plates.
       const flangeTopY = Y_FRAME_TOP;
@@ -2147,27 +2449,28 @@ export class ShuttleConveyorTwin {
       for (let x = -2.1; x <= 2.11; x += 0.6) {
         const base = new THREE.Mesh(new THREE.BoxGeometry(0.11, baseT, 0.075), this.mats.frame);
         base.position.set(x, flangeTopY + baseT / 2, side * postZ);
-        this.skirtboardGroup.add(base);
+        skirtFrameSide.add(base);
         [-0.038, 0.038].forEach((bx) => {
           const hb = new THREE.Mesh(boltGeo, this.mats.machined);
           hb.position.set(x + bx, flangeTopY + baseT + 0.006, side * postZ);
-          this.skirtboardGroup.add(hb);
+          skirtFrameSide.add(hb);
         });
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.055, upH, 0.05), this.mats.frame);
         post.position.set(x, upY, side * postZ);
         post.castShadow = true;
-        this.skirtboardGroup.add(post);
+        skirtFrameSide.add(post);
         [1.155, 1.075].forEach((yg) => {
           const zAtY = SKIRT_Z_SEAL + (yg - SKIRT_Y_SEAL) * Math.tan(SKIRT_ANGLE);
           const span = postZ - 0.025 - (zAtY + 0.012);
           const gus = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.018, span), this.mats.frame);
           gus.position.set(x, yg, side * (zAtY + 0.012 + span / 2));
-          this.skirtboardGroup.add(gus);
+          skirtFrameSide.add(gus);
         });
       }
       const topRail = new THREE.Mesh(new THREE.BoxGeometry(SKIRT_LEN, 0.025, 0.055), this.mats.frame);
       topRail.position.set(0, SKIRT_Y_TOP - 0.0125, side * postZ);
-      this.skirtboardGroup.add(topRail);
+      skirtFrameSide.add(topRail);
+      this.skirtboardGroup.add(skirtFrameSide);
 
       const pv = side < 0 ? this.skirtLeftCarrier : this.skirtReplaceCarrier;
       pv.position.set(0, SKIRT_Y_TOP, side * SKIRT_Z_TOP);
@@ -2363,21 +2666,22 @@ export class ShuttleConveyorTwin {
       [-0.43, 0.43].forEach((z) => {
         // Small Ø38x130 belt edge guide roller (SP81515010 right detail): post bolted on 0.690 m stringer flange
         const sg = Math.sign(z);
+        const sideGrp = sg < 0 ? this.guidesLeftGrp : this.guidesRightGrp;
         const postZ = STR_Z;
         const postH = Y_BASE + 0.01 - Y_FRAME_TOP;
         const gBase = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.01, 0.068), this.mats.darkSteel);
         gBase.position.set(x, Y_FRAME_TOP + 0.005, sg * postZ);
-        guidesTrcGroup.add(gBase);
+        sideGrp.add(gBase);
         const gPost = new THREE.Mesh(new THREE.BoxGeometry(0.042, postH, 0.042), this.mats.darkSteel);
         gPost.position.set(x, Y_FRAME_TOP + postH / 2, sg * postZ);
-        guidesTrcGroup.add(gPost);
+        sideGrp.add(gPost);
         const armSpan = postZ + 0.021 - (Math.abs(z) - 0.02);
         const brk = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.024, armSpan), this.mats.darkSteel);
         brk.position.set(x, Y_BASE + 0.01, sg * (Math.abs(z) - 0.02 + armSpan / 2));
-        guidesTrcGroup.add(brk);
+        sideGrp.add(brk);
         const gr = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.13, 12), this.mats.machined);
         gr.position.set(x, Y_BASE + 0.08, z);
-        guidesTrcGroup.add(gr);
+        sideGrp.add(gr);
         this.guideRollers.push(gr);
       });
     });
@@ -2388,26 +2692,26 @@ export class ShuttleConveyorTwin {
       const ropeY = Y_FRAME_TOP + 0.065; // 0.755 m
       const rswBrk = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.016, 0.12), this.mats.darkSteel);
       rswBrk.position.set(-0.22, Y_FRAME_TOP - 0.03, FRAME_W / 2 + 0.06);
-      guidesTrcGroup.add(rswBrk);
+      this.rswGrp.add(rswBrk);
       const sw = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.11, 0.07), this.mats.yellow);
       sw.position.set(-0.22, Y_FRAME_TOP + 0.033, ropeZ - 0.01);
-      guidesTrcGroup.add(sw);
+      this.rswGrp.add(sw);
       const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 5.04, 8), this.mats.red);
       rope.rotation.z = Math.PI / 2;
       rope.position.set(-0.04, ropeY, ropeZ);
-      guidesTrcGroup.add(rope);
+      this.rswGrp.add(rope);
       // Rope end anchors + intermediate guide eyes bolted directly to the outer web of the +Z C-channel
       [-2.56, -1.18, 1.18, 2.48].forEach((ex) => {
         const plate = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.012, ropeZ - FRAME_W / 2 + 0.012), this.mats.darkSteel);
         plate.position.set(ex, Y_FRAME_TOP - 0.006, FRAME_W / 2 + (ropeZ - FRAME_W / 2) / 2);
-        guidesTrcGroup.add(plate);
+        this.rswGrp.add(plate);
         const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, ropeY - Y_FRAME_TOP, 8), this.mats.machined);
         stem.position.set(ex, Y_FRAME_TOP + (ropeY - Y_FRAME_TOP) / 2, ropeZ);
-        guidesTrcGroup.add(stem);
+        this.rswGrp.add(stem);
         const eye = new THREE.Mesh(new THREE.TorusGeometry(0.01, 0.003, 8, 14), this.mats.machined);
         eye.rotation.y = Math.PI / 2;
         eye.position.set(ex, ropeY, ropeZ);
-        guidesTrcGroup.add(eye);
+        this.rswGrp.add(eye);
       });
     }
 
@@ -2533,10 +2837,11 @@ export class ShuttleConveyorTwin {
 
       pv.add(rollerMount);
       swRoot.add(pv);
-      guidesTrcGroup.add(swRoot);
+      (side < 0 ? this.guidesLeftGrp : this.guidesRightGrp).add(swRoot);
       if (side > 0) this.guidesTrcCarrier = swRoot;
       this.trcArms.push({ pivot: pv, rollerMesh: rollerSleeve, beaconMat, side, x: TRC_X });
     });
+    guidesTrcGroup.add(this.guidesLeftGrp, this.guidesRightGrp, this.rswGrp);
     this.conveyor.add(guidesTrcGroup);
     this.tagPart(guidesTrcGroup, 'guides_trc');
   }
@@ -3217,6 +3522,13 @@ export class ShuttleConveyorTwin {
   }
 
   private stepDEM(dt: number, elapsed: number): void {
+    if (
+      this.sop.active &&
+      this.lastSopEval?.lotoLocked &&
+      !this.lastSopEval.completeTestRun
+    ) {
+      return;
+    }
     // Sleep particle DEM & stream mesh updates once belt + shuttle are locked stationary and discharge grains have settled
     const beltStopped = Math.abs(this.env.beltSpeed) < 0.002 && Math.abs(this.env.shuttleVel) < 0.002;
     const demKey = `${this.env.feedRate}|${this.env.culletRatio}|${Math.round(this.env.moisture * 5)}|${Math.round(this.env.matTemp)}|${this.renderMode}|${this.faults.active}`;
@@ -3681,20 +3993,24 @@ export class ShuttleConveyorTwin {
     this.lastSopEval = sopOut;
     if (this.sop.active) {
       const pId = this.sop.partId;
+      const isLotoMaint = sopOut.lotoLocked && !sopOut.completeTestRun;
+      // Purge/hide bulk sand & cullet across all LOTO maintenance steps so no stray grains float or litter rails
+      const hideSopBulk = isLotoMaint;
       // Reset defaults first before applying active part's transforms
       this.beltObj.mesh.visible = true;
-      this.streamMesh.visible = true;
-      this.sandMesh.visible = true;
-      this.culletMesh.visible = true;
+      this.streamMesh.visible = !hideSopBulk;
+      this.sandMesh.visible = !hideSopBulk;
+      this.culletMesh.visible = !hideSopBulk;
       this.conveyor.position.y = 0;
       this.conveyor.rotation.z = 0;
+      this.resetExplodeVisuals();
       this.travelMotorCarrier.position.set(0, 0, 0);
       this.travelMotorCarrier.visible = true;
       this.mastCarrier.position.set(0, 0, 0);
       this.mastCarrier.visible = true;
-      this.headDeflectorGroup.visible = !(this.sop.active && this.sop.partId === 'head_pulley');
+      this.headDeflectorGroup.visible = !(this.sop.active && (this.sop.partId === 'head_pulley' || this.sop.partId === 'belt'));
       this.tailDeflectorGroup.visible = !(this.sop.active && this.sop.partId === 'tail_pulley');
-      this.skirtLeftCarrier.position.y = SKIRT_Y_TOP;
+      this.skirtLeftCarrier.position.set(0, SKIRT_Y_TOP, -SKIRT_Z_TOP);
       this.skirtLeftCarrier.visible = true;
       this.skirtReplaceCarrier.position.set(0, SKIRT_Y_TOP, SKIRT_Z_TOP);
       this.skirtReplaceCarrier.visible = true;
@@ -3871,9 +4187,9 @@ export class ShuttleConveyorTwin {
       this.travelMotorCarrier.visible = true;
       this.mastCarrier.position.set(0, 0, 0);
       this.mastCarrier.visible = true;
-      this.headDeflectorGroup.visible = !(this.sop.active && this.sop.partId === 'head_pulley');
+      this.headDeflectorGroup.visible = !(this.sop.active && (this.sop.partId === 'head_pulley' || this.sop.partId === 'belt'));
       this.tailDeflectorGroup.visible = !(this.sop.active && this.sop.partId === 'tail_pulley');
-      this.skirtLeftCarrier.position.y = SKIRT_Y_TOP;
+      this.skirtLeftCarrier.position.set(0, SKIRT_Y_TOP, -SKIRT_Z_TOP);
       this.skirtLeftCarrier.visible = true;
       this.skirtReplaceCarrier.position.set(0, SKIRT_Y_TOP, SKIRT_Z_TOP);
       this.skirtReplaceCarrier.visible = true;
@@ -3896,6 +4212,7 @@ export class ShuttleConveyorTwin {
       this.headPedestalMat.emissive.setHex(0x000000);
       this.tailPedestalMat.emissive.setHex(0x000000);
       this.tailRcGroup.position.set(0, 0, 0);
+      this.applyExplodeTransforms(Math.max(0, Math.min(1, this.explodeRatio)));
     }
 
     for (let r = 0; r < 3; r++) this.returnRollers[r].visible = !(this.faults.active === 'ret' && this.faults.ret.miss[r]);
@@ -3919,13 +4236,16 @@ export class ShuttleConveyorTwin {
     this.railIntactRightRep.visible = !rightRailWorn;
     this.railWornRightRep.visible = rightRailWorn;
 
-    // Tail Pulley Take-Up Adjuster Kinematics
+    // Tail Pulley Take-Up Adjuster Kinematics (+ CAD Explode offsets when not in SOP)
+    const expE = this.sop.active ? 0 : Math.max(0, Math.min(1, this.explodeRatio));
     const sopSlack = this.sop.active ? sopOut.tailSlackM : 0;
     const dxL = (this.faults.active === 'tail_skew' ? this.faults.tail_skew.dxL * 0.001 : 0) - sopSlack;
     const dxR = (this.faults.active === 'tail_skew' ? this.faults.tail_skew.dxR * 0.001 : 0) - sopSlack;
     const yawRad = Math.atan2(dxR - dxL, FRAME_W);
-    this.tailAdjL.position.x = X_TAIL + dxL;
-    this.tailAdjR.position.x = X_TAIL + dxR;
+    this.tailAdjL.position.x = X_TAIL + dxL + EXPLODE.tailX * expE;
+    this.tailAdjL.position.z = -PB_Z - EXPLODE.tailAdjZ * expE;
+    this.tailAdjR.position.x = X_TAIL + dxR + EXPLODE.tailX * expE;
+    this.tailAdjR.position.z = PB_Z + EXPLODE.tailAdjZ * expE;
     this.tailDrumPivot.position.x = X_TAIL + (dxL + dxR) * 0.5;
     this.tailDrumPivot.rotation.y = yawRad;
     this.faults.tail_skew.yawDeg = yawRad * (180 / Math.PI);
@@ -3963,8 +4283,16 @@ export class ShuttleConveyorTwin {
       }
       cmdTV = 0;
     }
-    this.env.drumSpeed += Math.max(-2.2 * dt, Math.min(2.2 * dt, cmdV - this.env.drumSpeed));
-    this.env.shuttleVel += Math.max(-0.65 * dt, Math.min(0.65 * dt, cmdTV - this.env.shuttleVel));
+    const forceLotoZeroEnergy =
+      this.sop.active && sopOut.lotoLocked && !sopOut.completeTestRun;
+    if (forceLotoZeroEnergy) {
+      this.env.drumSpeed = 0;
+      this.env.beltSpeed = 0;
+      this.env.shuttleVel = 0;
+    } else {
+      this.env.drumSpeed += Math.max(-2.2 * dt, Math.min(2.2 * dt, cmdV - this.env.drumSpeed));
+      this.env.shuttleVel += Math.max(-0.65 * dt, Math.min(0.65 * dt, cmdTV - this.env.shuttleVel));
+    }
     this.conveyor.position.x += this.env.shuttleVel * dt;
     if (this.conveyor.position.x > 1.6) this.env.shuttleDir = -1;
     if (this.conveyor.position.x < -1.6) this.env.shuttleDir = 1;
@@ -4251,15 +4579,14 @@ export class ShuttleConveyorTwin {
       this.faults.rail.yawDeg = 0;
     }
 
-    this.chuteGroup.position.y = this.explodeRatio * 0.72;
-    this.skirtboardGroup.position.y = this.explodeRatio * 0.36;
-
     this.faults.bounceY = bY;
-    this.conveyor.position.y = bY;
+    if (!(this.sop.active && this.sop.partId === 'wheels')) {
+      this.conveyor.position.y = bY + EXPLODE.conveyorY * expE;
+      this.conveyor.rotation.z = rZ;
+    }
     this.conveyor.position.z += (latZ - this.conveyor.position.z) * Math.min(1, dt * 10);
     this.conveyor.rotation.x = rX;
     this.conveyor.rotation.y += (rY - this.conveyor.rotation.y) * Math.min(1, dt * 10);
-    this.conveyor.rotation.z = rZ;
 
     // Missing Return Roller
     let retRubN = 0;

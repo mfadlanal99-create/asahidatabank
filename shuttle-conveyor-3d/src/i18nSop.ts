@@ -17,55 +17,55 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
   belt: [
     {
       title: 'Kosongkan Chute, Parkir Shuttle & Inspeksi Sabuk',
-      shortLabel: 'Parkir & Siap',
+      shortLabel: 'Parkir',
       phaseTag: 'PERSIAPAN · 2 TEKNISI',
       tools: ['Izin Kerja / TBM / JSA', 'Pengukur Spek & Kamera'],
       torqueSpec: 'EP 200 × 800 mm · 4-Ply DIN-Y',
       safetyCheck:
         'Kosongkan sabuk dan hopper umpan sepenuhnya; pastikan rel bersih sebelum memarkir shuttle ke area perawatan.',
       description:
-        'Operator mengosongkan sabuk serta feed chute dan memarkir shuttle (+1,45 m) di area bebas. Rekan Kerja memeriksa spesifikasi gulungan EP 200 × 800 baru dan orientasi top-cover sementara Teknisi Utama memeriksa keausan serta tanda take-up.',
+        'Operator mengosongkan sabuk serta feed chute dan memarkir shuttle (+0,65 m) menjauhi area kerja tetap X = -4,55 m. Rekan Kerja memeriksa spesifikasi gulungan EP 200 × 800 baru dan orientasi top-cover sementara Teknisi Utama memeriksa keausan serta tanda take-up.',
       actionLabel: 'Parkir Shuttle & Cek Persiapan'
     },
     {
       title: 'LOTO Ganda (1 Orang 1 Kunci), Uji Start & Ganjal Roda',
-      shortLabel: 'LOTO & Ganjal',
+      shortLabel: 'LOTO/Ganjal',
       phaseTag: 'ISOLASI ENERGI · 2 TEKNISI',
       tools: ['Gembok LOTO Merah', '2× Klem Rel / Ganjal Roda'],
       torqueSpec: '0 VAC · Panel Sabuk + Travel',
       safetyCheck:
-        'Kunci KEDUA panel penggerak sabuk dan travel shuttle (1 orang 1 kunci), verifikasi uji start energi nol, lalu pasang ganjal roda rel.',
+        'Kunci KEDUA panel penggerak sabuk dan travel shuttle (1 orang 1 kunci), verifikasi uji start energi nol, lalu pasang ganjal roda bogie belakang.',
       description:
-        'Rekan Kerja menerapkan LOTO 1 orang 1 kunci pada kedua panel penggerak dan melakukan verifikasi try-start, sementara Teknisi Utama memasang klem rel / ganjal roda pada roda bogie depan.',
+        'Rekan Kerja menerapkan LOTO 1 orang 1 kunci pada kedua panel penggerak di X = -4,55 m dan melakukan verifikasi try-start, sementara Teknisi Utama memasang klem rel / ganjal roda pada bogie belakang (X = +2,65 m).',
       actionLabel: 'Jalankan LOTO & Ganjal Rel'
     },
     {
       title: 'Kendurkan Take-Up, Lepas Skirt, Klem & Potong 90°',
-      shortLabel: 'Kendur & Potong',
+      shortLabel: 'Potong 90°',
       phaseTag: 'BONGKAR BAG.1 · 2 TEKNISI',
       tools: ['2× Kunci Ratchet 30 mm', '2× Klem Sabuk', 'Pemotong Sabuk'],
       torqueSpec: 'Kendur 85 mm · Potong Siku 90°',
       safetyCheck:
         'Kendurkan take-up sepenuhnya dan kunci klem sabuk pada sisi muat SEBELUM memotong sabuk EP200 aus; wajib kenakan sarung tangan anti-sayat.',
       description:
-        'Tim menandai dan mengendurkan ulir take-up kiri & kanan secara merata (85 mm), melepas pelindung skirt/scraper dari area kerja, mengunci sepasang klem sabuk, lalu memotong sabuk aus secara siku 90°.',
+        'Tim menandai dan mengendurkan ulir take-up tail kiri & kanan secara merata (X = +3,226 m, 85 mm), melepas pelindung skirt/scraper dari area kerja, mengunci sepasang klem sabuk, lalu memotong sabuk aus secara siku 90°.',
       actionLabel: 'Kendurkan, Klem & Potong Sabuk'
     },
     {
       title: 'Tarik Keluar dengan Winch / Gantry & Gulung Sabuk Aus',
-      shortLabel: 'Lepas Sabuk',
+      shortLabel: 'Lepas Lama',
       phaseTag: 'BONGKAR BAG.2 · 2 TEKNISI',
       tools: ['Gantry Crane A-Frame', 'Chain Block / Tirfor'],
       torqueSpec: 'EP200/4 · 13,4 m Gulungan Scrap',
       safetyCheck:
         'Lepaskan klem sabuk secara bertahap dan angkat gulungan scrap keluar jalur pejalan tanpa berdiri di bawah beban gantung.',
       description:
-        'Rekan Kerja mengoperasikan chain hoist / winch atas sementara Teknisi Utama memandu dan menggulung rapi sabuk EP 200 × 800 aus dari rangka idler menuju dudukan scrap.',
+        'Rekan Kerja mengoperasikan chain hoist / winch atas di X = -4,55 m sementara Teknisi Utama memandu dan menggulung rapi sabuk EP 200 × 800 aus dari rangka idler menuju dudukan scrap.',
       actionLabel: 'Tarik & Gulung Sabuk Lama'
     },
     {
       title: 'Bersihkan Idler, Cek Roller & Angkat Gulungan ke Stand',
-      shortLabel: 'Bersih & Stand',
+      shortLabel: 'Set Stand',
       phaseTag: 'INSPEKSI & RIGGING · 2 TEKNISI',
       tools: ['Gantry A-Frame', 'Sikat Kawat', 'Belt Roller Stand'],
       torqueSpec: 'Top Cover ATAS · Idler Putar Bebas',
@@ -77,7 +77,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Tarik Sabuk EP200 Baru Melewati Carry, Tail & Return',
-      shortLabel: 'Tarik Sabuk',
+      shortLabel: 'Tarik Baru',
       phaseTag: 'PASANG SABUK · 2 TEKNISI',
       tools: ['Rem Roller Stand', 'Pulling Sock & Tirfor'],
       torqueSpec: '800 mm Sentris · Bebas Puntir',
@@ -116,7 +116,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
   head_pulley: [
     {
       title: 'Terapkan LOTO & Verifikasi Energi Nol Berpasangan',
-      shortLabel: 'Isolasi LOTO',
+      shortLabel: 'LOTO',
       phaseTag: 'KUNCI KESELAMATAN · 2 TEKNISI',
       tools: ['Gembok LOTO Merah', 'Daftar Periksa SOP'],
       torqueSpec: '0 VAC Terverifikasi · Tanda Tangan 2 Orang',
@@ -128,7 +128,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Kendurkan Kedua Ulir Take-Up Tail Secara Merata',
-      shortLabel: 'Kendur Sabuk',
+      shortLabel: 'Kendur',
       phaseTag: 'PELEPASAN TEGANGAN · 2 TEKNISI',
       tools: ['2× Kunci Ratchet 30 mm'],
       torqueSpec: 'Mundur 75 mm Merata (Kiri & Kanan)',
@@ -152,19 +152,19 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Tarik Aksial & Angkat dengan Gantry Atas',
-      shortLabel: 'Angkat Drum',
+      shortLabel: 'Angkat',
       phaseTag: 'RIGGING GANTRY · 2 TEKNISI',
       tools: ['Gantry Crane A-Frame', 'Chain Block 1T', 'Sling Jurnal'],
       torqueSpec: 'Massa Drum ~98 kg · Tarik Aksial Bebas',
       safetyCheck:
-        'Rekan Kerja menarik rantai tangan dari luar lintasan beban sementara Teknisi Utama memandu drum secara aksial keluar dari lengkung sabuk kendur.',
+        'Pastikan pelat deflektor buang head dilepas (X = -3,32..-3,60 m) lalu tarik drum secara aksial ke sisi +Z; Rekan Kerja menarik rantai tangan di luar lintasan beban.',
       description:
-        'Teknisi Utama memandu pulley Ø400 aus keluar secara aksial lewat sisi +Z sabuk dengan kedua tangan, sementara Rekan Kerja mengangkatnya dengan chain hoist gantry ke atas troli.',
+        'Teknisi Utama memandu pulley Ø400 aus keluar secara aksial lewat sisi +Z sabuk (deflektor head dilepas sementara) sementara Rekan Kerja mengangkatnya ke atas troli.',
       actionLabel: 'Tarik & Angkat Pulley'
     },
     {
       title: 'Bersihkan Kedua Dudukan Bearing & Cek Kerataan',
-      shortLabel: 'Bersih & Cek',
+      shortLabel: 'Bersih Cek',
       phaseTag: 'INSPEKSI · 2 TEKNISI',
       tools: ['2× Sikat Kawat Kuningan', 'Kain Bebas Serat'],
       torqueSpec: 'Kerataan Dudukan <= 0,15 mm',
@@ -181,14 +181,14 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
       tools: ['Gantry Crane A-Frame', 'Chain Block 1T'],
       torqueSpec: 'Q345B + Lagging Baru 12 mm',
       safetyCheck:
-        'Sejajarkan jurnal poros Ø64 mm secara halus ke kedua pedestal yang telah dibersihkan tanpa menjepit V-seal.',
+        'Saat deflektor buang head masih dilepas (X = -3,32..-3,60 m), pandu drum secara aksial dan sejajarkan jurnal Ø64 mm tanpa menjepit V-seal.',
       description:
-        'Rekan Kerja mengoperasikan chain hoist gantry untuk mengangkat pulley OEM baru dari troli, sementara Teknisi Utama memandunya masuk secara aksial ke lengkung sabuk kendur dan mendudukkan porosnya.',
+        'Rekan Kerja mengoperasikan chain hoist gantry untuk mengangkat pulley OEM baru dari troli, sementara Teknisi Utama memandunya masuk secara aksial ke lengkung sabuk kendur.',
       actionLabel: 'Pasang Head Pulley OEM Baru'
     },
     {
       title: 'Torsi Tutup, Tegangkan Ulang, Lepas LOTO & Uji Jalan',
-      shortLabel: 'Torsi & Uji',
+      shortLabel: 'Torsi/Uji',
       phaseTag: 'KOMISIONING · 2 TEKNISI',
       tools: ['2× Kunci Torsi Terkalibrasi', 'Kunci 30 mm'],
       torqueSpec: 'Baut Tutup M16 @ 180 N·m',
@@ -203,7 +203,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
   tail_pulley: [
     {
       title: 'Terapkan LOTO & Verifikasi Energi Nol Sisi Tail',
-      shortLabel: 'Isolasi LOTO',
+      shortLabel: 'LOTO',
       phaseTag: 'KUNCI KESELAMATAN · 2 TEKNISI',
       tools: ['Gembok LOTO Merah', 'Daftar Periksa SOP'],
       torqueSpec: '0 VAC Terverifikasi · Sensor RC 0 RPM',
@@ -215,7 +215,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Kendurkan Kedua Ulir Take-Up Tail Secara Merata',
-      shortLabel: 'Kendur Sabuk',
+      shortLabel: 'Kendur',
       phaseTag: 'PELEPASAN TEGANGAN · 2 TEKNISI',
       tools: ['2× Kunci Ratchet 30 mm'],
       torqueSpec: 'Mundur 85 mm Merata (Kiri & Kanan)',
@@ -239,19 +239,19 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Tarik Aksial & Angkat dengan Gantry Atas',
-      shortLabel: 'Angkat Drum',
+      shortLabel: 'Angkat',
       phaseTag: 'RIGGING GANTRY · 2 TEKNISI',
       tools: ['Gantry Crane A-Frame', 'Chain Block 1T', 'Sling Jurnal'],
       torqueSpec: 'Drum Q345B ~86 kg · Tarik Aksial',
       safetyCheck:
-        'Rekan Kerja menarik rantai tangan di luar lintasan beban sementara Teknisi Utama memandu drum tergores cullet keluar sisi +Z.',
+        'Tarik drum secara aksial ke sisi +Z bebas dari pelat deflektor buang tail (X = +3,32..+3,60 m); Rekan Kerja menarik rantai tangan di luar lintasan beban.',
       description:
-        'Teknisi Utama memandu tail drum baja Ø400 yang tergores cullet keluar secara aksial lewat lengkung sabuk +Z, sementara Rekan Kerja mengangkatnya ke dudukan belakang troli tail.',
+        'Teknisi Utama memandu tail drum baja Ø400 yang tergores cullet keluar secara aksial lewat lengkung sabuk +Z, bebas dari deflektor tail, sementara Rekan Kerja mengangkatnya ke troli tail.',
       actionLabel: 'Tarik & Angkat Pulley'
     },
     {
       title: 'Bersihkan Rel Geser Take-Up & Dudukan Bearing',
-      shortLabel: 'Bersih & Cek',
+      shortLabel: 'Bersih Cek',
       phaseTag: 'INSPEKSI · 2 TEKNISI',
       tools: ['2× Sikat Kawat Kuningan', 'Kain Bebas Serat'],
       torqueSpec: 'Dudukan & Rel Bersih <= 0,15 mm',
@@ -268,14 +268,14 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
       tools: ['Gantry Crane A-Frame', 'Chain Block 1T'],
       torqueSpec: 'Q345B Polos Crowned · Terbalans',
       safetyCheck:
-        'Pusatkan jurnal poros Ø64 mm secara merata ke kedua pedestal SNL bawah tanpa menjepit seal debu.',
+        'Pandu drum secara aksial bebas dari pelat deflektor buang tail (X = +3,32..+3,60 m) dan pusatkan jurnal Ø64 mm tanpa menjepit seal debu.',
       description:
-        'Rekan Kerja mengoperasikan chain block atas untuk mengangkat tail pulley Q345B OEM baru dari troli, sementara Teknisi Utama memandunya secara aksial masuk ke lengkung tail yang kendur.',
+        'Rekan Kerja mengoperasikan chain block atas untuk mengangkat tail pulley Q345B OEM baru dari troli, sementara Teknisi Utama memandunya masuk melewati deflektor tail ke lengkung sabuk kendur.',
       actionLabel: 'Pasang Tail Pulley OEM Baru'
     },
     {
       title: 'Torsi Tutup, Pasang Sensor RC, Tegangkan & Uji Jalan',
-      shortLabel: 'Torsi & Uji',
+      shortLabel: 'Torsi/Uji',
       phaseTag: 'KOMISIONING · 2 TEKNISI',
       tools: ['2× Kunci Torsi Terkalibrasi', 'Kunci 30 mm'],
       torqueSpec: 'M16 @ 180 N·m · Sejajar Siku',
@@ -290,14 +290,14 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
   frame: [
     {
       title: 'Ganjal Roda Rel & LOTO Penggerak Travel',
-      shortLabel: 'LOTO & Ganjal',
+      shortLabel: 'LOTO/Ganjal',
       phaseTag: 'KUNCI KESELAMATAN · 2 TEKNISI',
       tools: ['2× Ganjal Roda Rel', 'Gembok LOTO Merah'],
       torqueSpec: 'Bogie Terkunci · 0 VAC',
       safetyCheck:
-        'Pasang ganjal poliuretan di depan dan belakang roda bogie depan sebelum melepas klem tiang kabel.',
+        'Pasang ganjal poliuretan di depan dan belakang roda bogie belakang pada rel -Z sebelum melepas klem tiang kabel.',
       description:
-        'Teknisi Utama mengunci isolator LOTO penggerak sementara Rekan Kerja memasang ganjal roda rel kuning pada rel Vignoles +Z dan mencatat hasil isolasi.',
+        'Teknisi Utama mengunci isolator LOTO sisi -Z sementara Rekan Kerja memasang ganjal roda rel kuning pada rel Vignoles -Z (bogie belakang X = +2,00 m) dan mencatat hasil isolasi.',
       actionLabel: 'Ganjal & Terapkan LOTO'
     },
     {
@@ -307,57 +307,57 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
       tools: ['Kunci Sok 24 mm', 'Kunci Pas 17 mm'],
       torqueSpec: '4× Baut Klem Kanal-C M16',
       safetyCheck:
-        'Topang bobot tiang kabel 1.945 mm sebelum mengendurkan pelat klem web atas dan bawah.',
+        'Topang bobot tiang kabel 1.945 mm sebelum mengendurkan pelat klem web -Z atas (y = 0,66 m) dan bawah (y = 0,56 m).',
       description:
-        'Tim menopang lengan festoon, melepas klip kotak sambung kabel daya, dan mengendurkan sepasang pelat klem web baja gelap pada posisi X = -1,72 m.',
+        'Tim menopang lengan festoon sisi -Z, melepas klip kotak sambung kabel daya, dan mengendurkan sepasang pelat klem web baja gelap pada X = -1,72 m, Z = -0,591 m.',
       actionLabel: 'Buka Baut Klem Tiang'
     },
     {
       title: 'Angkat Tiang Festoon 1.945 mm Rusak dengan Gantry',
-      shortLabel: 'Angkat Tiang',
+      shortLabel: 'Angkat',
       phaseTag: 'RIGGING GANTRY · 2 TEKNISI',
       tools: ['Gantry Crane A-Frame', 'Sling Angkat Nilon'],
       torqueSpec: 'Massa Tiang ~42 kg · Angkat Vertikal',
       safetyCheck:
-        'Pandu tiang bebas dari edge roller sabuk dan profil rel -Z saat mengangkatnya menuju troli.',
+        'Pandu tiang bebas dari motor travel -Z (X = -2,00 m), edge roller sabuk, dan profil rel -Z saat mengangkatnya ke troli.',
       description:
-        'Rekan Kerja mengoperasikan rantai tangan gantry sementara Teknisi Utama menahan keseimbangan tiang festoon Q235B 1.945 mm yang bengkok ke atas Troli Servis.',
+        'Rekan Kerja mengoperasikan rantai tangan gantry -Z sementara Teknisi Utama menahan keseimbangan tiang festoon Q235B 1.945 mm yang bengkok (Z = -0,613 m) ke atas Troli Servis sisi -Z.',
       actionLabel: 'Angkat Tiang Rusak'
     },
     {
       title: 'Sikat Kawat Web Kanal-C Samping & Dudukan',
-      shortLabel: 'Siapkan Web',
+      shortLabel: 'Bersih Web',
       phaseTag: 'INSPEKSI · 2 TEKNISI',
       tools: ['Sikat Kawat Kuningan', 'Kain Primer Anti-Korosi'],
       torqueSpec: 'Kerataan Web Terverifikasi',
       safetyCheck:
-        'Bersihkan kerak cat epoxy-zinc terkelupas dan debu batch dari web luar kanal-C utama 1.150 mm.',
+        'Bersihkan kerak cat epoxy-zinc terkelupas dan debu batch dari web luar kanal-C utama 1.150 mm di sisi motor (-Z).',
       description:
-        'Tim menyikat kedua bos penjepit sepanjang web kanal-C utama dan memeriksa integritas las struktur pada pedestal roda 1.070 mm.',
+        'Tim menyikat kedua bos penjepit (y = 0,56 & 0,66 m) sepanjang web kanal-C sisi -Z dan memeriksa integritas las struktur pada pedestal roda 1.070 mm.',
       actionLabel: 'Bersihkan & Cek Rangka'
     },
     {
       title: 'Angkat & Klem Tiang Kabel Epoxy-Zinc Baru',
-      shortLabel: 'Pasang Tiang',
+      shortLabel: 'Pasang',
       phaseTag: 'PEMASANGAN PRESISI · 2 TEKNISI',
       tools: ['Gantry Crane A-Frame', 'Waterpass'],
       torqueSpec: 'Tegak Lurus ±0,2°',
       safetyCheck:
-        'Pastikan lengan festoon atas 250 mm sejajar siku ke arah -Z di luar batas ruang bebas.',
+        'Pastikan lengan festoon atas 250 mm sejajar siku ke arah -Z (hingga Z = -0,863 m) di luar batas ruang bebas.',
       description:
-        'Rekan Kerja menurunkan tiang kabel Q235B berlapis epoxy-zinc baru memakai gantry, sementara Teknisi Utama mendudukkan kedua pelat klem pada web kanal-C.',
+        'Rekan Kerja menurunkan tiang kabel Q235B berlapis epoxy-zinc baru memakai gantry -Z, sementara Teknisi Utama mendudukkan kedua pelat klem pada web kanal-C sisi -Z di X = -1,72 m.',
       actionLabel: 'Pasang Tiang Baru'
     },
     {
       title: 'Torsi Klem, Lepas Ganjal & Uji Gerak Travel',
-      shortLabel: 'Torsi & Uji',
+      shortLabel: 'Torsi/Uji',
       phaseTag: 'KOMISIONING · 2 TEKNISI',
       tools: ['Kunci Torsi Terkalibrasi', 'Kunci LOTO'],
       torqueSpec: 'Baut Klem M16 @ 145 N·m',
       safetyCheck:
-        'Lepas ganjal roda dan buka LOTO hanya setelah lengkung kabel festoon tergantung bebas.',
+        'Lepas ganjal roda rel -Z dan buka LOTO hanya setelah lengkung kabel festoon sisi -Z tergantung bebas.',
       description:
-        'Tim mengencangkan pelat klem ke 145 N·m, melepas ganjal rel dan gembok LOTO, lalu memverifikasi ruang bebas gerak travel shuttle.',
+        'Tim mengencangkan pelat klem web -Z ke 145 N·m, melepas ganjal rel dan gembok LOTO, lalu memverifikasi ruang bebas gerak travel shuttle.',
       actionLabel: 'Torsi & Uji Travel'
     }
   ],
@@ -365,7 +365,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
   skirtboard: [
     {
       title: 'LOTO Penggerak & Isolasi Gerbang Chute Batch',
-      shortLabel: 'LOTO & Chute',
+      shortLabel: 'LOTO/Chute',
       phaseTag: 'KUNCI KESELAMATAN · 2 TEKNISI',
       tools: ['Gembok LOTO Merah', 'Pin Kunci Gerbang'],
       torqueSpec: '0 VAC · Chute Hulu Tertutup',
@@ -384,12 +384,12 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
       safetyCheck:
         'Topang pelat aus AR400 4.300 mm yang berat sebelum melepas mur klem ujung terakhir.',
       description:
-        'Teknisi Utama dan Rekan Kerja menyusuri rangka skirtboard +Z untuk mengendurkan baut klem M12 dan melepaskan liner AR400 beralur serta seal karet yang aus.',
+        'Teknisi Utama dan Rekan Kerja menyusuri rangka skirtboard +Z (baut klem di y = 1,02 m, z = 0,33 m) untuk mengendurkan baut M12 dan melepaskan liner AR400 beralur serta seal karet aus.',
       actionLabel: 'Lepas Liner Aus'
     },
     {
       title: 'Angkat Rakitan Skirt Aus dengan Gantry & Bersihkan Rangka',
-      shortLabel: 'Angkat & Bersih',
+      shortLabel: 'Angkat/Cek',
       phaseTag: 'ANGKAT GANTRY · 2 TEKNISI',
       tools: ['Gantry Crane A-Frame', 'Sikat Kawat', 'Scraper'],
       torqueSpec: 'Panel Skirt 4,3 m · Kemiringan 21,4°',
@@ -413,7 +413,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Torsi Batang Klem, Setel Kontak Halus & Uji Jalan',
-      shortLabel: 'Torsi & Uji',
+      shortLabel: 'Torsi/Uji',
       phaseTag: 'KOMISIONING · 2 TEKNISI',
       tools: ['Kunci Torsi Terkalibrasi', 'Feeler Gauge'],
       torqueSpec: 'M12 @ 65 N·m · Bebas Seret Skirt',
@@ -428,7 +428,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
   carry_idlers: [
     {
       title: 'LOTO Penggerak & Tandai Stasiun Macet #4',
-      shortLabel: 'Isolasi LOTO',
+      shortLabel: 'LOTO',
       phaseTag: 'KUNCI KESELAMATAN · 2 TEKNISI',
       tools: ['Gembok LOTO Merah', 'Pirometer IR'],
       torqueSpec: '0 VAC · Roller Panas Ditandai',
@@ -440,19 +440,19 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Angkat Sabuk Lokal (+65 mm) & Buka Baut Stasiun',
-      shortLabel: 'Angkat & Buka',
+      shortLabel: 'Topang/Buka',
       phaseTag: 'PEMBONGKARAN · 2 TEKNISI',
       tools: ['Penopang Angkat Sabuk', '2× Kunci Ratchet 19 mm'],
       torqueSpec: 'Celah Sabuk +65 mm · 4× Baut M12',
       safetyCheck:
         'Pastikan dudukan pengangkat sabuk kayu/baja bertumpu mantap di flens kanal-C sebelum menjangkau kolong sabuk.',
       description:
-        'Tim menopang sabuk EP200 +65 mm di atas Stasiun #4 lalu mengendurkan baut flens transom baja gelap pada kedua stringer.',
+        'Tim menopang sabuk EP200 +65 mm di atas Stasiun #4 lalu mengendurkan baut flens transom (y = 0,74 m, z = ±0,538 m) pada kedua stringer.',
       actionLabel: 'Topang Sabuk & Buka Baut'
     },
     {
       title: 'Tarik Keluar Stasiun Garland 3-Roll Ø89 mm Rusak',
-      shortLabel: 'Tarik Stasiun',
+      shortLabel: 'Tarik',
       phaseTag: 'PELEPASAN · 2 TEKNISI',
       tools: ['Gagang Angkat', 'Troli Servis'],
       torqueSpec: '3× Ø89 STKM11A · 6204-2RS',
@@ -476,7 +476,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Turunkan Sabuk, Torsi Transom, Lepas LOTO & Uji',
-      shortLabel: 'Torsi & Uji',
+      shortLabel: 'Torsi/Uji',
       phaseTag: 'KOMISIONING · 2 TEKNISI',
       tools: ['Kunci Torsi Terkalibrasi', 'Kunci LOTO'],
       torqueSpec: 'Putar Bebas · Profil Termal Stabil',
@@ -491,19 +491,19 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
   return_rollers: [
     {
       title: 'Terapkan LOTO & Ganjal Sisi Balik Sabuk',
-      shortLabel: 'LOTO & Ganjal',
+      shortLabel: 'LOTO/Ganjal',
       phaseTag: 'KUNCI KESELAMATAN · 2 TEKNISI',
       tools: ['Gembok LOTO Merah', 'Baji Kayu Keras'],
       torqueSpec: '0 VAC · Angkat Bawah +55 mm',
       safetyCheck:
         'Ganjal sabuk sisi balik dengan lembut ke web bawah sebelum mengendurkan braket gantung return roller tengah.',
       description:
-        'Teknisi Utama mengisolasi dan menggembok daya MCC, sementara Rekan Kerja mengganjal sabuk balik bagian bawah agar bebas dari roller Ø110 tengah (X = -0,10 m).',
+        'Teknisi Utama mengisolasi dan menggembok daya MCC, sementara Rekan Kerja mengganjal sabuk balik bagian bawah agar bebas dari roller Ø110 tengah (X = -0,10 m, Y = 0,463 m).',
       actionLabel: 'LOTO & Ganjal Sabuk Balik'
     },
     {
       title: 'Lepas Braket Gantung & Tarik Return Roller Ø110 Aus',
-      shortLabel: 'Lepas Roller',
+      shortLabel: 'Lepas',
       phaseTag: 'EKSTRAKSI · 2 TEKNISI',
       tools: ['2× Kunci Pas 17 mm', 'Troli Servis'],
       torqueSpec: 'Ø110 × 950 mm · 6205-2RS',
@@ -527,7 +527,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Torsi Mur Kunci, Cabut Baji & Uji Putar',
-      shortLabel: 'Torsi & Uji',
+      shortLabel: 'Torsi/Uji',
       phaseTag: 'KOMISIONING · 2 TEKNISI',
       tools: ['Kunci Torsi Terkalibrasi', 'Kunci LOTO'],
       torqueSpec: 'Mur Kunci M10 @ 45 N·m · Nihil Gesek',
@@ -542,7 +542,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
   belt_motor: [
     {
       title: 'Terapkan LOTO & Kunci Breaker Feeder Penggerak',
-      shortLabel: 'Isolasi LOTO',
+      shortLabel: 'LOTO',
       phaseTag: 'KESELAMATAN LISTRIK · 2 TEKNISI',
       tools: ['Gembok LOTO Merah', 'Detektor Tegangan'],
       torqueSpec: '0 VAC · 380V / 50Hz Padam',
@@ -554,7 +554,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Lepas Pelindung, Torque Arm & Kendurkan Shrink Disc',
-      shortLabel: 'Lepas Kopling',
+      shortLabel: 'Bongkar',
       phaseTag: 'PEMBONGKARAN MEKANIS · 2 TEKNISI',
       tools: ['Kunci Sok 19 mm & 24 mm', 'Kunci L'],
       torqueSpec: 'Torque Arm + Baut Shrink Disc',
@@ -566,7 +566,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Pasang Sling Gantry & Tarik SEW KA77 dari Poros',
-      shortLabel: 'Angkat Motor',
+      shortLabel: 'Angkat',
       phaseTag: 'ANGKAT GANTRY · 2 TEKNISI',
       tools: ['Gantry Crane A-Frame', 'Chain Block 1T', 'Sling Eyebolt'],
       torqueSpec: 'Massa Unit ~78 kg · Tarik Aksial -Z',
@@ -578,7 +578,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Poles Poros Head Ø64 & Oleskan Anti-Seize',
-      shortLabel: 'Siapkan Poros',
+      shortLabel: 'Siap Poros',
       phaseTag: 'PERSIAPAN PRESISI · 2 TEKNISI',
       tools: ['Amplas Halus', 'Anti-Seize MoS2'],
       torqueSpec: 'Jurnal Ø64 mm Bebas Gram',
@@ -602,7 +602,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Torsi Shrink Disc, Baut Torque Arm & Uji Beban',
-      shortLabel: 'Torsi & Uji',
+      shortLabel: 'Torsi/Uji',
       phaseTag: 'KOMISIONING · 2 TEKNISI',
       tools: ['Kunci Torsi', 'Mata Sok Pola Bintang', 'Kunci LOTO'],
       torqueSpec: 'Shrink Disc @ 85 N·m Pola Bintang',
@@ -617,19 +617,19 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
   travel_motor: [
     {
       title: 'Ganjal Roda Rel & LOTO VFD Penggerak Travel',
-      shortLabel: 'Ganjal & LOTO',
+      shortLabel: 'Ganjal/LOTO',
       phaseTag: 'KUNCI KESELAMATAN · 2 TEKNISI',
       tools: ['2× Ganjal Roda Rel', 'Gembok LOTO Merah'],
       torqueSpec: '0 VAC · Rem Parkir Terkunci',
       safetyCheck:
-        'Pasang ganjal roda rapat di depan dan belakang roda Ø240 sebelum melepas kopling penggerak travel vertikal.',
+        'Pasang ganjal roda rapat di depan dan belakang roda Ø240 belakang pada rel -Z sebelum melepas kopling penggerak travel vertikal.',
       description:
-        'Teknisi Utama menggembok isolator LOTO sementara Rekan Kerja mengganjal roda rapat dengan baji kuning pada rel -Z di sekitar X = -2,00 m.',
+        'Teknisi Utama menggembok isolator LOTO sisi -Z sementara Rekan Kerja mengganjal roda rapat dengan baji kuning pada rel -Z (bogie belakang X = +2,00 m).',
       actionLabel: 'Ganjal & Kunci VFD'
     },
     {
       title: 'Lepas Braket Torsi Vertikal & Kopling Gandar',
-      shortLabel: 'Lepas Motor',
+      shortLabel: 'Bongkar',
       phaseTag: 'PEMBONGKARAN · 2 TEKNISI',
       tools: ['Kunci Sok 24 mm', 'Kunci Pas 17 mm'],
       torqueSpec: 'Cincin Shrink Gandar + Braket Web',
@@ -641,14 +641,14 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Angkat Penggerak Travel SEW 1,5 kW Vertikal dengan Gantry',
-      shortLabel: 'Angkat Motor',
+      shortLabel: 'Angkat',
       phaseTag: 'ANGKAT GANTRY · 2 TEKNISI',
       tools: ['Gantry Crane A-Frame', 'Chain Block 1T'],
       torqueSpec: 'Unit Rem 1,5 kW Vertikal ~52 kg',
       safetyCheck:
-        'Pastikan motor bebas dari puncak rel Vignoles -Z sebelum memutarnya menuju Troli Servis sisi -Z.',
+        'Pastikan motor bebas dari puncak rel Vignoles -Z dan tiang festoon kabel sisi -Z (X = -1,72 m) sebelum memutarnya ke troli.',
       description:
-        'Rekan Kerja mengoperasikan rantai tangan gantry -Z sementara Teknisi Utama memandu gearmotor rem travel SEW vertikal keluar dari ujung gandar ke atas troli.',
+        'Rekan Kerja mengoperasikan rantai tangan gantry -Z sementara Teknisi Utama memandu gearmotor rem travel SEW vertikal keluar dari ujung gandar, bebas dari tiang -Z, ke atas troli.',
       actionLabel: 'Angkat Motor Travel'
     },
     {
@@ -658,14 +658,14 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
       tools: ['Gantry Crane A-Frame', 'Sikat Spline'],
       torqueSpec: 'Gearmotor Rem SEW 1,5 kW',
       safetyCheck:
-        'Sejajarkan braket reaksi secara siku terhadap web kanal-C -Z sebelum mendudukkan kopling gandar.',
+        'Jaga jarak aman dari tiang festoon kabel -Z (X = -1,72 m) dan sejajarkan braket reaksi siku terhadap web kanal-C -Z sebelum mendudukkan kopling.',
       description:
-        'Tim mengelap bersih ujung gandar roda depan, menurunkan unit rem SEW 1,5 kW baru via gantry, lalu menghubungkan braket torsinya.',
+        'Tim mengelap bersih ujung gandar roda depan, menurunkan unit rem SEW 1,5 kW baru via gantry bebas dari tiang -Z, lalu menghubungkan braket torsinya.',
       actionLabel: 'Pasang Motor Baru'
     },
     {
       title: 'Torsi Baut, Lepas Ganjal & Uji Travel 0,55 m/s',
-      shortLabel: 'Torsi & Uji',
+      shortLabel: 'Torsi/Uji',
       phaseTag: 'KOMISIONING · 2 TEKNISI',
       tools: ['Kunci Torsi', 'Feeler Celah Udara Rem'],
       torqueSpec: 'Baut M12 @ 75 N·m · 0,55 m/s',
@@ -680,19 +680,19 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
   wheels: [
     {
       title: 'Ganjal Bogie Depan & LOTO Penggerak Travel',
-      shortLabel: 'Ganjal & LOTO',
+      shortLabel: 'Ganjal/LOTO',
       phaseTag: 'KUNCI KESELAMATAN · 2 TEKNISI',
       tools: ['2× Ganjal Roda Rel', 'Gembok LOTO Merah'],
       torqueSpec: 'Bogie Depan Terganjal · 0 VAC',
       safetyCheck:
-        'Amankan kedua roda rel depan di sisi muka dan belakang sebelum menempatkan dongkrak hidrolik di bawah pedestal belakang.',
+        'Amankan kedua roda rel depan (X = -2,00 m) di sisi muka dan belakang sebelum menempatkan dongkrak hidrolik di bawah pedestal belakang.',
       description:
         'Teknisi Utama menggembok isolator LOTO sementara Rekan Kerja mengganjal rapat roda bogie depan Ø240 dengan ganjal kuning.',
       actionLabel: 'Ganjal & Isolasi Travel'
     },
     {
       title: 'Pasang Dongkrak Botol Hidrolik & Angkat Rangka Belakang',
-      shortLabel: 'Dongkrak Bogie',
+      shortLabel: 'Dongkrak',
       phaseTag: 'ANGKAT & GANJAL · 2 TEKNISI',
       tools: ['Dongkrak Botol Hidrolik 20T', 'Balok Kayu Cribbing'],
       torqueSpec: 'Celah Rel Belakang +45 mm',
@@ -704,7 +704,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Buka Baut Kaki Pedestal & Gulirkan Keluar Gandar',
-      shortLabel: 'Tarik Gandar',
+      shortLabel: 'Tarik Roda',
       phaseTag: 'PEMBONGKARAN · 2 TEKNISI',
       tools: ['2× Kunci Ratchet 24 mm', 'Kereta Roda'],
       torqueSpec: '4× Baut Pedestal M16 · Gandar Ø240',
@@ -728,7 +728,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Torsi Baut Kaki & Turunkan Dongkrak Hidrolik',
-      shortLabel: 'Torsi & Turun',
+      shortLabel: 'Turun Jack',
       phaseTag: 'PENGENCANGAN · 2 TEKNISI',
       tools: ['Kunci Torsi Terkalibrasi', 'Kunci Pelepas Dongkrak'],
       torqueSpec: 'Baut Pedestal M16 @ 180 N·m',
@@ -740,7 +740,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Lepas Ganjal, Buka LOTO & Uji Jalan Rel',
-      shortLabel: 'Uji Travel',
+      shortLabel: 'Uji Jalan',
       phaseTag: 'KOMISIONING · 2 TEKNISI',
       tools: ['Kunci LOTO', 'Daftar Periksa SOP'],
       torqueSpec: 'Nihil Hentakan · Jalan 0,55 m/s',
@@ -755,12 +755,12 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
   rails: [
     {
       title: 'Parkir Shuttle Bebas (-X) & LOTO Penggerak Travel',
-      shortLabel: 'Parkir & LOTO',
+      shortLabel: 'Parkir/LOTO',
       phaseTag: 'KUNCI KESELAMATAN · 2 TEKNISI',
       tools: ['Gembok LOTO Merah', 'Ganjal Roda Rel'],
       torqueSpec: 'Shuttle Parkir Bebas + 0 VAC',
       safetyCheck:
-        'Parkir kereta shuttle mundur ke X = -0,85 m agar zona sambungan rel tail +Z sepenuhnya bebas hambatan.',
+        'Parkir kereta shuttle mundur ke X = -1,25 m agar zona sambungan rel tail +Z (X = +2,4..+5,7 m) sepenuhnya bebas hambatan.',
       description:
         'Shuttle diparkir bebas ke arah ujung head, Rekan Kerja mengganjal bogie, dan Teknisi Utama menerapkan LOTO pada pedestal MCC.',
       actionLabel: 'Parkir Shuttle & LOTO'
@@ -770,11 +770,11 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
       shortLabel: 'Lepas Klip',
       phaseTag: 'BONGKAR REL · 2 TEKNISI',
       tools: ['2× Impact/Ratchet 24 mm', 'Linggis'],
-      torqueSpec: '8× Klip Pelat Dasar + Stopper Ujung',
+      torqueSpec: 'Klip Pelat Dasar + Stopper (X = +5,58 m)',
       safetyCheck:
-        'Tandai shim elevasi pelat dasar di sepanjang X = +2,6..+5,0 m sebelum mengangkat rel yang aus.',
+        'Tandai shim elevasi pelat dasar di sepanjang X = +2,4..+5,7 m sebelum mengangkat rel yang aus di sisi dalam kepala rel.',
       description:
-        'Teknisi Utama dan Rekan Kerja membuka baut klip jangkar rel serta blok penyangga ujung sepanjang segmen rel Vignoles +Z yang aus di sisi dalam.',
+        'Teknisi Utama dan Rekan Kerja membuka baut klip jangkar rel serta stopper penyangga ujung kuning (X = +5,58 m) sepanjang segmen rel Vignoles +Z yang aus di sisi dalam.',
       actionLabel: 'Lepas Klip Rel'
     },
     {
@@ -782,11 +782,11 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
       shortLabel: 'Angkat Rel',
       phaseTag: 'ANGKAT GANTRY · 2 TEKNISI',
       tools: ['Gantry Crane A-Frame', 'Penjepit Rel'],
-      torqueSpec: 'Segmen U71Mn 90 mm ~68 kg',
+      torqueSpec: 'U71Mn 90 mm · Segmen 3,3 m',
       safetyCheck:
-        'Jauhkan kaki dari lintasan ayun crane saat segmen rel U71Mn aus sisi dalam diangkat ke Troli Servis.',
+        'Jauhkan kaki dari lintasan ayun crane saat segmen rel U71Mn yang aus sisi dalam akibat gesekan flens diangkat ke Troli Servis.',
       description:
-        'Rekan Kerja mengoperasikan chain block atas sementara Teknisi Utama memandu potongan rel sepanjang 2,4 m yang aus sisi dalam ke atas troli.',
+        'Rekan Kerja mengoperasikan chain block atas di X = +4,05 m sementara Teknisi Utama memandu potongan rel 3,3 m yang aus sisi dalam ke atas troli.',
       actionLabel: 'Angkat Rel Aus'
     },
     {
@@ -803,12 +803,12 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Torsi Klip Jangkar, Pasang Stopper & Uji Lintasan',
-      shortLabel: 'Torsi & Uji',
+      shortLabel: 'Torsi/Uji',
       phaseTag: 'KOMISIONING · 2 TEKNISI',
       tools: ['Kunci Torsi', 'Kunci LOTO'],
       torqueSpec: 'Baut Jangkar M16 @ 160 N·m',
       safetyCheck:
-        'Pastikan kedua stopper penyangga kuning terbaut rapat dan ganjal dilepas sebelum uji lintas melintasi sambungan.',
+        'Pastikan kedua stopper penyangga kuning terbaut rapat di X = +5,58 m dan ganjal dilepas sebelum uji lintas melintasi sambungan.',
       description:
         'Tim mengencangkan klip rel ke 160 N·m, membaut stopper penyangga ujung kuning, melepas ganjal serta LOTO, lalu mengembalikan shuttle dengan mulus.',
       actionLabel: 'Torsi & Uji Jalur Rel'
@@ -818,7 +818,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
   guides_trc: [
     {
       title: 'Terapkan LOTO & Isolasi Interlock Kelurusan TRC',
-      shortLabel: 'LOTO & Sirkuit',
+      shortLabel: 'LOTO',
       phaseTag: 'KUNCI KESELAMATAN · 2 TEKNISI',
       tools: ['Gembok LOTO Merah', 'Multimeter'],
       torqueSpec: '0 VAC + Sinyal 24 VDC Aman',
@@ -854,7 +854,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
     },
     {
       title: 'Kalibrasi Tuas Trip 12°/20° & Uji Tracking',
-      shortLabel: 'Kalibrasi & Uji',
+      shortLabel: 'Kalibrasi',
       phaseTag: 'KOMISIONING · 2 TEKNISI',
       tools: ['Busur Derajat', 'Kunci LOTO'],
       torqueSpec: 'Tahap-1 >12° / Tahap-2 >20°',

@@ -389,6 +389,53 @@ function twoHandTargetsForYaw(
   };
 }
 
+/**
+ * Apply hands-on cargo guiding ONLY while the load is within safe corridor arm reach
+ * (|cargoZ| <= 1.72 m). Once hoisted over the Service Trolley, workers stay outside the
+ * trolley footprint and transition smoothly to a spotting posture (no rubber-band arms!).
+ */
+function applyCargoGuideHands(
+  pose: WorkerPoseParams,
+  cargoX: number,
+  cargoY: number,
+  cargoZ: number,
+  workerSideZ: 1 | -1,
+  halfDepth: number,
+  xBias: number,
+  halfSep: number,
+  yOffset = -0.02
+): void {
+  const absZ = Math.abs(cargoZ);
+  pose.lookTarget = [cargoX, cargoY, cargoZ];
+  if (absZ <= 1.74) {
+    const faceZ = cargoZ + workerSideZ * halfDepth;
+    const dist = Math.hypot(cargoX + xBias - pose.x, faceZ - pose.z);
+    if (dist <= 0.62) {
+      const h = twoHandTargetsForYaw(
+        cargoX + xBias,
+        Math.max(0.32, Math.min(1.52, cargoY + yOffset)),
+        faceZ,
+        pose.yaw,
+        halfSep
+      );
+      pose.handTargetL = h.handL;
+      pose.handTargetR = h.handR;
+      pose.gripL = 0.74;
+      pose.gripR = 0.74;
+      pose.effort = 0.55;
+      return;
+    }
+  }
+  // Load is hoisted over trolley or too far for direct touch -> clear spotting posture!
+  pose.handTargetL = undefined;
+  pose.handTargetR = undefined;
+  pose.armL = [0.06, 0.12, -0.26];
+  pose.armR = [-0.28, -0.10, -0.46];
+  pose.gripL = 0.25;
+  pose.gripR = 0.35;
+  pose.effort = 0.15;
+}
+
 export class HeadPulleyReplacementSOP {
   public readonly props: MaintenanceWorkshopProps;
   public readonly workerLead = new MaintenanceWorkerRig('lead');
@@ -547,8 +594,8 @@ export class HeadPulleyReplacementSOP {
         g.add(roll, core, rimF, rimB);
       } else if (kind === 'mast') {
         const post = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.055, 0.055), steelMat);
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.05), steelMat);
-        arm.position.set(0.56, 0.12, 0);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.24), steelMat);
+        arm.position.set(0.56, 0, -0.12);
         g.add(post, arm);
       } else if (kind === 'skirt') {
         const plate = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.02, 0.28), steelMat);
@@ -584,7 +631,7 @@ export class HeadPulleyReplacementSOP {
         }
         g.add(box, body);
       } else if (kind === 'wheelset') {
-        const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.18, 16), this.machinedMatRef);
+        const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.06, 16), this.machinedMatRef);
         axle.rotation.x = Math.PI / 2;
         g.add(axle);
         [-0.44, 0.44].forEach((wz) => {
@@ -629,6 +676,11 @@ export class HeadPulleyReplacementSOP {
     const isDrum = meta.cargoKind === 'head_drum' || meta.cargoKind === 'tail_drum';
     const isTailDrum = meta.cargoKind === 'tail_drum';
 
+    this.newOemDrumGroup.rotation.set(0, 0, 0);
+    this.removedWornDrumGroup.rotation.set(0, 0, 0);
+    this.newAltCargoGroup.rotation.set(0, 0, 0);
+    this.oldAltCargoGroup.rotation.set(0, 0, 0);
+
     if (isDrum) {
       this.newDrumShellMesh.material = isTailDrum ? this.tailFreshMat : this.headFreshMat;
       this.wornDrumShellMesh.material = isTailDrum ? this.tailWornMat : this.headWornMat;
@@ -645,6 +697,7 @@ export class HeadPulleyReplacementSOP {
     }
 
     this.props.trolleyGroup.position.copy(meta.trolleyPos);
+    this.props.setTrolleyChocksVisible(isDrum || nextPart === 'belt');
     this.props.lotoPedestalGroup.position.copy(meta.lotoPos);
     this.props.gantryGroup.visible = meta.gantryVisible;
     this.props.gantryGroup.position.set(meta.gantryX, 0, 0);
@@ -654,7 +707,9 @@ export class HeadPulleyReplacementSOP {
     const showChocks =
       nextPart === 'frame' || nextPart === 'travel_motor' || nextPart === 'wheels' || nextPart === 'rails';
     this.props.wheelChocksGroup.visible = showChocks;
-    this.props.wheelChocksGroup.position.set(nextPart === 'wheels' || nextPart === 'rails' ? -2.0 : 2.0, 0, 0.74);
+    const chockZ = nextPart === 'frame' || nextPart === 'travel_motor' ? -0.74 : 0.74;
+    const chockX = nextPart === 'wheels' || nextPart === 'rails' ? -2.0 : 2.0;
+    this.props.wheelChocksGroup.position.set(chockX, 0, chockZ);
 
     this.props.beltStandGroup.visible = false;
     this.props.beltFeedStrapMesh.visible = false;
@@ -665,7 +720,8 @@ export class HeadPulleyReplacementSOP {
 
     this.props.hydJackGroup.visible = meta.useJack;
     this.props.hydJackGroup.position.set(2.0, 0, 0.44);
-    this.props.hydJackRam.position.y = 0.19;
+    this.props.hydJackRam.scale.y = 0.16 / 0.12;
+    this.props.hydJackRam.position.y = 0.23;
 
     this.active = true;
     this.started = false;
@@ -699,6 +755,11 @@ export class HeadPulleyReplacementSOP {
     this.started = false;
     this.playing = false;
     this.awaitingUserAction = false;
+    this.newOemDrumGroup.rotation.set(0, 0, 0);
+    this.removedWornDrumGroup.rotation.set(0, 0, 0);
+    this.newAltCargoGroup.rotation.set(0, 0, 0);
+    this.oldAltCargoGroup.rotation.set(0, 0, 0);
+    this.props.setTrolleyChocksVisible(true);
     this.props.beltStandGroup.visible = false;
     this.props.beltFeedStrapMesh.visible = false;
     this.props.beltClampsGroup.visible = false;
@@ -1076,6 +1137,10 @@ export class HeadPulleyReplacementSOP {
     };
 
     if (this.started) {
+      leadPose.handTargetL = undefined;
+      leadPose.handTargetR = undefined;
+      partnerPose.handTargetL = undefined;
+      partnerPose.handTargetR = undefined;
       if (s === 0) {
         // ── STEP 1: Lead locks Drive-Side LOTO Pedestal & pull-tests; Partner verifies 0.00 m/s & signs SOP ──
         const pL = evalHumanPath(
@@ -1163,7 +1228,7 @@ export class HeadPulleyReplacementSOP {
           leadPose.stanceWidth = 1.15;
           leadPose.handTargetR = ik.handR;
           leadPose.handDirR = ik.dirR;
-          leadPose.handTargetL = [2.82, 0.72, 0.54];
+          leadPose.handTargetL = [2.68, 0.69, 0.58];
           leadPose.effort = ik.effort;
         }
 
@@ -1171,7 +1236,8 @@ export class HeadPulleyReplacementSOP {
           [
             { u: 0.0, x: -2.36, z: 1.06, yaw: -2.35 },
             { u: 0.14, x: -4.28, z: 0.95 },
-            { u: 0.26, x: -4.28, z: -1.12 },
+            { u: 0.26, x: -4.28, z: -1.28 },
+            { u: 0.39, x: -1.40, z: -1.28 },
             { u: 0.52, x: 2.54, z: -1.08, yaw: 0 }
           ],
           t
@@ -1193,7 +1259,7 @@ export class HeadPulleyReplacementSOP {
           partnerPose.stanceWidth = 1.15;
           partnerPose.handTargetR = ik.handR;
           partnerPose.handDirR = ik.dirR;
-          partnerPose.handTargetL = [2.82, 0.72, -0.54];
+          partnerPose.handTargetL = [2.68, 0.69, -0.58];
           partnerPose.effort = ik.effort;
         }
       } else if (s === 2) {
@@ -1216,12 +1282,12 @@ export class HeadPulleyReplacementSOP {
 
         if (!pL.walking && t >= 0.33) {
           if (t < 0.62) {
-            const boltX = t < 0.48 ? X_HEAD - 0.068 : X_HEAD + 0.068;
+            const boltX = t < 0.48 ? X_HEAD - 0.073 : X_HEAD + 0.073;
             const ik = computeRatchetWrenchIK([boltX, 0.714 + out.boltBackoutM, PB_Z], 1, elapsed * 8.0);
             leadPose.crouch = 0.46;
             leadPose.handTargetR = ik.handR;
             leadPose.handDirR = ik.dirR;
-            leadPose.handTargetL = [-2.78, 0.72, 0.55];
+            leadPose.handTargetL = [-2.78, 0.72, 0.56];
             leadPose.effort = ik.effort;
           } else {
             const liftY = 0.73 + Math.min(0.28, out.capLiftT * 0.34);
@@ -1239,6 +1305,7 @@ export class HeadPulleyReplacementSOP {
         const pP = evalHumanPath(
           [
             { u: 0.0, x: 2.54, z: -1.08, yaw: 0 },
+            { u: 0.16, x: -1.30, z: -1.28 },
             { u: 0.34, x: -2.98, z: -1.24, yaw: 0 }
           ],
           t
@@ -1256,12 +1323,12 @@ export class HeadPulleyReplacementSOP {
 
         if (!pP.walking && t >= 0.33) {
           if (t < 0.60) {
-            const boltX = t < 0.47 ? X_HEAD - 0.068 : X_HEAD + 0.068;
+            const boltX = t < 0.47 ? X_HEAD - 0.073 : X_HEAD + 0.073;
             const ik = computeRatchetWrenchIK([boltX, 0.714 + out.boltBackoutM, -PB_Z], -1, elapsed * 8.0 + 0.5);
             partnerPose.crouch = 0.46;
             partnerPose.handTargetR = ik.handR;
             partnerPose.handDirR = ik.dirR;
-            partnerPose.handTargetL = [-2.78, 0.72, -0.55];
+            partnerPose.handTargetL = [-2.78, 0.72, -0.56];
             partnerPose.effort = ik.effort;
           } else {
             const gearZ = -0.76 + out.motorSlideZ;
@@ -1297,7 +1364,6 @@ export class HeadPulleyReplacementSOP {
           leadPose.handTargetL = [X_HEAD - 0.18, Y_DRUM + 0.04, 0.46];
         } else {
           const blendTrack = smoothstep(0.16, 0.28, t);
-          const nearTrolley = smoothstep(1.30, 2.20, drumZ);
           const tgtLeadX = lerp(-3.56, drumX - 0.62, blendTrack);
           const tgtLeadZ = Math.min(1.38, Math.max(0.98, drumZ + 0.36)); // Always >= 51 cm clear of Service Trolley!
           leadPose.x = tgtLeadX;
@@ -1305,13 +1371,7 @@ export class HeadPulleyReplacementSOP {
           leadPose.yaw = Math.atan2(drumX - tgtLeadX, drumZ - tgtLeadZ);
           leadPose.toolR = 'none';
           leadPose.crouch = drumY < 1.05 ? 0.24 : 0.08;
-          leadPose.lookTarget = [drumX, drumY, drumZ];
-          const contactZ = lerp(drumZ + 0.44, drumZ - 0.46, nearTrolley);
-          leadPose.handTargetL = [drumX - 0.16, drumY - 0.02, contactZ];
-          leadPose.handTargetR = [drumX - 0.02, drumY - 0.04, contactZ];
-          leadPose.gripL = 0.72;
-          leadPose.gripR = 0.72;
-          leadPose.effort = 0.55;
+          applyCargoGuideHands(leadPose, drumX, drumY, drumZ, 1, 0.44, -0.10, 0.09, -0.02);
         }
 
         // Partner stands safely in the walkway corridor (z <= 1.48 m, >= 41 cm clear of Service Trolley z = 1.89 m!)
@@ -1360,10 +1420,10 @@ export class HeadPulleyReplacementSOP {
         }
       } else if (s === 4) {
         // ── STEP 5: Simultaneous Dual-Side Bearing Saddle Brushing (Exact C0 Match from Step 4 End!) ──
-        // Step 4 ended with Lead at (-3.26, 1.38, yaw ~ 0.51) & Partner at (-2.18, 1.48)
+        // Step 4 ended with Lead at (-3.16, 1.38) & Partner at (-2.08, 1.48)
         const pL = evalHumanPath(
           [
-            { u: 0.0, x: -3.26, z: 1.38, yaw: 0.51 },
+            { u: 0.0, x: -3.16, z: 1.38, yaw: 0.46 },
             { u: 0.24, x: -3.00, z: 1.04, yaw: Math.PI }
           ],
           t
@@ -1385,16 +1445,17 @@ export class HeadPulleyReplacementSOP {
           leadPose.stanceWidth = 1.16;
           leadPose.handTargetR = [X_HEAD + scrubX - 0.02, 0.74, PB_Z + 0.175 + scrubZ];
           leadPose.handDirR = [0.08, -0.34, -0.94];
-          leadPose.handTargetL = [-2.78, 0.71, 0.55];
+          leadPose.handTargetL = [-2.82, 0.71, 0.56];
           leadPose.effort = 0.5;
         }
 
+        // Partner brushes -Z saddle from x = -3.38, z = -1.04 to clear the slid-out SEW KA77 gearbox (z = -0.93..-1.15)
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: -2.18, z: 1.48, yaw: -1.3 },
+            { u: 0.0, x: -2.08, z: 1.48, yaw: -1.3 },
             { u: 0.14, x: -4.26, z: 1.24 },
             { u: 0.26, x: -4.26, z: -1.06 },
-            { u: 0.38, x: -3.00, z: -1.04, yaw: 0 }
+            { u: 0.38, x: -3.38, z: -1.04, yaw: 0.64 }
           ],
           t
         );
@@ -1414,9 +1475,9 @@ export class HeadPulleyReplacementSOP {
           const scrubZ = -Math.cos(elapsed * 9.0) * 0.018;
           partnerPose.crouch = 0.54;
           partnerPose.stanceWidth = 1.16;
-          partnerPose.handTargetR = [X_HEAD + scrubX - 0.02, 0.74, -PB_Z - 0.175 + scrubZ];
-          partnerPose.handDirR = [0.08, -0.34, 0.94];
-          partnerPose.handTargetL = [-2.78, 0.71, -0.55];
+          partnerPose.handTargetR = [X_HEAD + scrubX - 0.04, 0.74, -PB_Z - 0.175 + scrubZ];
+          partnerPose.handDirR = [0.22, -0.34, 0.91];
+          partnerPose.handTargetL = [-3.12, 0.72, -0.58];
           partnerPose.effort = 0.5;
         }
       } else if (s === 5) {
@@ -1430,7 +1491,7 @@ export class HeadPulleyReplacementSOP {
         const pL = evalHumanPath(
           [
             { u: 0.0, x: -3.00, z: 1.04, yaw: Math.PI },
-            { u: 0.14, x: -3.98, z: 1.38, yaw: 0.52 }
+            { u: 0.14, x: -3.88, z: 1.38, yaw: 0.48 }
           ],
           t
         );
@@ -1442,20 +1503,13 @@ export class HeadPulleyReplacementSOP {
           leadPose.walkAmp = pL.walkAmp;
           leadPose.lookTarget = [np.x, np.y, np.z];
         } else {
-          const nearTrolley = smoothstep(1.30, 2.20, np.z);
           const tgtLeadX = np.x - 0.62; // ends at -3.62
           const tgtLeadZ = Math.min(1.38, Math.max(0.98, np.z + 0.36)); // ends at 0.98
           leadPose.x = tgtLeadX;
           leadPose.z = tgtLeadZ;
           leadPose.yaw = Math.atan2(np.x - tgtLeadX, np.z - tgtLeadZ);
           leadPose.crouch = np.y < 1.05 ? 0.26 : 0.08;
-          leadPose.lookTarget = [np.x, np.y, np.z];
-          const contactZ = lerp(np.z + 0.44, np.z - 0.46, nearTrolley);
-          leadPose.handTargetL = [np.x - 0.16, np.y - 0.02, contactZ];
-          leadPose.handTargetR = [np.x - 0.02, np.y - 0.04, contactZ];
-          leadPose.gripL = 0.75;
-          leadPose.gripR = 0.75;
-          leadPose.effort = 0.58;
+          applyCargoGuideHands(leadPose, np.x, np.y, np.z, 1, 0.44, -0.10, 0.09, -0.02);
         }
 
         // Partner stands safely in front of Trolley (z <= 1.48 m, x = gantryX + 0.46 -> never enters Trolley!)
@@ -1463,7 +1517,7 @@ export class HeadPulleyReplacementSOP {
         const chainStandZ = Math.min(1.48, Math.max(1.04, hoistZ)); // ends at 1.04
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: -3.00, z: -1.04, yaw: 0 },
+            { u: 0.0, x: -3.38, z: -1.04, yaw: 0.64 },
             { u: 0.08, x: -4.26, z: -1.04 },
             { u: 0.16, x: -4.26, z: 1.38 },
             { u: 0.24, x: chainStandX, z: chainStandZ, yaw: -1.1 }
@@ -1505,10 +1559,10 @@ export class HeadPulleyReplacementSOP {
             { u: 0.08, x: -3.00, z: 1.18, yaw: Math.PI },
             { u: 0.32, x: -3.00, z: 1.18, yaw: Math.PI },
             { u: 0.47, x: 2.54, z: 1.08, yaw: Math.PI },
-            { u: 0.62, x: 2.54, z: 1.08, yaw: Math.PI },
-            { u: 0.73, x: -4.28, z: 1.10 },
-            { u: 0.78, x: -4.28, z: -1.74 },
-            { u: 0.81, x: -3.95, z: -1.78, yaw: 0 },
+            { u: 0.60, x: 2.54, z: 1.08, yaw: Math.PI },
+            { u: 0.75, x: -4.28, z: 1.10 },
+            { u: 0.79, x: -4.28, z: -1.74 },
+            { u: 0.82, x: -3.95, z: -1.78, yaw: 0 },
             { u: 0.88, x: -3.95, z: -1.78, yaw: 0 },
             { u: 0.91, x: -4.28, z: -1.50 },
             { u: 0.95, x: -4.28, z: 1.26 },
@@ -1523,11 +1577,11 @@ export class HeadPulleyReplacementSOP {
         leadPose.armR = undefined;
         leadPose.armL = undefined;
         leadPose.toolL = 'none';
-        leadPose.toolR = t < 0.64 ? 'wrench' : t < 0.89 ? 'loto' : 'none';
+        leadPose.toolR = t < 0.62 ? 'wrench' : t < 0.89 ? 'loto' : 'none';
         leadPose.lookTarget = pL.lookAhead ?? [X_HEAD, Y_DRUM, 0.0];
 
         if (!pL.walking && t >= 0.08 && t < 0.32) {
-          const boltX = t < 0.20 ? X_HEAD - 0.068 : X_HEAD + 0.068;
+          const boltX = t < 0.20 ? X_HEAD - 0.073 : X_HEAD + 0.073;
           const ik = computeRatchetWrenchIK([boltX, 0.714, PB_Z], 1, elapsed * 6.4, true);
           leadPose.crouch = 0.34;
           leadPose.stanceWidth = 1.18;
@@ -1537,15 +1591,15 @@ export class HeadPulleyReplacementSOP {
           leadPose.handTargetL = ik.handL;
           leadPose.gripL = 0.92;
           leadPose.effort = ik.effort;
-        } else if (!pL.walking && t >= 0.47 && t < 0.62) {
+        } else if (!pL.walking && t >= 0.47 && t < 0.60) {
           const ik = computeRatchetWrenchIK([TAIL_NUT_X, TAIL_NUT_Y, PB_Z], 1, elapsed * 8.4);
           leadPose.crouch = 0.50;
           leadPose.lookTarget = [TAIL_NUT_X, TAIL_NUT_Y, PB_Z];
           leadPose.handTargetR = ik.handR;
           leadPose.handDirR = ik.dirR;
-          leadPose.handTargetL = [2.82, 0.72, 0.54];
+          leadPose.handTargetL = [2.68, 0.69, 0.58];
           leadPose.effort = ik.effort;
-        } else if (!pL.walking && t >= 0.81 && t < 0.88) {
+        } else if (!pL.walking && t >= 0.82 && t < 0.88) {
           leadPose.crouch = 0.08;
           leadPose.lookTarget = [-3.95, 1.03, -1.32];
           leadPose.handTargetL = [-4.08, 1.08, -1.34];
@@ -1558,13 +1612,15 @@ export class HeadPulleyReplacementSOP {
           [
             { u: 0.00, x: -2.54, z: 1.04, yaw: -1.57 },
             { u: 0.06, x: -4.26, z: 1.04 },
-            { u: 0.11, x: -4.26, z: -1.10 },
+            { u: 0.11, x: -4.26, z: -1.16 },
             { u: 0.15, x: -2.98, z: -1.18, yaw: 0 },
             { u: 0.32, x: -2.98, z: -1.18, yaw: 0 },
+            { u: 0.39, x: -1.40, z: -1.28 },
             { u: 0.47, x: 2.54, z: -1.08, yaw: 0 },
-            { u: 0.62, x: 2.54, z: -1.08, yaw: 0 },
-            { u: 0.74, x: -4.26, z: -1.08 },
-            { u: 0.80, x: -4.26, z: 1.24 },
+            { u: 0.60, x: 2.54, z: -1.08, yaw: 0 },
+            { u: 0.68, x: -1.40, z: -1.28 },
+            { u: 0.76, x: -4.26, z: -1.16 },
+            { u: 0.82, x: -4.26, z: 1.24 },
             { u: 0.88, x: -1.54, z: 1.32, yaw: -2.45 }
           ],
           t
@@ -1577,11 +1633,11 @@ export class HeadPulleyReplacementSOP {
         partnerPose.armR = undefined;
         partnerPose.armL = undefined;
         partnerPose.toolL = t >= 0.87 ? 'clipboard' : 'none';
-        partnerPose.toolR = t < 0.64 ? 'wrench' : t >= 0.87 ? 'pen' : 'none';
+        partnerPose.toolR = t < 0.62 ? 'wrench' : t >= 0.87 ? 'pen' : 'none';
         partnerPose.lookTarget = pP.lookAhead ?? [X_HEAD, Y_DRUM, 0.0];
 
         if (!pP.walking && t >= 0.15 && t < 0.32) {
-          const boltX = t < 0.24 ? X_HEAD - 0.068 : X_HEAD + 0.068;
+          const boltX = t < 0.24 ? X_HEAD - 0.073 : X_HEAD + 0.073;
           const ik = computeRatchetWrenchIK([boltX, 0.714, -PB_Z], -1, elapsed * 6.4 + 0.4, true);
           partnerPose.crouch = 0.34;
           partnerPose.stanceWidth = 1.18;
@@ -1591,13 +1647,13 @@ export class HeadPulleyReplacementSOP {
           partnerPose.handTargetL = ik.handL;
           partnerPose.gripL = 0.92;
           partnerPose.effort = ik.effort;
-        } else if (!pP.walking && t >= 0.47 && t < 0.62) {
+        } else if (!pP.walking && t >= 0.47 && t < 0.60) {
           const ik = computeRatchetWrenchIK([TAIL_NUT_X, TAIL_NUT_Y, -PB_Z], -1, elapsed * 8.4 + 0.3);
           partnerPose.crouch = 0.50;
           partnerPose.lookTarget = [TAIL_NUT_X, TAIL_NUT_Y, -PB_Z];
           partnerPose.handTargetR = ik.handR;
           partnerPose.handDirR = ik.dirR;
-          partnerPose.handTargetL = [2.82, 0.72, -0.54];
+          partnerPose.handTargetL = [2.68, 0.69, -0.58];
           partnerPose.effort = ik.effort;
         } else if (!pP.walking && t >= 0.88) {
           partnerPose.lookTarget = [X_HEAD, Y_DRUM, 0.15];
@@ -1780,6 +1836,10 @@ export class HeadPulleyReplacementSOP {
     };
 
     if (this.started) {
+      leadPose.handTargetL = undefined;
+      leadPose.handTargetR = undefined;
+      partnerPose.handTargetL = undefined;
+      partnerPose.handTargetR = undefined;
       if (s === 0) {
         // STEP 1: Lead locks Tail Field LOTO Pedestal & pull-tests; Partner verifies 0 RPM at RC Speed Sensor
         const pL = evalHumanPath(
@@ -1865,7 +1925,7 @@ export class HeadPulleyReplacementSOP {
           leadPose.stanceWidth = 1.15;
           leadPose.handTargetR = ik.handR;
           leadPose.handDirR = ik.dirR;
-          leadPose.handTargetL = [2.82, 0.72, -0.54];
+          leadPose.handTargetL = [2.68, 0.69, -0.58];
           leadPose.effort = ik.effort;
         }
 
@@ -1893,7 +1953,7 @@ export class HeadPulleyReplacementSOP {
           partnerPose.stanceWidth = 1.15;
           partnerPose.handTargetR = ik.handR;
           partnerPose.handDirR = ik.dirR;
-          partnerPose.handTargetL = [2.36, 0.72, 0.54];
+          partnerPose.handTargetL = [2.42, 0.69, 0.58];
           partnerPose.effort = ik.effort;
         }
       } else if (s === 2) {
@@ -1916,12 +1976,12 @@ export class HeadPulleyReplacementSOP {
 
         if (!pL.walking && t >= 0.24) {
           if (t < 0.62) {
-            const boltX = t < 0.44 ? curTailX - 0.068 : curTailX + 0.068;
+            const boltX = t < 0.44 ? curTailX - 0.073 : curTailX + 0.073;
             const ik = computeRatchetWrenchIK([boltX, 0.714 + out.boltBackoutM, -PB_Z], -1, elapsed * 8.0);
             leadPose.crouch = 0.46;
             leadPose.handTargetR = ik.handR;
             leadPose.handDirR = ik.dirR;
-            leadPose.handTargetL = [curTailX + 0.18, 0.72, -0.55];
+            leadPose.handTargetL = [curTailX + 0.18, 0.72, -0.56];
             leadPose.effort = ik.effort;
           } else {
             const liftY = 0.73 + Math.min(0.28, out.capLiftT * 0.34);
@@ -1961,15 +2021,15 @@ export class HeadPulleyReplacementSOP {
             partnerPose.crouch = 0.42;
             partnerPose.handTargetR = ik.handR;
             partnerPose.handDirR = ik.dirR;
-            partnerPose.handTargetL = [curTailX - 0.16, 0.74, PB_Z + 0.05];
+            partnerPose.handTargetL = [curTailX - 0.16, 0.74, PB_Z + 0.06];
             partnerPose.effort = ik.effort;
           } else if (t < 0.64) {
-            const boltX = t < 0.54 ? curTailX - 0.068 : curTailX + 0.068;
+            const boltX = t < 0.54 ? curTailX - 0.073 : curTailX + 0.073;
             const ik = computeRatchetWrenchIK([boltX, 0.714 + out.boltBackoutM, PB_Z], 1, elapsed * 8.0 + 0.5);
             partnerPose.crouch = 0.46;
             partnerPose.handTargetR = ik.handR;
             partnerPose.handDirR = ik.dirR;
-            partnerPose.handTargetL = [curTailX - 0.18, 0.72, 0.55];
+            partnerPose.handTargetL = [curTailX - 0.18, 0.72, 0.56];
             partnerPose.effort = ik.effort;
           } else {
             const liftY = 0.73 + Math.min(0.28, out.capLiftT * 0.34);
@@ -2011,7 +2071,6 @@ export class HeadPulleyReplacementSOP {
           leadPose.toolR = t > 0.16 ? 'sling' : 'none';
           leadPose.lookTarget = pL.lookAhead ?? [curTailX, Y_DRUM + 0.06, 0.52];
         } else {
-          const nearTrolley = smoothstep(1.30, 2.20, drumZ);
           const tgtLeadX = drumX + 0.62;
           const tgtLeadZ = Math.min(1.38, Math.max(0.98, drumZ + 0.36));
           leadPose.x = tgtLeadX;
@@ -2019,14 +2078,7 @@ export class HeadPulleyReplacementSOP {
           leadPose.yaw = Math.atan2(drumX - tgtLeadX, drumZ - tgtLeadZ);
           leadPose.toolR = 'none';
           leadPose.crouch = drumY < 1.05 ? 0.24 : 0.08;
-          leadPose.lookTarget = [drumX, drumY, drumZ];
-          const contactZ = lerp(drumZ + 0.44, drumZ - 0.46, nearTrolley);
-          const h = twoHandTargetsForYaw(drumX + 0.08, drumY - 0.03, contactZ, leadPose.yaw, 0.09);
-          leadPose.handTargetL = h.handL;
-          leadPose.handTargetR = h.handR;
-          leadPose.gripL = 0.72;
-          leadPose.gripR = 0.72;
-          leadPose.effort = 0.55;
+          applyCargoGuideHands(leadPose, drumX, drumY, drumZ, 1, 0.44, 0.10, 0.09, -0.02);
         }
 
         const chainStandX = gantryX - 0.46;
@@ -2156,21 +2208,13 @@ export class HeadPulleyReplacementSOP {
           leadPose.walkAmp = pL.walkAmp;
           leadPose.lookTarget = [np.x, np.y, np.z];
         } else {
-          const nearTrolley = smoothstep(1.30, 2.20, np.z);
           const tgtLeadX = np.x + 0.62;
           const tgtLeadZ = Math.min(1.38, Math.max(0.98, np.z + 0.36));
           leadPose.x = tgtLeadX;
           leadPose.z = tgtLeadZ;
           leadPose.yaw = Math.atan2(np.x - tgtLeadX, np.z - tgtLeadZ);
           leadPose.crouch = np.y < 1.05 ? 0.26 : 0.08;
-          leadPose.lookTarget = [np.x, np.y, np.z];
-          const contactZ = lerp(np.z + 0.44, np.z - 0.46, nearTrolley);
-          const h = twoHandTargetsForYaw(np.x + 0.08, np.y - 0.03, contactZ, leadPose.yaw, 0.09);
-          leadPose.handTargetL = h.handL;
-          leadPose.handTargetR = h.handR;
-          leadPose.gripL = 0.75;
-          leadPose.gripR = 0.75;
-          leadPose.effort = 0.58;
+          applyCargoGuideHands(leadPose, np.x, np.y, np.z, 1, 0.44, 0.10, 0.09, -0.02);
         }
 
         const chainStandX = gantryX - 0.46;
@@ -2243,7 +2287,7 @@ export class HeadPulleyReplacementSOP {
         leadPose.lookTarget = pL.lookAhead ?? [X_TAIL, Y_DRUM, 0.0];
 
         if (!pL.walking && t >= 0.17 && t < 0.36) {
-          const boltX = t < 0.27 ? curTailX - 0.068 : curTailX + 0.068;
+          const boltX = t < 0.27 ? curTailX - 0.073 : curTailX + 0.073;
           const ik = computeRatchetWrenchIK([boltX, 0.714, -PB_Z], -1, elapsed * 6.4, true);
           leadPose.crouch = 0.34;
           leadPose.stanceWidth = 1.18;
@@ -2259,7 +2303,7 @@ export class HeadPulleyReplacementSOP {
           leadPose.lookTarget = [TAIL_NUT_X, TAIL_NUT_Y, -PB_Z];
           leadPose.handTargetR = ik.handR;
           leadPose.handDirR = ik.dirR;
-          leadPose.handTargetL = [2.82, 0.72, -0.54];
+          leadPose.handTargetL = [2.68, 0.69, -0.58];
           leadPose.effort = ik.effort;
         } else if (!pL.walking && t >= 0.75 && t < 0.86) {
           leadPose.crouch = 0.08;
@@ -2293,7 +2337,7 @@ export class HeadPulleyReplacementSOP {
         partnerPose.lookTarget = pP.lookAhead ?? [X_TAIL, Y_DRUM, 0.0];
 
         if (!pP.walking && t >= 0.12 && t < 0.36) {
-          const boltX = t < 0.24 ? curTailX - 0.068 : curTailX + 0.068;
+          const boltX = t < 0.24 ? curTailX - 0.073 : curTailX + 0.073;
           const ik = computeRatchetWrenchIK([boltX, 0.714, PB_Z], 1, elapsed * 6.4 + 0.4, true);
           partnerPose.crouch = 0.34;
           partnerPose.stanceWidth = 1.18;
@@ -2309,7 +2353,7 @@ export class HeadPulleyReplacementSOP {
           partnerPose.lookTarget = [TAIL_NUT_X, TAIL_NUT_Y, PB_Z];
           partnerPose.handTargetR = ik.handR;
           partnerPose.handDirR = ik.dirR;
-          partnerPose.handTargetL = [2.36, 0.72, 0.54];
+          partnerPose.handTargetL = [2.42, 0.69, 0.58];
           partnerPose.effort = ik.effort;
         } else if (!pP.walking && t >= 0.82) {
           partnerPose.lookTarget = [X_TAIL, Y_DRUM, 0.15];
@@ -2336,6 +2380,67 @@ export class HeadPulleyReplacementSOP {
     }
   }
 
+  private getAltCargoTrolleyRest(
+    meta: PartSopConfig,
+    isNew: boolean
+  ): THREE.Vector3 {
+    const deckTop = 0.766;
+    let lx = isNew ? -0.34 : 0.26;
+    let lz = 0;
+    let ly = deckTop + 0.06;
+    switch (meta.cargoKind) {
+      case 'belt_roll':
+        lx = isNew ? -0.36 : 0.36;
+        ly = deckTop + 0.24;
+        break;
+      case 'mast':
+        lx = -0.06;
+        lz = isNew ? -0.20 : 0.20;
+        ly = deckTop + 0.028;
+        break;
+      case 'skirt':
+        lx = -0.06;
+        lz = isNew ? -0.24 : 0.24;
+        ly = deckTop + 0.012;
+        break;
+      case 'carry_station':
+        lx = isNew ? -0.34 : 0.28;
+        ly = deckTop + 0.023;
+        break;
+      case 'return_roller':
+        lx = isNew ? -0.32 : 0.24;
+        ly = deckTop + 0.055;
+        break;
+      case 'belt_motor':
+        lx = -0.18;
+        lz = isNew ? -0.24 : 0.24;
+        ly = deckTop + 0.125;
+        break;
+      case 'travel_motor':
+        lx = isNew ? -0.34 : 0.26;
+        ly = deckTop + 0.125;
+        break;
+      case 'wheelset':
+        lx = isNew ? -0.34 : 0.26;
+        ly = deckTop + 0.130;
+        break;
+      case 'rail_seg':
+        lx = -0.06;
+        lz = isNew ? -0.24 : 0.24;
+        ly = deckTop + 0.045;
+        break;
+      case 'guides_trc':
+        lx = isNew ? -0.32 : 0.24;
+        ly = deckTop + 0.060;
+        break;
+      default:
+        lx = isNew ? -0.36 : 0.36;
+        ly = 0.964;
+        break;
+    }
+    return new THREE.Vector3(meta.trolleyPos.x + lx, ly, meta.trolleyPos.z + lz);
+  }
+
   private syncAltCargoTrajectories(
     out: SopEvaluationOutput,
     meta: PartSopConfig,
@@ -2346,8 +2451,12 @@ export class HeadPulleyReplacementSOP {
     sideSign: 1 | -1,
     liftY: number
   ): THREE.Vector3 {
-    const trolleyNewWorld = new THREE.Vector3(-0.36, 0.74 + 0.22, 0).add(meta.trolleyPos);
-    const trolleyOldWorld = new THREE.Vector3(0.36, 0.74 + 0.22, 0).add(meta.trolleyPos);
+    // Always clear any residual spin leaked from belt SOP (newAltCargoGroup / oldAltCargoGroup)!
+    this.newAltCargoGroup.rotation.set(0, 0, 0);
+    this.oldAltCargoGroup.rotation.set(0, 0, 0);
+
+    const trolleyNewWorld = this.getAltCargoTrolleyRest(meta, true);
+    const trolleyOldWorld = this.getAltCargoTrolleyRest(meta, false);
     const sideClearZ = sideSign * 1.15;
 
     if (extractPhase === null && !installedAfter && installPhase === null) {
@@ -2417,8 +2526,9 @@ export class HeadPulleyReplacementSOP {
     const X_SPLICE = 1.20;
 
     out.shuttleParkX = this.started ? (s === 0 ? smoothstep(0.05, 0.48, t) * 0.65 : 0.65) : 0;
-    const floorShiftX = 0.65 - out.shuttleParkX;
-    const bayX = X_ANCHOR + floorShiftX;
+    const bayX = X_ANCHOR; // Keep floor props anchored cleanly — never slide across concrete!
+    const chockX = 2.0 + out.shuttleParkX;
+    const headWorldX = X_HEAD + out.shuttleParkX;
 
     this.props.trolleyGroup.position.set(bayX, 0, meta.trolleyPos.z);
     this.props.lotoPedestalGroup.position.set(bayX, 0, meta.lotoPos.z);
@@ -2433,7 +2543,7 @@ export class HeadPulleyReplacementSOP {
     out.chocksPlaced =
       this.started && ((s === 1 && t >= 0.34) || (s >= 2 && s <= 6) || (s === 7 && t < 0.56));
     this.props.wheelChocksGroup.visible = out.chocksPlaced;
-    this.props.wheelChocksGroup.position.set(2.0, 0, 0.74);
+    this.props.wheelChocksGroup.position.set(chockX, 0, 0.74);
 
     let slackFrac = 0;
     let skirtLiftFrac = 0;
@@ -2450,6 +2560,7 @@ export class HeadPulleyReplacementSOP {
       }
     }
     out.tailSlackM = slackFrac * 0.085;
+    const curTailNutX = TAIL_NUT_X + out.shuttleParkX - out.tailSlackM;
     out.skirtLiftM = skirtLiftFrac * 0.14;
     out.skirtRemoved =
       this.started && ((s === 2 && t >= 0.58) || (s >= 3 && s <= 6) || (s === 7 && t < 0.14));
@@ -2466,7 +2577,7 @@ export class HeadPulleyReplacementSOP {
     if (this.started) {
       if (s === 3) out.partVisible = t < 0.18;
       else if (s === 4) out.partVisible = false;
-      else if (s === 5) out.partVisible = t >= 0.14;
+      else if (s === 5) out.partVisible = t >= 0.04;
       else out.partVisible = true;
     } else {
       out.partVisible = true;
@@ -2506,9 +2617,9 @@ export class HeadPulleyReplacementSOP {
     }
 
     // ── Roll & Scrap Belt Trajectory + Overhead A-Frame Gantry ──
-    const newRollTrolley = new THREE.Vector3(bayX - 0.36, 0.88, meta.trolleyPos.z);
-    const oldRollTrolley = new THREE.Vector3(bayX + 0.36, 0.88, meta.trolleyPos.z);
-    const standRollPos = new THREE.Vector3(bayX, 0.57, 0);
+    const newRollTrolley = new THREE.Vector3(bayX - 0.36, 1.004, meta.trolleyPos.z);
+    const oldRollTrolley = new THREE.Vector3(bayX + 0.36, 1.004, meta.trolleyPos.z);
+    const standRollPos = new THREE.Vector3(bayX, 0.612, 0);
 
     let gantryX = bayX;
     let hoistZ = 2.02;
@@ -2548,8 +2659,8 @@ export class HeadPulleyReplacementSOP {
     // Worn Coiled EP200 Scrap Spool placement (Step 4 extract -> Steps 5-8 on Trolley)
     if (this.started && s === 3) {
       const hT = smoothstep(0.18, 0.94, t);
-      const curX = lerp(-3.65, oldRollTrolley.x, smoothstep(0.35, 0.94, hT));
-      const curY = lerp(0.48, oldRollTrolley.y, hT) + Math.sin(hT * Math.PI) * 0.68;
+      const curX = lerp(headWorldX - 0.58, oldRollTrolley.x, smoothstep(0.35, 0.94, hT));
+      const curY = lerp(0.56, oldRollTrolley.y, hT) + Math.sin(hT * Math.PI) * 0.66;
       const curZ = lerp(0.0, oldRollTrolley.z, smoothstep(0.10, 0.94, hT));
       this.oldAltCargoGroup.position.set(curX, curY, curZ);
       this.oldAltCargoGroup.rotation.set(0, 0, -t * 1.4);
@@ -2569,13 +2680,19 @@ export class HeadPulleyReplacementSOP {
       this.oldAltCargoGroup.visible = false;
     }
 
-    // Feed strap ribbon bridging inline Roller Stand -> Head Pulley during Step 6 threading
-    if (this.started && s === 5 && t >= 0.06 && t <= 0.92) {
-      const reach = smoothstep(0.06, 0.34, t);
-      const tailSpan = 1 - smoothstep(0.76, 0.92, t);
-      const sx = Math.max(0.05, reach * tailSpan);
+    // Feed strap ribbon bridging inline Roller Stand (-4.55, top=0.852) -> Parked Head Pulley (-2.35, top=0.905) during ALL of Step 6 threading
+    if (this.started && s === 5) {
+      const reach = 0.68 + 0.32 * smoothstep(0.0, 0.28, t);
+      const tailSpan = 1 - smoothstep(0.88, 1.0, t) * 0.45;
+      const spanLen = Math.max(0.25, (headWorldX - bayX) * reach * tailSpan);
+      const sx = spanLen / 1.12;
+      const startX = tailSpan < 0.99 ? headWorldX - spanLen : bayX;
+      const midX = startX + spanLen * 0.5;
+      const frac = Math.max(0, Math.min(1, (midX - bayX) / Math.max(0.1, headWorldX - bayX)));
+      const yMid = lerp(0.852, 0.905, frac);
       this.props.beltFeedStrapMesh.visible = true;
-      this.props.beltFeedStrapMesh.position.set(lerp(X_ANCHOR + 0.2, -3.52, reach), lerp(0.72, 0.79, reach), 0);
+      this.props.beltFeedStrapMesh.position.set(midX, yMid, 0);
+      this.props.beltFeedStrapMesh.rotation.z = Math.atan2(0.053, Math.max(0.2, headWorldX - bayX));
       this.props.beltFeedStrapMesh.scale.set(sx, 1, 1);
     } else {
       this.props.beltFeedStrapMesh.visible = false;
@@ -2584,7 +2701,7 @@ export class HeadPulleyReplacementSOP {
     this.positionGantryHoist(gantryX, hoistZ, hookY, this.started && (s === 3 || (s === 4 && t >= 0.44)), chainPulling, chainTiltRx, elapsed);
 
     const leadPose: WorkerPoseParams = {
-      x: 0.25 - out.shuttleParkX,
+      x: 0.25,
       z: 1.45,
       yaw: 2.75,
       lookTarget: [0.0, 0.92, 0.0],
@@ -2595,26 +2712,32 @@ export class HeadPulleyReplacementSOP {
       breathPhase: elapsed * 2.0
     };
     const partnerPose: WorkerPoseParams = {
-      x: -2.60 - out.shuttleParkX,
-      z: 1.72,
+      x: -3.25,
+      z: 1.56,
       yaw: -2.45,
       lookTarget: [bayX - 0.36, 0.72, meta.trolleyPos.z],
       toolL: 'clipboard',
       toolR: 'pen',
       armL: [-0.66, 0.22, -0.92],
-      handTargetR: [-2.72 - out.shuttleParkX, 1.15 + Math.sin(elapsed * 2.1) * 0.01, 1.56],
+      handTargetR: [-3.37, 1.15 + Math.sin(elapsed * 2.1) * 0.01, 1.42],
       breathPhase: elapsed * 2.05
     };
 
     if (this.started) {
+      leadPose.handTargetL = undefined;
+      leadPose.handTargetR = undefined;
+      partnerPose.handTargetL = undefined;
+      partnerPose.handTargetR = undefined;
       if (s === 0) {
         if (t < 0.48) {
-          leadPose.handTargetR = [0.12 - out.shuttleParkX, 1.48 + Math.sin(elapsed * 5.0) * 0.03, 1.24];
-          leadPose.lookTarget = [0.0, 0.90, 0.0];
+          leadPose.lookTarget = [headWorldX + 1.2, 0.90, 0.0];
+          leadPose.handTargetR = [0.12, 1.15 + Math.sin(elapsed * 3.0) * 0.012, 1.32];
+          partnerPose.lookTarget = [bayX - 0.36, 0.72, meta.trolleyPos.z];
+          partnerPose.handTargetR = [-3.37, 1.15 + Math.sin(elapsed * 2.1) * 0.01, 1.42];
         } else {
           const pL = evalHumanPath(
             [
-              { u: 0.48, x: -0.40, z: 1.45, yaw: Math.PI },
+              { u: 0.48, x: 0.25, z: 1.45, yaw: 2.75 },
               { u: 0.88, x: 1.20, z: 1.18, yaw: Math.PI }
             ],
             t
@@ -2633,7 +2756,7 @@ export class HeadPulleyReplacementSOP {
 
           const pP = evalHumanPath(
             [
-              { u: 0.48, x: -3.25, z: 1.72, yaw: -2.45 },
+              { u: 0.48, x: -3.25, z: 1.56, yaw: -2.45 },
               { u: 0.90, x: -2.85, z: 1.45, yaw: -2.50 }
             ],
             t
@@ -2650,13 +2773,13 @@ export class HeadPulleyReplacementSOP {
           }
         }
       } else if (s === 1) {
-        // Partner locks Dual LOTO (belt + shuttle panels) on -Z & performs Try-Start; Lead installs Rail Wheel Chocks
+        // Partner locks Dual LOTO (belt + shuttle panels) on -Z & performs Try-Start; Lead installs Rail Wheel Chocks at parked rear bogie (x = 2.65)
         const pL = evalHumanPath(
           [
             { u: 0.0, x: 1.20, z: 1.18, yaw: Math.PI },
-            { u: 0.28, x: 2.00, z: 1.18, yaw: Math.PI },
-            { u: 0.72, x: 2.00, z: 1.18, yaw: Math.PI },
-            { u: 0.90, x: 2.00, z: 1.22, yaw: Math.PI }
+            { u: 0.28, x: chockX, z: 1.18, yaw: Math.PI },
+            { u: 0.72, x: chockX, z: 1.18, yaw: Math.PI },
+            { u: 0.90, x: chockX, z: 1.22, yaw: Math.PI }
           ],
           t
         );
@@ -2668,22 +2791,23 @@ export class HeadPulleyReplacementSOP {
         leadPose.toolR = t > 0.72 ? 'pen' : 'none';
         leadPose.armL = t > 0.72 ? [-0.66, 0.22, -0.92] : undefined;
         leadPose.armR = undefined;
-        leadPose.lookTarget = [2.0, 0.20, 0.74];
+        leadPose.lookTarget = [chockX, 0.20, 0.74];
         if (!pL.walking && t >= 0.28 && t < 0.72) {
-          leadPose.crouch = 0.62;
-          leadPose.handTargetL = [1.82, 0.24, 0.80];
-          leadPose.handTargetR = [2.18, 0.24, 0.80];
+          leadPose.crouch = 0.72;
+          leadPose.kneel = 0.42;
+          leadPose.handTargetL = [chockX - 0.18, 0.16, 0.80];
+          leadPose.handTargetR = [chockX + 0.18, 0.16, 0.80];
           leadPose.effort = 0.55;
         } else if (!pL.walking && t >= 0.90) {
-          leadPose.handTargetR = [1.88, 1.16, 1.08];
+          leadPose.handTargetR = [chockX - 0.12, 1.16, 1.08];
         }
 
         const pP = evalHumanPath(
           [
             { u: 0.0, x: -2.85, z: 1.45, yaw: -2.50 },
             { u: 0.20, x: -5.20, z: 1.45 },
-            { u: 0.44, x: -5.20, z: -1.78 },
-            { u: 0.58, x: -4.55, z: -1.78, yaw: 0 }
+            { u: 0.44, x: -5.20, z: -1.84 },
+            { u: 0.58, x: bayX, z: -1.84, yaw: 0 }
           ],
           t
         );
@@ -2695,20 +2819,20 @@ export class HeadPulleyReplacementSOP {
         partnerPose.toolR = t >= 0.52 && t < 0.74 ? 'loto' : 'none';
         partnerPose.armL = undefined;
         partnerPose.armR = undefined;
-        partnerPose.lookTarget = pP.lookAhead ?? [-4.55, 1.05, -1.32];
+        partnerPose.lookTarget = pP.lookAhead ?? [bayX, 1.05, -1.40];
         if (!pP.walking && t >= 0.58) {
           partnerPose.crouch = 0.08;
-          partnerPose.handTargetL = [-4.68, 1.08, -1.34];
-          partnerPose.handTargetR = [-4.50, 1.03, -1.37];
+          partnerPose.handTargetL = [bayX - 0.12, 1.08, -1.41];
+          partnerPose.handTargetR = [bayX + 0.04, 1.02, -1.43];
         }
       } else if (s === 2) {
-        // Slack Tail Take-Up Evenly -> Unbolt Skirts -> Belt Clamps -> 90° Cut Old Belt
+        // Slack Tail Take-Up Evenly (actual parked nut x = 3.226 -> 3.141!) -> Clamp -> 90° Cut Old Belt
         const pL = evalHumanPath(
           [
-            { u: 0.0, x: 2.00, z: 1.22, yaw: Math.PI },
-            { u: 0.14, x: 2.54, z: 1.18, yaw: Math.PI },
-            { u: 0.58, x: 2.54, z: 1.18, yaw: Math.PI },
-            { u: 0.72, x: 1.20, z: 1.06, yaw: Math.PI }
+            { u: 0.0, x: chockX, z: 1.22, yaw: Math.PI },
+            { u: 0.14, x: 3.20, z: 1.12, yaw: Math.PI },
+            { u: 0.58, x: 3.20, z: 1.12, yaw: Math.PI },
+            { u: 0.72, x: X_SPLICE, z: 0.96, yaw: Math.PI }
           ],
           t
         );
@@ -2721,30 +2845,32 @@ export class HeadPulleyReplacementSOP {
         leadPose.armL = undefined;
         leadPose.armR = undefined;
         leadPose.lookTarget =
-          t < 0.62 ? [TAIL_NUT_X - out.tailSlackM * 0.5, TAIL_NUT_Y, PB_Z] : [X_SPLICE, 0.92, 0.0];
+          t < 0.62 ? [curTailNutX, TAIL_NUT_Y, PB_Z] : [X_SPLICE, 0.92, 0.0];
         if (!pL.walking && t >= 0.14 && t < 0.58) {
           const rPhase = t >= 0.32 ? elapsed * 7.6 : 0;
-          const ik = computeRatchetWrenchIK([TAIL_NUT_X - out.tailSlackM, TAIL_NUT_Y, PB_Z], 1, rPhase);
-          leadPose.crouch = 0.44;
+          const ik = computeRatchetWrenchIK([curTailNutX, TAIL_NUT_Y, PB_Z], 1, rPhase);
+          leadPose.crouch = 0.46;
           leadPose.handTargetR = ik.handR;
           leadPose.handDirR = ik.dirR;
-          leadPose.handTargetL = [2.36 - out.tailSlackM, 0.72, 0.54];
+          leadPose.handTargetL = [curTailNutX - 0.16, 0.71, 0.58];
           leadPose.effort = ik.effort;
         } else if (!pL.walking && t >= 0.72) {
           const cutU = smoothstep(0.72, 0.96, t);
           leadPose.crouch = 0.24;
-          leadPose.handTargetR = [X_SPLICE + 0.10, 0.95, lerp(-0.18, 0.36, cutU)];
+          leadPose.handTargetR = [X_SPLICE + 0.06, 0.97, lerp(0.18, 0.48, cutU)];
           leadPose.handDirR = [0, -0.45, -0.89];
-          leadPose.handTargetL = [X_SPLICE - 0.16, 0.94, 0.42];
+          leadPose.handTargetL = [X_SPLICE - 0.18, 0.96, 0.45];
           leadPose.effort = 0.45;
         }
 
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: -4.55, z: -1.78, yaw: 0 },
-            { u: 0.38, x: 2.54, z: -1.18, yaw: 0 },
-            { u: 0.58, x: 2.54, z: -1.18, yaw: 0 },
-            { u: 0.72, x: 1.20, z: -1.06, yaw: 0 }
+            { u: 0.0, x: bayX, z: -1.84, yaw: 0 },
+            { u: 0.16, x: -2.35, z: -1.34 },
+            { u: 0.28, x: -0.35, z: -1.28 },
+            { u: 0.40, x: 3.20, z: -1.12, yaw: 0 },
+            { u: 0.58, x: 3.20, z: -1.12, yaw: 0 },
+            { u: 0.72, x: X_SPLICE, z: -0.96, yaw: 0 }
           ],
           t
         );
@@ -2753,29 +2879,29 @@ export class HeadPulleyReplacementSOP {
         partnerPose.yaw = pP.yaw;
         partnerPose.walkAmp = pP.walkAmp;
         partnerPose.toolL = 'none';
-        partnerPose.toolR = 'wrench';
+        partnerPose.toolR = t < 0.60 ? 'wrench' : 'none';
         partnerPose.armL = undefined;
         partnerPose.armR = undefined;
         partnerPose.lookTarget = pP.lookAhead ?? [X_SPLICE, 0.92, 0.0];
-        if (!pP.walking && t >= 0.38 && t < 0.58) {
-          const ik = computeRatchetWrenchIK([TAIL_NUT_X - out.tailSlackM, TAIL_NUT_Y, -PB_Z], -1, elapsed * 7.6 + 0.3);
-          partnerPose.crouch = 0.44;
+        if (!pP.walking && t >= 0.40 && t < 0.58) {
+          const ik = computeRatchetWrenchIK([curTailNutX, TAIL_NUT_Y, -PB_Z], -1, elapsed * 7.6 + 0.3);
+          partnerPose.crouch = 0.46;
           partnerPose.handTargetR = ik.handR;
           partnerPose.handDirR = ik.dirR;
-          partnerPose.handTargetL = [2.82 - out.tailSlackM, 0.72, -0.54];
+          partnerPose.handTargetL = [curTailNutX + 0.18, 0.71, -0.58];
           partnerPose.effort = ik.effort;
         } else if (!pP.walking && t >= 0.72) {
           partnerPose.crouch = 0.22;
-          partnerPose.handTargetL = [X_SPLICE + 0.44, 0.96, -0.48];
-          partnerPose.handTargetR = [X_SPLICE - 0.44, 0.96, -0.48];
+          partnerPose.handTargetL = [X_SPLICE + 0.44, 0.97, -0.45];
+          partnerPose.handTargetR = [X_SPLICE - 0.44, 0.97, -0.45];
         }
       } else if (s === 3) {
         // Strip & Coil Old EP200 Belt via Overhead Gantry (+Z Chain Lead / -Z Coil Guide Partner)
-        const chainStandX = gantryX + 0.62;
+        const chainStandX = gantryX + 0.46;
         const chainStandZ = Math.min(1.52, Math.max(1.12, hoistZ));
         const pL = evalHumanPath(
           [
-            { u: 0.0, x: 1.20, z: 1.06, yaw: Math.PI },
+            { u: 0.0, x: X_SPLICE, z: 0.96, yaw: Math.PI },
             { u: 0.34, x: chainStandX, z: chainStandZ, yaw: -1.45 }
           ],
           t
@@ -2806,8 +2932,10 @@ export class HeadPulleyReplacementSOP {
 
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: 1.20, z: -1.18, yaw: 0 },
-            { u: 0.32, x: -3.60, z: -1.06, yaw: -0.45 }
+            { u: 0.0, x: X_SPLICE, z: -0.96, yaw: 0 },
+            { u: 0.14, x: -0.60, z: -1.30 },
+            { u: 0.24, x: -2.40, z: -1.34 },
+            { u: 0.34, x: -3.60, z: -1.08, yaw: -0.45 }
           ],
           t
         );
@@ -2820,23 +2948,20 @@ export class HeadPulleyReplacementSOP {
         partnerPose.armL = undefined;
         partnerPose.armR = undefined;
         const cPos = this.oldAltCargoGroup.position;
-        partnerPose.lookTarget = [cPos.x, cPos.y, cPos.z];
-        if (!pP.walking && t >= 0.32) {
+        if (!pP.walking && t >= 0.34) {
           partnerPose.yaw = Math.atan2(cPos.x - partnerPose.x, cPos.z - partnerPose.z);
-          if (cPos.z < 1.15) {
-            partnerPose.crouch = cPos.y < 1.0 ? 0.24 : 0.08;
-            const h = twoHandTargetsForYaw(cPos.x, cPos.y, Math.max(-0.48, cPos.z - 0.24), partnerPose.yaw, 0.14);
-            partnerPose.handTargetL = h.handL;
-            partnerPose.handTargetR = h.handR;
-          }
+          partnerPose.crouch = cPos.y < 1.0 ? 0.24 : 0.08;
+          applyCargoGuideHands(partnerPose, cPos.x, cPos.y, cPos.z, -1, 0.28, 0, 0.14, 0);
+        } else {
+          partnerPose.lookTarget = pP.lookAhead ?? [cPos.x, cPos.y, cPos.z];
         }
       } else if (s === 4) {
         // Phase A (0..0.46): Clean Frame & Spin-Check Idlers; Phase B (0.46..1.0): Hoist Fresh Roll onto Stand
-        const chainStandX = gantryX + 0.62;
+        const chainStandX = gantryX + 0.46;
         const chainStandZ = Math.min(1.52, Math.max(1.12, hoistZ));
         const pL = evalHumanPath(
           [
-            { u: 0.0, x: X_ANCHOR + 0.62, z: 1.48, yaw: 2.0 },
+            { u: 0.0, x: oldRollTrolley.x + 0.46, z: 1.52, yaw: 2.0 },
             { u: 0.18, x: -0.45, z: 1.18, yaw: Math.PI },
             { u: 0.36, x: 0.65, z: 1.18, yaw: Math.PI },
             { u: 0.52, x: chainStandX, z: chainStandZ, yaw: -1.45 }
@@ -2856,7 +2981,7 @@ export class HeadPulleyReplacementSOP {
           if (t >= 0.16 && t <= 0.40) {
             const scrub = Math.sin(elapsed * 9.5) * 0.18;
             leadPose.crouch = 0.22;
-            leadPose.handTargetR = [leadPose.x + scrub, 0.96, 0.36];
+            leadPose.handTargetR = [leadPose.x + scrub, 0.96, 0.42];
           }
         } else {
           leadPose.x = chainStandX;
@@ -2874,9 +2999,11 @@ export class HeadPulleyReplacementSOP {
 
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: -3.60, z: -1.06, yaw: 0.4 },
-            { u: 0.22, x: -0.35, z: -1.16, yaw: 0 },
-            { u: 0.48, x: -4.05, z: -0.95, yaw: -0.6 }
+            { u: 0.0, x: -3.60, z: -1.08, yaw: 0.4 },
+            { u: 0.12, x: -2.35, z: -1.32 },
+            { u: 0.24, x: -0.35, z: -1.24, yaw: 0 },
+            { u: 0.36, x: -2.35, z: -1.32 },
+            { u: 0.48, x: -4.05, z: -1.05, yaw: -0.6 }
           ],
           t
         );
@@ -2889,25 +3016,22 @@ export class HeadPulleyReplacementSOP {
         partnerPose.armL = undefined;
         partnerPose.armR = undefined;
         const nr = this.newAltCargoGroup.position;
-        partnerPose.lookTarget = t < 0.44 ? [partnerPose.x, 0.85, 0.0] : [nr.x, nr.y, nr.z];
         if (!pP.walking && t >= 0.48) {
           partnerPose.yaw = Math.atan2(nr.x - partnerPose.x, nr.z - partnerPose.z);
-          if (nr.z < 1.15) {
-            partnerPose.crouch = nr.y < 0.90 ? 0.28 : 0.12;
-            const h = twoHandTargetsForYaw(nr.x, nr.y, nr.z - 0.34, partnerPose.yaw, 0.15);
-            partnerPose.handTargetL = h.handL;
-            partnerPose.handTargetR = h.handR;
-          }
+          partnerPose.crouch = nr.y < 0.90 ? 0.28 : 0.12;
+          applyCargoGuideHands(partnerPose, nr.x, nr.y, nr.z, -1, 0.30, 0, 0.15, 0);
+        } else {
+          partnerPose.lookTarget = t < 0.44 ? [partnerPose.x, 0.85, 0.0] : [nr.x, nr.y, nr.z];
         }
       } else if (s === 5) {
         // Thread Fresh EP200 × 800 Belt from Inline Stand Over Head Pulley -> Carry Rollers -> Tail -> Splice Bench
         const pL = evalHumanPath(
           [
-            { u: 0.0, x: X_ANCHOR + 0.62, z: 1.48, yaw: 2.0 },
-            { u: 0.18, x: -2.35, z: 1.04, yaw: 1.85 },
-            { u: 0.56, x: 2.50, z: 1.04, yaw: 1.85 },
-            { u: 0.72, x: 2.50, z: 1.04, yaw: -1.57 },
-            { u: 0.94, x: X_SPLICE, z: 1.04, yaw: Math.PI }
+            { u: 0.0, x: standRollPos.x + 0.46, z: 1.52, yaw: 1.45 },
+            { u: 0.18, x: headWorldX, z: 1.22, yaw: 1.85 },
+            { u: 0.56, x: 2.95, z: 1.22, yaw: 1.85 },
+            { u: 0.72, x: 2.95, z: 1.22, yaw: -1.57 },
+            { u: 0.94, x: X_SPLICE, z: 1.12, yaw: Math.PI }
           ],
           t
         );
@@ -2919,18 +3043,21 @@ export class HeadPulleyReplacementSOP {
         leadPose.toolR = 'none';
         leadPose.armL = undefined;
         leadPose.armR = undefined;
-        leadPose.lookTarget = t <= 0.60 ? [leadPose.x + 0.55, 0.92, 0.20] : pL.lookAhead ?? [X_SPLICE, 1.05, 0.0];
-        if (t >= 0.18 && t <= 0.58) {
+        leadPose.lookTarget = t <= 0.18 ? [headWorldX, 0.90, 0.0] : t <= 0.60 ? [leadPose.x + 0.55, 0.92, 0.20] : pL.lookAhead ?? [X_SPLICE, 1.05, 0.0];
+        if (t < 0.18) {
+          leadPose.handTargetR = [bayX + 0.92, 0.88, 0.45];
+        } else if (t <= 0.58) {
           leadPose.handTargetR = [leadPose.x + 0.24, 0.96, 0.62];
         }
 
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: -4.05, z: -0.95, yaw: -0.6 },
-            { u: 0.24, x: -4.05, z: -0.95, yaw: -0.6 },
-            { u: 0.42, x: -2.50, z: -1.04, yaw: 1.28 },
-            { u: 0.74, x: 2.45, z: -1.04, yaw: 1.28 },
-            { u: 0.94, x: X_SPLICE, z: -1.04, yaw: 0 }
+            { u: 0.0, x: -4.55, z: -1.04, yaw: 0 },
+            { u: 0.24, x: -4.55, z: -1.04, yaw: 0 },
+            { u: 0.42, x: -2.35, z: -1.32, yaw: 1.28 },
+            { u: 0.58, x: 0.0, z: -1.26, yaw: 1.28 },
+            { u: 0.76, x: 2.95, z: -1.22, yaw: 1.28 },
+            { u: 0.94, x: X_SPLICE, z: -1.12, yaw: 0 }
           ],
           t
         );
@@ -2943,26 +3070,25 @@ export class HeadPulleyReplacementSOP {
         partnerPose.armL = undefined;
         partnerPose.armR = undefined;
         if (t < 0.24) {
-          partnerPose.lookTarget = [bayX, 0.57, 0.0];
-          partnerPose.handTargetL = [bayX - 0.12, 0.62, -0.48];
+          partnerPose.lookTarget = [bayX, 0.62, 0.0];
+          partnerPose.handTargetL = [bayX + 0.12, 0.64, -0.52];
+          partnerPose.handTargetR = [bayX - 0.12, 0.64, -0.52];
         } else {
-          partnerPose.lookTarget = t <= 0.74 ? [partnerPose.x + 0.55, 0.92, -0.20] : pP.lookAhead ?? [X_SPLICE, 1.05, 0.0];
-          if (t >= 0.42 && t <= 0.72) partnerPose.handTargetL = [partnerPose.x + 0.24, 0.96, -0.62];
+          partnerPose.lookTarget = t <= 0.76 ? [partnerPose.x + 0.55, 0.92, -0.20] : pP.lookAhead ?? [X_SPLICE, 1.05, 0.0];
+          if (t >= 0.58 && t <= 0.76) partnerPose.handTargetL = [partnerPose.x + 0.24, 0.96, -0.62];
         }
       } else if (s === 6) {
-        // Cold Splicing Workbench at X = 1.20 (Lead at +1.04 facing -Z, Partner at -1.04 facing +Z):
-        // 0.00..0.34: Clamp Ends, Square 90° & Step-Ply Skiving
-        // 0.34..0.68: Buff, Solvent Clean & 2-Coat SC2000 Cold Cement + Hardener
-        // 0.68..1.00: Mate & Stitching Roller Consolidation
+        // Cold Splicing Workbench at X = 1.20 (Lead at +1.12 facing -Z, Partner at -1.12 facing +Z):
+        // Completely clear of Vignoles rails (|z|=0.74..0.78) with ergonomic reach over step-lap joint!
         leadPose.x = X_SPLICE;
-        leadPose.z = 1.04;
+        leadPose.z = 1.12;
         leadPose.yaw = Math.PI;
         leadPose.armL = undefined;
         leadPose.armR = undefined;
         leadPose.lookTarget = [X_SPLICE, 1.22, 0.0];
 
         partnerPose.x = X_SPLICE;
-        partnerPose.z = -1.04;
+        partnerPose.z = -1.12;
         partnerPose.yaw = 0;
         partnerPose.armL = undefined;
         partnerPose.armR = undefined;
@@ -2970,70 +3096,70 @@ export class HeadPulleyReplacementSOP {
 
         if (t < 0.34) {
           const skiveU = ((t / 0.34) * 2) % 1;
-          const zPass = lerp(-0.18, 0.36, skiveU);
+          const zPass = lerp(0.18, 0.42, skiveU);
           leadPose.toolL = 'none';
           leadPose.toolR = 'knife';
-          leadPose.crouch = 0.16;
-          leadPose.handTargetR = [X_SPLICE + 0.14 + (skiveU - 0.5) * 0.12, 1.25, zPass * 0.55 + 0.34];
+          leadPose.crouch = 0.18;
+          leadPose.handTargetR = [X_SPLICE + 0.14 + (skiveU - 0.5) * 0.12, 1.26, zPass];
           leadPose.handDirR = [0, -0.42, -0.90];
-          leadPose.handTargetL = [X_SPLICE - 0.16, 1.24, 0.50];
+          leadPose.handTargetL = [X_SPLICE - 0.16, 1.24, 0.48];
           leadPose.effort = 0.42;
 
-          const ik = computeRatchetWrenchIK([X_SPLICE - 0.44, 1.24, -0.44], -1, elapsed * 7.2);
+          const ik = computeRatchetWrenchIK([X_SPLICE - 0.44, 1.276, -0.45], -1, elapsed * 7.2);
           partnerPose.toolL = 'none';
           partnerPose.toolR = 'wrench';
-          partnerPose.crouch = 0.16;
+          partnerPose.crouch = 0.18;
           partnerPose.handTargetR = ik.handR;
           partnerPose.handDirR = ik.dirR;
           partnerPose.handTargetL = [X_SPLICE + 0.42, 1.24, -0.46];
           partnerPose.effort = 0.4;
         } else if (t < 0.68) {
-          const sweep = Math.sin(elapsed * 8.2) * 0.18;
+          const sweep = Math.sin(elapsed * 8.2) * 0.12;
           leadPose.toolL = 'none';
           leadPose.toolR = 'brush';
-          leadPose.crouch = 0.16;
-          leadPose.handTargetR = [X_SPLICE + 0.14 + Math.cos(elapsed * 4.1) * 0.10, 1.25, sweep + 0.34];
-          leadPose.handTargetL = [X_SPLICE - 0.18, 1.24, 0.50];
+          leadPose.crouch = 0.18;
+          leadPose.handTargetR = [X_SPLICE + 0.14 + Math.cos(elapsed * 4.1) * 0.10, 1.26, 0.34 + sweep];
+          leadPose.handTargetL = [X_SPLICE - 0.18, 1.24, 0.48];
           leadPose.effort = 0.36;
 
-          const wipe = Math.sin(elapsed * 7.4) * 0.16;
+          const wipe = Math.sin(elapsed * 7.4) * 0.12;
           partnerPose.toolL = t < 0.52 ? 'none' : 'clipboard';
           partnerPose.toolR = t < 0.52 ? 'rag' : 'pen';
           if (t < 0.52) {
-            partnerPose.crouch = 0.14;
-            partnerPose.handTargetR = [X_SPLICE - 0.14 + Math.sin(elapsed * 3.8) * 0.10, 1.24, wipe - 0.34];
+            partnerPose.crouch = 0.16;
+            partnerPose.handTargetR = [X_SPLICE - 0.14 + Math.sin(elapsed * 3.8) * 0.10, 1.24, -0.34 + wipe];
             partnerPose.handTargetL = [X_SPLICE + 0.18, 1.24, -0.48];
           } else {
             partnerPose.crouch = 0.04;
             partnerPose.armL = [-0.66, 0.22, -0.92];
-            partnerPose.handTargetR = [X_SPLICE - 0.04, 1.15, -0.88];
+            partnerPose.handTargetR = [X_SPLICE - 0.04, 1.15, -0.78];
           }
         } else {
-          const rollWave = Math.sin(elapsed * 9.0) * 0.18;
+          const rollWave = Math.sin(elapsed * 9.0) * 0.12;
           leadPose.toolL = 'none';
           leadPose.toolR = 'roller';
           leadPose.crouch = 0.18;
-          leadPose.handTargetR = [X_SPLICE + 0.14 + Math.sin(elapsed * 3.0) * 0.08, 1.26, rollWave + 0.32];
+          leadPose.handTargetR = [X_SPLICE + 0.14 + Math.sin(elapsed * 3.0) * 0.08, 1.27, 0.34 + rollWave];
           leadPose.handDirR = [0, -0.48, -0.88];
-          leadPose.handTargetL = [X_SPLICE - 0.16, 1.24, 0.50];
+          leadPose.handTargetL = [X_SPLICE - 0.16, 1.24, 0.48];
           leadPose.effort = 0.62;
 
           partnerPose.toolL = 'none';
           partnerPose.toolR = 'rag';
-          partnerPose.crouch = 0.16;
+          partnerPose.crouch = 0.18;
           partnerPose.handTargetL = [X_SPLICE + 0.18, 1.24, -0.48];
           partnerPose.handTargetR = [X_SPLICE - 0.18, 1.24, -0.48];
           partnerPose.effort = 0.35;
         }
       } else if (s === 7) {
-        // Unclamp, Reinstall Skirts, Tension L = R, Unchock & Unlock LOTO, Forward + Reverse Trial Run & 5S
+        // Unclamp, Reinstall Skirts, Tension L = R (x = 3.226!), Unchock (x = 2.65!) & Unlock LOTO, Forward + Reverse Trial Run & 5S
         const pL = evalHumanPath(
           [
-            { u: 0.0, x: X_SPLICE, z: 1.04, yaw: Math.PI },
-            { u: 0.16, x: 2.54, z: 1.18, yaw: Math.PI },
-            { u: 0.38, x: 2.54, z: 1.18, yaw: Math.PI },
-            { u: 0.48, x: 2.00, z: 1.18, yaw: Math.PI },
-            { u: 0.60, x: 2.00, z: 1.18, yaw: Math.PI },
+            { u: 0.0, x: X_SPLICE, z: 0.90, yaw: Math.PI },
+            { u: 0.16, x: 3.20, z: 1.12, yaw: Math.PI },
+            { u: 0.38, x: 3.20, z: 1.12, yaw: Math.PI },
+            { u: 0.48, x: chockX, z: 1.18, yaw: Math.PI },
+            { u: 0.60, x: chockX, z: 1.18, yaw: Math.PI },
             { u: 0.72, x: 1.10, z: 1.56, yaw: 2.65 }
           ],
           t
@@ -3048,16 +3174,17 @@ export class HeadPulleyReplacementSOP {
         leadPose.toolR = t >= 0.14 && t < 0.40 ? 'wrench' : t >= 0.72 ? 'pen' : 'none';
         leadPose.lookTarget = pL.lookAhead ?? [0.60, 0.90, 0.0];
         if (!pL.walking && t >= 0.16 && t < 0.38) {
-          const ik = computeRatchetWrenchIK([TAIL_NUT_X - out.tailSlackM, TAIL_NUT_Y, PB_Z], 1, elapsed * 8.2);
-          leadPose.crouch = 0.44;
+          const ik = computeRatchetWrenchIK([curTailNutX, TAIL_NUT_Y, PB_Z], 1, elapsed * 8.2);
+          leadPose.crouch = 0.46;
           leadPose.handTargetR = ik.handR;
           leadPose.handDirR = ik.dirR;
-          leadPose.handTargetL = [2.36 - out.tailSlackM, 0.72, 0.54];
+          leadPose.handTargetL = [curTailNutX - 0.16, 0.71, 0.58];
           leadPose.effort = ik.effort;
         } else if (!pL.walking && t >= 0.48 && t < 0.60) {
-          leadPose.crouch = 0.60;
-          leadPose.handTargetL = [1.82, 0.24, 0.80];
-          leadPose.handTargetR = [2.18, 0.24, 0.80];
+          leadPose.crouch = 0.72;
+          leadPose.kneel = 0.42;
+          leadPose.handTargetL = [chockX - 0.18, 0.16, 0.80];
+          leadPose.handTargetR = [chockX + 0.18, 0.16, 0.80];
         } else if (!pL.walking && t >= 0.72) {
           leadPose.lookTarget = [out.testRunDir < 0 ? 1.8 : -0.4, 0.92, 0.0];
           leadPose.handTargetR = [0.98, 1.15, 1.44];
@@ -3065,11 +3192,13 @@ export class HeadPulleyReplacementSOP {
 
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: X_SPLICE, z: -1.04, yaw: 0 },
-            { u: 0.16, x: 2.54, z: -1.18, yaw: 0 },
-            { u: 0.36, x: 2.54, z: -1.18, yaw: 0 },
-            { u: 0.70, x: -4.55, z: -1.78, yaw: 0 },
-            { u: 0.78, x: -3.65, z: -1.52, yaw: 0.42 }
+            { u: 0.0, x: X_SPLICE, z: -0.90, yaw: 0 },
+            { u: 0.16, x: 3.20, z: -1.12, yaw: 0 },
+            { u: 0.36, x: 3.20, z: -1.12, yaw: 0 },
+            { u: 0.52, x: -1.35, z: -1.34 },
+            { u: 0.68, x: bayX, z: -1.84, yaw: 0 },
+            { u: 0.75, x: bayX, z: -1.84, yaw: 0 },
+            { u: 0.82, x: -3.65, z: -1.52, yaw: 0.42 }
           ],
           t
         );
@@ -3080,19 +3209,19 @@ export class HeadPulleyReplacementSOP {
         partnerPose.armL = undefined;
         partnerPose.armR = undefined;
         partnerPose.toolL = 'none';
-        partnerPose.toolR = t >= 0.14 && t < 0.38 ? 'wrench' : t >= 0.62 && t < 0.74 ? 'loto' : 'none';
+        partnerPose.toolR = t >= 0.14 && t < 0.38 ? 'wrench' : t >= 0.62 && t < 0.75 ? 'loto' : 'none';
         partnerPose.lookTarget = pP.lookAhead ?? [-2.8, 0.92, 0.0];
         if (!pP.walking && t >= 0.16 && t < 0.36) {
-          const ik = computeRatchetWrenchIK([TAIL_NUT_X - out.tailSlackM, TAIL_NUT_Y, -PB_Z], -1, elapsed * 8.2);
-          partnerPose.crouch = 0.44;
+          const ik = computeRatchetWrenchIK([curTailNutX, TAIL_NUT_Y, -PB_Z], -1, elapsed * 8.2);
+          partnerPose.crouch = 0.46;
           partnerPose.handTargetR = ik.handR;
           partnerPose.handDirR = ik.dirR;
-          partnerPose.handTargetL = [2.82 - out.tailSlackM, 0.72, -0.54];
+          partnerPose.handTargetL = [curTailNutX + 0.18, 0.71, -0.58];
           partnerPose.effort = ik.effort;
-        } else if (!pP.walking && t >= 0.68 && t < 0.74) {
-          partnerPose.handTargetL = [-4.68, 1.08, -1.34];
-          partnerPose.handTargetR = [-4.50, 1.03, -1.37];
-        } else if (!pP.walking && t >= 0.78) {
+        } else if (!pP.walking && t >= 0.68 && t < 0.75) {
+          partnerPose.handTargetL = [bayX - 0.12, 1.08, -1.41];
+          partnerPose.handTargetR = [bayX + 0.04, 1.02, -1.43];
+        } else if (!pP.walking && t >= 0.82) {
           partnerPose.lookTarget = [out.testRunDir < 0 ? 1.0 : -2.6, 0.92, 0.0];
         }
       }
@@ -3105,11 +3234,11 @@ export class HeadPulleyReplacementSOP {
 
   /**
    * Parameterized Side-Mounted Gantry Replacement Engine for:
-   * - frame (6 steps, +Z Mast @ -1.72)
-   * - skirtboard (5 steps, +Z Liner @ 0.0)
-   * - belt_motor (6 steps, -Z Drive @ -3.0)
-   * - travel_motor (5 steps, -Z Axle Drive @ -2.0)
-   * - rails (5 steps, +Z Tail Rail @ +3.6)
+   * - frame (6 steps, -Z mirrored Mast @ -1.72, z = -0.613)
+   * - skirtboard (5 steps, +Z Liner @ 0.0, clamp bolts y = 1.016, z = 0.328)
+   * - belt_motor (6 steps, -Z Drive @ -3.0, z = -0.78)
+   * - travel_motor (5 steps, -Z Axle Drive @ -2.0, z = -0.92)
+   * - rails (5 steps, +Z Tail Rail Segment x = 2.4..5.7, center 4.05, z = 0.74)
    */
   private evaluateSideGantrySOP(dt: number, elapsed: number, out: SopEvaluationOutput): SopEvaluationOutput {
     const meta = PART_SOP_META[this.partId];
@@ -3118,19 +3247,32 @@ export class HeadPulleyReplacementSOP {
     const s = this.stepIndex;
     const t = this.started ? this.stepProgress : 0;
 
-    const sideSign: 1 | -1 = meta.trolleyPos.z >= 0 ? 1 : -1;
-    const tx = meta.gantryX;
-    const ty = this.partId === 'rails' ? 0.08 : this.partId === 'travel_motor' ? 0.42 : this.partId === 'skirtboard' ? 1.02 : this.partId === 'frame' ? 1.10 : 0.72;
-    const tz =
-      this.partId === 'belt_motor'
-        ? -0.76
-        : this.partId === 'travel_motor'
-          ? -0.92
-          : this.partId === 'rails'
-            ? 0.74
-            : this.partId === 'frame'
-              ? 0.613
-              : 0.42;
+    const isFrame = this.partId === 'frame';
+    const isSkirt = this.partId === 'skirtboard';
+    const isBeltMot = this.partId === 'belt_motor';
+    const isTravMot = this.partId === 'travel_motor';
+    const isRails = this.partId === 'rails';
+
+    const sideSign: 1 | -1 = isFrame || isBeltMot || isTravMot ? -1 : 1;
+    const tx = isRails ? 4.05 : meta.gantryX;
+    const ty = isRails
+      ? 0.045
+      : isTravMot
+        ? 0.46
+        : isSkirt
+          ? 1.016
+          : isFrame
+            ? 1.1825
+            : 0.72;
+    const tz = isBeltMot
+      ? -0.78
+      : isTravMot
+        ? -0.92
+        : isRails
+          ? 0.74
+          : isFrame
+            ? -0.613
+            : 0.328;
     const stationWorld = new THREE.Vector3(tx, ty, tz);
 
     const extractIdx = 2;
@@ -3143,14 +3285,29 @@ export class HeadPulleyReplacementSOP {
     out.lotoLocked = lotoDone && !lotoCleared;
     this.syncLotoHardware(out.lotoLocked);
 
-    if (this.partId === 'rails' && this.started && (s > 0 || t > 0.2)) {
-      out.shuttleParkX = s === 0 ? -smoothstep(0.2, 0.75, t) * 0.95 : s === testIdx ? -(1 - smoothstep(0.80, 0.98, t)) * 0.95 : -0.95;
+    if (isRails && this.started && (s > 0 || t > 0.2)) {
+      out.shuttleParkX =
+        s === 0
+          ? -smoothstep(0.18, 0.72, t) * 1.25
+          : s === testIdx
+            ? -(1 - smoothstep(0.80, 0.98, t)) * 1.25
+            : -1.25;
+      this.props.wheelChocksGroup.position.set(-2.0 + out.shuttleParkX, 0, 0.74);
+    } else if (isRails) {
+      this.props.wheelChocksGroup.position.set(-2.0, 0, 0.74);
+    } else if (isFrame || isTravMot) {
+      this.props.wheelChocksGroup.position.set(2.0, 0, -0.74);
+      this.props.wheelChocksGroup.visible = !this.started || s < testIdx || t < 0.76;
     }
 
     out.boltBackoutM = this.started && s === 1 ? smoothstep(0.35, 0.85, t) * 0.032 : 0;
-    out.cleanGlow = this.started && ((prepIdx >= 0 && s === prepIdx) || (prepIdx < 0 && s === installIdx && t < 0.25)) ? Math.sin(t * Math.PI) : 0;
+    out.cleanGlow =
+      this.started && ((prepIdx >= 0 && s === prepIdx) || (prepIdx < 0 && s === installIdx && t < 0.25))
+        ? Math.sin(t * Math.PI)
+        : 0;
     out.completeTestRun = this.started && s === testIdx && t >= 0.86;
 
+    const liftY = isRails ? 1.24 : isSkirt ? 1.58 : isFrame ? 1.52 : 1.48;
     const cargoPos = this.syncAltCargoTrajectories(
       out,
       meta,
@@ -3159,13 +3316,14 @@ export class HeadPulleyReplacementSOP {
       this.started && s === installIdx ? smoothstep(0.14, 0.94, t) : null,
       this.started && s > installIdx,
       sideSign,
-      1.52
+      liftY
     );
 
-    const slingXOff = this.partId === 'belt_motor' ? 0.16 : 0;
+    const slingXOff = isBeltMot ? 0.16 : 0;
+    const hookHeadroom = isFrame ? 0.78 : isTravMot ? 0.46 : 0.40;
     let gantryX = tx + slingXOff;
     let hoistZ = sideSign * 1.65;
-    let hookY = 2.18;
+    let hookY = 2.13;
     let chainPulling = false;
     let partnerPull = false;
 
@@ -3173,19 +3331,19 @@ export class HeadPulleyReplacementSOP {
       const rigT = smoothstep(0.0, 0.14, t);
       gantryX = cargoPos.x + slingXOff;
       hoistZ = lerp(sideSign * 1.65, cargoPos.z, rigT);
-      hookY = lerp(2.18, cargoPos.y + 0.40, rigT);
+      hookY = Math.min(2.13, lerp(2.13, cargoPos.y + hookHeadroom, rigT));
       partnerPull = t >= 0.24;
       chainPulling = this.playing && t > 0.24 && t < 0.94;
     } else if (this.started && s === prepIdx) {
       const clearT = smoothstep(0.0, 0.30, t);
       gantryX = lerp(meta.trolleyPos.x + 0.36 + slingXOff, tx + slingXOff, clearT);
       hoistZ = lerp(meta.trolleyPos.z, sideSign * 1.35, clearT);
-      hookY = lerp(1.36, 2.18, clearT);
+      hookY = Math.min(2.13, lerp(1.36, 2.13, clearT));
     } else if (this.started && s === installIdx) {
       const rigT = smoothstep(0.0, 0.14, t);
       gantryX = lerp(tx + slingXOff, cargoPos.x + slingXOff, rigT);
       hoistZ = lerp(sideSign * 1.35, cargoPos.z, rigT);
-      hookY = lerp(2.18, cargoPos.y + 0.40, rigT);
+      hookY = Math.min(2.13, lerp(2.13, cargoPos.y + hookHeadroom, rigT));
       partnerPull = t >= 0.22;
       chainPulling = this.playing && t > 0.22 && t < 0.94;
     }
@@ -3193,19 +3351,63 @@ export class HeadPulleyReplacementSOP {
     const chainTiltRx = partnerPull ? Math.atan2(hoistZ - chainPullZ, 1.05) : 0;
     this.positionGantryHoist(gantryX, hoistZ, hookY, true, chainPulling, chainTiltRx, elapsed);
 
-    const wrapX = tx > 0 ? 4.28 : -4.28;
-    const workZ = sideSign * 1.24;
-    const boltZ = tz + sideSign * 0.14;
+    const wrapX = isRails ? 5.95 : tx > 0 ? 4.28 : -4.28;
+    const workZ = isRails
+      ? 1.30
+      : isSkirt
+        ? 1.22
+        : isTravMot
+          ? -1.32
+          : isBeltMot
+            ? -1.26
+            : -1.22;
+    const transitZ = sideSign < 0 ? -1.44 : 1.24;
+    const boltY = isFrame ? 0.61 : isSkirt ? 1.016 : isBeltMot ? 0.68 : isTravMot ? 0.46 : 0.04;
+    const boltZ = isFrame ? -0.591 : isSkirt ? 0.33 : isBeltMot ? -0.88 : isTravMot ? -1.01 : 0.79;
     const faceMachineYaw = sideSign > 0 ? Math.PI : 0;
-    const lotoStandZ = meta.lotoPos.z - 0.52;
+    const lotoStandZ = meta.lotoPos.z - 0.56;
     const guideSign = -sideSign; // Opposite X flank from hand-chain operator (Partner on sideSign, Lead on -sideSign!)
     const chainSign = sideSign;
 
+    // Careful X stations so Lead & Partner stay >= 0.70 m apart AND clear travel_motor (-2.0, -0.92)!
+    const leadWorkX = isFrame
+      ? -1.62
+      : isSkirt
+        ? -0.42
+        : isBeltMot
+          ? -2.45
+          : isTravMot
+            ? -1.61
+            : 3.30;
+    const partnerWorkX = isFrame
+      ? -0.92
+      : isSkirt
+        ? 0.42
+        : isBeltMot
+          ? -3.23
+          : isTravMot
+            ? -2.39
+            : 4.65;
+    const leadBoltX = isFrame ? -1.68 : isBeltMot ? -2.55 : isTravMot ? -1.90 : leadWorkX;
+    const partnerBoltX = isFrame ? -0.92 : isBeltMot ? -2.96 : isTravMot ? -2.06 : partnerWorkX;
+
+    const applyRailClipRatchet = (pose: WorkerPoseParams, bx: number, phase: number): void => {
+      const swing = Math.sin(phase) * 0.14;
+      pose.crouch = 0.92;
+      pose.kneel = 0.95;
+      pose.stanceWidth = 1.05;
+      pose.lookTarget = [bx, 0.04, 0.74];
+      pose.handTargetR = [bx + swing, 0.28, 0.98];
+      pose.handDirR = [-swing * 0.6, -0.76, -0.65];
+      pose.handTargetL = [bx - 0.14, 0.30, 0.98];
+      pose.effort = 0.55;
+    };
+
     const leadPose: WorkerPoseParams = {
-      x: tx + guideSign * 0.56,
+      x: isFrame ? -1.16 : tx + guideSign * 0.62,
       z: sideSign * 1.38,
       yaw: faceMachineYaw,
-      lookTarget: [tx, ty, tz],
+      lookTarget: [tx, isFrame ? 1.15 : ty, tz],
       toolL: 'none',
       toolR: 'none',
       armR: [-0.22, -0.08, -0.44],
@@ -3213,30 +3415,35 @@ export class HeadPulleyReplacementSOP {
       breathPhase: elapsed * 2.0
     };
     const partnerPose: WorkerPoseParams = {
-      x: tx + chainSign * 0.62,
-      z: sideSign * 1.28,
+      x: isFrame ? -0.42 : tx + chainSign * 0.62,
+      z: sideSign * 1.32,
       yaw: faceMachineYaw,
-      lookTarget: [tx, ty, tz],
+      lookTarget: [tx, isFrame ? 1.15 : ty, tz],
       toolL: 'clipboard',
       toolR: 'pen',
       armL: [-0.66, 0.22, -0.92],
-      handTargetR: [tx + chainSign * 0.48, 1.15 + Math.sin(elapsed * 2.1) * 0.012, sideSign * 1.15],
+      handTargetR: [(isFrame ? -0.42 : tx + chainSign * 0.62) - chainSign * 0.14, 1.15 + Math.sin(elapsed * 2.1) * 0.012, sideSign * 1.18],
       breathPhase: elapsed * 2.05
     };
 
     if (this.started) {
+      leadPose.handTargetL = undefined;
+      leadPose.handTargetR = undefined;
+      partnerPose.handTargetL = undefined;
+      partnerPose.handTargetR = undefined;
       if (s === 0) {
         const pL = evalHumanPath(
           sideSign > 0
             ? [
-                { u: 0.0, x: tx + guideSign * 0.56, z: sideSign * 1.38, yaw: faceMachineYaw },
-                { u: 0.22, x: wrapX, z: sideSign * 1.20 },
-                { u: 0.42, x: wrapX, z: lotoStandZ },
+                { u: 0.0, x: tx + guideSign * 0.62, z: sideSign * 1.38, yaw: faceMachineYaw },
+                { u: 0.20, x: wrapX, z: sideSign * 1.24 },
+                { u: 0.38, x: wrapX, z: -1.78 },
                 { u: 0.56, x: meta.lotoPos.x, z: lotoStandZ, yaw: 0 }
               ]
             : [
-                { u: 0.0, x: tx + guideSign * 0.56, z: sideSign * 1.38, yaw: faceMachineYaw },
-                { u: 0.50, x: meta.lotoPos.x, z: lotoStandZ, yaw: 0 }
+                { u: 0.0, x: isFrame ? -1.16 : tx + guideSign * 0.62, z: sideSign * 1.38, yaw: faceMachineYaw },
+                { u: 0.22, x: -2.35, z: -1.48 },
+                { u: 0.52, x: meta.lotoPos.x, z: lotoStandZ, yaw: 0 }
               ],
           t
         );
@@ -3250,15 +3457,20 @@ export class HeadPulleyReplacementSOP {
         leadPose.lookTarget = pL.lookAhead ?? [meta.lotoPos.x, 1.05, meta.lotoPos.z];
         if (!pL.walking && t >= 0.56) {
           leadPose.crouch = 0.08;
-          leadPose.handTargetL = [meta.lotoPos.x - 0.12, 1.08, meta.lotoPos.z - 0.09];
-          leadPose.handTargetR = [meta.lotoPos.x + 0.03, 1.02, meta.lotoPos.z - 0.12];
+          leadPose.handTargetL = [meta.lotoPos.x - 0.12, 1.08, meta.lotoPos.z - 0.16];
+          leadPose.handTargetR = [meta.lotoPos.x + 0.04, 1.02, meta.lotoPos.z - 0.18];
         }
 
         const pP = evalHumanPath(
-          [
-            { u: 0.0, x: tx + chainSign * 0.62, z: sideSign * 1.28, yaw: faceMachineYaw },
-            { u: 0.30, x: tx + chainSign * 0.36, z: workZ, yaw: faceMachineYaw }
-          ],
+          isFrame || isTravMot
+            ? [
+                { u: 0.0, x: isFrame ? -0.42 : tx + chainSign * 0.62, z: sideSign * 1.32, yaw: faceMachineYaw },
+                { u: 0.36, x: 2.0, z: -1.16, yaw: 0 }
+              ]
+            : [
+                { u: 0.0, x: tx + chainSign * 0.62, z: sideSign * 1.32, yaw: faceMachineYaw },
+                { u: 0.30, x: partnerWorkX, z: workZ, yaw: faceMachineYaw }
+              ],
           t
         );
         partnerPose.x = pP.x;
@@ -3266,21 +3478,34 @@ export class HeadPulleyReplacementSOP {
         partnerPose.yaw = pP.yaw;
         partnerPose.walkAmp = pP.walkAmp;
         if (!pP.walking) {
-          partnerPose.lookTarget = [tx, ty, tz];
-          partnerPose.handTargetR = [tx + chainSign * 0.24, 1.14 + Math.sin(elapsed * 8) * 0.01, workZ - sideSign * 0.12];
+          if (isFrame || isTravMot) {
+            partnerPose.toolL = 'none';
+            partnerPose.toolR = 'none';
+            partnerPose.armL = undefined;
+            partnerPose.armR = undefined;
+            partnerPose.crouch = 0.72;
+            partnerPose.kneel = 0.42;
+            partnerPose.lookTarget = [2.0, 0.16, -0.74];
+            partnerPose.handTargetL = [1.82, 0.16, -0.80];
+            partnerPose.handTargetR = [2.18, 0.16, -0.80];
+          } else {
+            partnerPose.lookTarget = [tx, ty, tz];
+            partnerPose.handTargetR = [partnerWorkX - chainSign * 0.12, 1.14 + Math.sin(elapsed * 8) * 0.01, workZ - sideSign * 0.12];
+          }
         }
       } else if (s === 1) {
         const pL = evalHumanPath(
           sideSign > 0
             ? [
                 { u: 0.0, x: meta.lotoPos.x, z: lotoStandZ, yaw: 0 },
-                { u: 0.18, x: wrapX, z: lotoStandZ },
-                { u: 0.30, x: wrapX, z: workZ },
-                { u: 0.44, x: tx + guideSign * 0.28, z: workZ, yaw: faceMachineYaw }
+                { u: 0.10, x: wrapX, z: -1.78 },
+                { u: 0.18, x: wrapX, z: workZ },
+                { u: 0.28, x: leadWorkX, z: workZ, yaw: faceMachineYaw }
               ]
             : [
                 { u: 0.0, x: meta.lotoPos.x, z: lotoStandZ, yaw: 0 },
-                { u: 0.40, x: tx + guideSign * 0.28, z: workZ, yaw: faceMachineYaw }
+                { u: 0.18, x: -2.45, z: transitZ },
+                { u: 0.36, x: leadWorkX, z: workZ, yaw: faceMachineYaw }
               ],
           t
         );
@@ -3291,52 +3516,75 @@ export class HeadPulleyReplacementSOP {
         leadPose.armR = undefined;
         leadPose.armL = undefined;
         leadPose.toolR = 'wrench';
-        leadPose.lookTarget = pL.lookAhead ?? [tx + guideSign * 0.28, ty, tz];
-        if (!pL.walking && t >= 0.44) {
-          const ik = computeRatchetWrenchIK([tx + guideSign * 0.28, Math.max(0.45, ty), boltZ], sideSign, elapsed * 7.8, true);
-          leadPose.crouch = ty < 0.55 ? 0.52 : 0.26;
-          leadPose.handTargetR = ik.handR;
-          leadPose.handDirR = ik.dirR;
-          leadPose.handTargetL = ik.handL;
-          leadPose.effort = ik.effort;
+        leadPose.lookTarget = pL.lookAhead ?? [leadBoltX, boltY, boltZ];
+        if (!pL.walking && t >= (sideSign > 0 ? 0.28 : 0.36)) {
+          if (isRails) {
+            applyRailClipRatchet(leadPose, leadBoltX, elapsed * 7.4);
+          } else {
+            const ik = computeRatchetWrenchIK([leadBoltX, boltY, boltZ], sideSign, elapsed * 7.8, true);
+            leadPose.crouch = isTravMot ? 0.56 : isFrame ? 0.48 : 0.28;
+            leadPose.handTargetR = ik.handR;
+            leadPose.handDirR = ik.dirR;
+            leadPose.handTargetL = ik.handL;
+            leadPose.effort = ik.effort;
+          }
         }
 
         const pP = evalHumanPath(
-          [
-            { u: 0.0, x: tx + chainSign * 0.36, z: workZ, yaw: faceMachineYaw },
-            { u: 0.30, x: tx + chainSign * 0.34, z: workZ, yaw: faceMachineYaw }
-          ],
+          isFrame || isTravMot
+            ? [
+                { u: 0.0, x: 2.0, z: -1.16, yaw: 0 },
+                { u: 0.34, x: partnerWorkX, z: isFrame ? -1.22 : workZ, yaw: faceMachineYaw }
+              ]
+            : [
+                { u: 0.0, x: partnerWorkX, z: workZ, yaw: faceMachineYaw },
+                { u: 0.26, x: partnerWorkX, z: workZ, yaw: faceMachineYaw }
+              ],
           t
         );
         partnerPose.x = pP.x;
         partnerPose.z = pP.z;
         partnerPose.yaw = pP.yaw;
         partnerPose.walkAmp = pP.walkAmp;
-        partnerPose.toolL = 'none';
-        partnerPose.toolR = 'wrench';
         partnerPose.armR = undefined;
         partnerPose.armL = undefined;
         partnerPose.handTargetR = undefined;
-        partnerPose.lookTarget = [tx + chainSign * 0.34, ty, tz];
-        if (!pP.walking && t >= 0.30) {
-          const ik = computeRatchetWrenchIK([tx + chainSign * 0.34, Math.max(0.45, ty), boltZ], sideSign, elapsed * 7.8 + 0.4, true);
-          partnerPose.crouch = ty < 0.55 ? 0.52 : 0.26;
-          partnerPose.handTargetR = ik.handR;
-          partnerPose.handDirR = ik.dirR;
-          partnerPose.handTargetL = ik.handL;
-          partnerPose.effort = ik.effort;
+        if (isFrame) {
+          // Stay east of travel_motor (-2.0, -0.92), steady festoon inspection & log checklist
+          partnerPose.toolL = 'clipboard';
+          partnerPose.toolR = 'pen';
+          partnerPose.lookTarget = [tx, 1.25, tz];
+          if (!pP.walking && t >= 0.34) {
+            partnerPose.armL = [-0.66, 0.22, -0.92];
+            partnerPose.handTargetR = [partnerWorkX - 0.14, 1.15 + Math.sin(elapsed * 6) * 0.01, -1.08];
+          }
+        } else {
+          partnerPose.toolL = 'none';
+          partnerPose.toolR = 'wrench';
+          partnerPose.lookTarget = [partnerBoltX, boltY, boltZ];
+          if (isRails) {
+            // Kneel cleanly beside the rail right from t=0 on Step 2!
+            applyRailClipRatchet(partnerPose, partnerBoltX, elapsed * 7.4 + 0.4);
+          } else if (!pP.walking && t >= 0.26) {
+            const ik = computeRatchetWrenchIK([partnerBoltX, boltY, boltZ], sideSign, elapsed * 7.8 + 0.4, true);
+            partnerPose.crouch = isTravMot ? 0.56 : 0.28;
+            partnerPose.handTargetR = ik.handR;
+            partnerPose.handDirR = ik.dirR;
+            partnerPose.handTargetL = ik.handL;
+            partnerPose.effort = ik.effort;
+          }
         }
       } else if (s === extractIdx || s === installIdx) {
         const isExt = s === extractIdx;
         const pL = evalHumanPath(
           isExt
             ? [
-                { u: 0.0, x: tx + guideSign * 0.28, z: workZ, yaw: faceMachineYaw },
-                { u: 0.16, x: tx + guideSign * 0.66, z: sideSign * 1.18, yaw: Math.atan2(-guideSign * 0.66, -sideSign * 0.4) }
+                { u: 0.0, x: leadWorkX, z: workZ, yaw: faceMachineYaw },
+                { u: 0.16, x: tx + guideSign * (isRails ? 0.85 : 0.68), z: sideSign * 1.18, yaw: Math.atan2(-guideSign * 0.66, -sideSign * 0.4) }
               ]
             : [
-                { u: 0.0, x: tx + guideSign * 0.30, z: workZ, yaw: faceMachineYaw },
-                { u: 0.16, x: tx + guideSign * 0.66, z: sideSign * 1.38, yaw: Math.atan2(-guideSign * 0.66, sideSign * 0.4) }
+                { u: 0.0, x: leadWorkX, z: workZ, yaw: faceMachineYaw },
+                { u: 0.16, x: tx + guideSign * (isRails ? 0.85 : 0.68), z: sideSign * 1.38, yaw: Math.atan2(-guideSign * 0.66, sideSign * 0.4) }
               ],
           t
         );
@@ -3351,25 +3599,36 @@ export class HeadPulleyReplacementSOP {
           leadPose.walkAmp = pL.walkAmp;
           leadPose.lookTarget = [cargoPos.x, cargoPos.y, cargoPos.z];
         } else {
-          const tgtX = cargoPos.x + guideSign * (this.partId === 'rails' ? 0.72 : 0.66);
-          const tgtZ = sideSign > 0 ? Math.min(1.40, Math.max(1.06, cargoPos.z + 0.30)) : Math.max(-1.40, Math.min(-1.06, cargoPos.z - 0.30));
+          const tgtX = cargoPos.x + guideSign * (isRails ? 0.85 : isBeltMot ? 0.72 : 0.66);
+          const tgtZ =
+            sideSign > 0
+              ? Math.min(1.40, Math.max(1.06, cargoPos.z + 0.30))
+              : Math.max(-1.42, Math.min(-1.08, cargoPos.z - 0.30));
           leadPose.x = tgtX;
           leadPose.z = tgtZ;
           leadPose.yaw = Math.atan2(cargoPos.x - tgtX, cargoPos.z - tgtZ);
-          leadPose.crouch = cargoPos.y < 0.95 ? 0.24 : 0.08;
-          leadPose.lookTarget = [cargoPos.x, cargoPos.y, cargoPos.z];
-          const nearTrolley = smoothstep(1.30, 2.20, Math.abs(cargoPos.z));
-          const contactZ = lerp(cargoPos.z + sideSign * 0.18, Math.min(1.75, Math.max(-1.75, cargoPos.z - sideSign * 0.20)), nearTrolley);
-          const h = twoHandTargetsForYaw(cargoPos.x + guideSign * 0.12, Math.max(0.58, cargoPos.y), contactZ, leadPose.yaw, 0.11);
-          leadPose.handTargetL = h.handL;
-          leadPose.handTargetR = h.handR;
+          leadPose.crouch = cargoPos.y < 0.90 ? 0.28 : 0.08;
+          applyCargoGuideHands(
+            leadPose,
+            cargoPos.x,
+            cargoPos.y,
+            cargoPos.z,
+            sideSign,
+            isFrame ? 0.12 : 0.20,
+            guideSign * 0.14,
+            0.11,
+            isFrame ? -0.10 : 0.0
+          );
         }
 
-        const chainStandX = gantryX + chainSign * 0.56;
-        const chainStandZ = sideSign > 0 ? Math.min(1.48, Math.max(1.06, hoistZ)) : Math.max(-1.48, Math.min(-1.06, hoistZ));
+        const chainStandX = gantryX + chainSign * 0.48;
+        const chainStandZ =
+          sideSign > 0
+            ? Math.min(1.48, Math.max(1.08, hoistZ))
+            : Math.max(-1.48, Math.min(-1.26, hoistZ));
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: tx + chainSign * 0.34, z: workZ, yaw: faceMachineYaw },
+            { u: 0.0, x: partnerWorkX, z: isFrame ? -1.14 : workZ, yaw: faceMachineYaw },
             { u: 0.18, x: chainStandX, z: chainStandZ, yaw: chainSign > 0 ? -Math.PI / 2 : Math.PI / 2 }
           ],
           t
@@ -3383,6 +3642,7 @@ export class HeadPulleyReplacementSOP {
           partnerPose.z = pP.z;
           partnerPose.yaw = pP.yaw;
           partnerPose.walkAmp = pP.walkAmp;
+          partnerPose.lookTarget = pP.lookAhead ?? [gantryX, 2.0, hoistZ];
         } else {
           partnerPose.x = chainStandX;
           partnerPose.z = chainStandZ;
@@ -3400,8 +3660,8 @@ export class HeadPulleyReplacementSOP {
       } else if (s === prepIdx) {
         const pL = evalHumanPath(
           [
-            { u: 0.0, x: tx + guideSign * 0.66, z: sideSign * 1.40, yaw: faceMachineYaw },
-            { u: 0.25, x: tx + guideSign * 0.30, z: workZ, yaw: faceMachineYaw }
+            { u: 0.0, x: tx + guideSign * 0.68, z: sideSign * 1.40, yaw: faceMachineYaw },
+            { u: 0.25, x: leadWorkX, z: workZ, yaw: faceMachineYaw }
           ],
           t
         );
@@ -3413,18 +3673,18 @@ export class HeadPulleyReplacementSOP {
         leadPose.armL = undefined;
         leadPose.toolL = 'rag';
         leadPose.toolR = 'brush';
-        leadPose.lookTarget = [tx + guideSign * 0.25, ty, tz];
+        leadPose.lookTarget = [leadBoltX, boltY, boltZ];
         if (!pL.walking && t >= 0.25) {
           const sx = Math.sin(elapsed * 13.0) * 0.06;
-          leadPose.crouch = 0.32;
-          leadPose.handTargetR = [tx + guideSign * 0.25 + sx, Math.max(0.55, ty), boltZ];
-          leadPose.handTargetL = [tx + guideSign * 0.08, Math.max(0.55, ty), boltZ];
+          leadPose.crouch = isFrame ? 0.44 : 0.32;
+          leadPose.handTargetR = [leadBoltX + sx, Math.max(0.55, boltY), boltZ + sideSign * 0.06];
+          leadPose.handTargetL = [leadBoltX - 0.14, Math.max(0.55, boltY), boltZ + sideSign * 0.08];
         }
 
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: tx + chainSign * 0.56, z: sideSign * 1.48, yaw: faceMachineYaw },
-            { u: 0.25, x: tx + chainSign * 0.34, z: workZ, yaw: faceMachineYaw }
+            { u: 0.0, x: tx + chainSign * 0.48, z: sideSign * 1.48, yaw: faceMachineYaw },
+            { u: 0.25, x: partnerWorkX, z: isFrame ? -1.14 : workZ, yaw: faceMachineYaw }
           ],
           t
         );
@@ -3436,31 +3696,33 @@ export class HeadPulleyReplacementSOP {
         partnerPose.armL = undefined;
         partnerPose.toolL = 'rag';
         partnerPose.toolR = 'brush';
-        partnerPose.lookTarget = [tx + chainSign * 0.25, ty, tz];
+        partnerPose.lookTarget = [partnerBoltX, boltY, isFrame ? -0.575 : boltZ];
         if (!pP.walking && t >= 0.25) {
           const sx = -Math.sin(elapsed * 13.0) * 0.06;
-          partnerPose.crouch = 0.32;
-          partnerPose.handTargetR = [tx + chainSign * 0.25 + sx, Math.max(0.55, ty), boltZ];
-          partnerPose.handTargetL = [tx + chainSign * 0.42, Math.max(0.55, ty), boltZ];
+          partnerPose.crouch = isFrame ? 0.34 : 0.32;
+          const pzT = isFrame ? -0.59 : boltZ + sideSign * 0.06;
+          partnerPose.handTargetR = [partnerBoltX + sx, Math.max(0.55, boltY), pzT];
+          partnerPose.handTargetL = [partnerBoltX + 0.14, Math.max(0.55, boltY), pzT - sideSign * 0.02];
         }
       } else if (s === testIdx) {
         const pL = evalHumanPath(
           sideSign > 0
             ? [
-                { u: 0.0, x: tx + guideSign * 0.66, z: sideSign * 1.18, yaw: faceMachineYaw },
-                { u: 0.14, x: tx + guideSign * 0.28, z: workZ, yaw: faceMachineYaw },
-                { u: 0.44, x: tx + guideSign * 0.28, z: workZ, yaw: faceMachineYaw },
-                { u: 0.58, x: wrapX, z: workZ },
-                { u: 0.70, x: wrapX, z: lotoStandZ },
+                { u: 0.0, x: tx + guideSign * (isRails ? 0.85 : 0.68), z: sideSign * 1.18, yaw: faceMachineYaw },
+                { u: 0.14, x: leadWorkX, z: workZ, yaw: faceMachineYaw },
+                { u: 0.42, x: leadWorkX, z: workZ, yaw: faceMachineYaw },
+                { u: 0.56, x: wrapX, z: workZ },
+                { u: 0.68, x: wrapX, z: -1.78 },
                 { u: 0.78, x: meta.lotoPos.x, z: lotoStandZ, yaw: 0 },
                 { u: 0.86, x: meta.lotoPos.x, z: lotoStandZ, yaw: 0 },
-                { u: 0.94, x: tx - 1.15, z: -sideSign * 1.42, yaw: 0.65 }
+                { u: 0.94, x: isRails ? 2.45 : tx - 1.15, z: sideSign * 1.44, yaw: 2.35 }
               ]
             : [
-                { u: 0.0, x: tx + guideSign * 0.66, z: sideSign * 1.18, yaw: faceMachineYaw },
-                { u: 0.14, x: tx + guideSign * 0.28, z: workZ, yaw: faceMachineYaw },
-                { u: 0.44, x: tx + guideSign * 0.28, z: workZ, yaw: faceMachineYaw },
-                { u: 0.70, x: meta.lotoPos.x, z: lotoStandZ, yaw: 0 },
+                { u: 0.0, x: tx + guideSign * 0.68, z: sideSign * 1.18, yaw: faceMachineYaw },
+                { u: 0.14, x: leadWorkX, z: workZ, yaw: faceMachineYaw },
+                { u: 0.42, x: leadWorkX, z: workZ, yaw: faceMachineYaw },
+                { u: 0.58, x: -2.45, z: transitZ },
+                { u: 0.72, x: meta.lotoPos.x, z: lotoStandZ, yaw: 0 },
                 { u: 0.86, x: meta.lotoPos.x, z: lotoStandZ, yaw: 0 },
                 { u: 0.94, x: tx - 1.10, z: sideSign * 1.48, yaw: 0.45 }
               ],
@@ -3472,26 +3734,39 @@ export class HeadPulleyReplacementSOP {
         leadPose.walkAmp = pL.walkAmp;
         leadPose.armR = undefined;
         leadPose.armL = undefined;
-        leadPose.toolR = t < 0.52 ? 'wrench' : t < 0.87 ? 'loto' : 'none';
+        leadPose.toolR = t < 0.48 ? 'wrench' : t < 0.87 ? 'loto' : 'none';
         leadPose.lookTarget = pL.lookAhead ?? [tx, ty, tz];
-        if (!pL.walking && t >= 0.14 && t < 0.44) {
-          const ik = computeRatchetWrenchIK([tx + guideSign * 0.28, Math.max(0.45, ty), boltZ], sideSign, elapsed * 6.4, true);
-          leadPose.crouch = ty < 0.55 ? 0.48 : 0.28;
-          leadPose.handTargetR = ik.handR;
-          leadPose.handDirR = ik.dirR;
-          leadPose.handTargetL = ik.handL;
+        if (!pL.walking && t >= 0.14 && t < 0.42) {
+          if (isRails) {
+            applyRailClipRatchet(leadPose, leadBoltX, elapsed * 6.4);
+          } else {
+            const ik = computeRatchetWrenchIK([leadBoltX, boltY, boltZ], sideSign, elapsed * 6.4, true);
+            leadPose.crouch = isTravMot ? 0.52 : isFrame ? 0.46 : 0.28;
+            leadPose.handTargetR = ik.handR;
+            leadPose.handDirR = ik.dirR;
+            leadPose.handTargetL = ik.handL;
+          }
         } else if (!pL.walking && t >= 0.78 && t < 0.86) {
-          leadPose.handTargetL = [meta.lotoPos.x - 0.12, 1.08, meta.lotoPos.z - 0.09];
-          leadPose.handTargetR = [meta.lotoPos.x + 0.03, 1.02, meta.lotoPos.z - 0.12];
+          leadPose.handTargetL = [meta.lotoPos.x - 0.12, 1.08, meta.lotoPos.z - 0.16];
+          leadPose.handTargetR = [meta.lotoPos.x + 0.04, 1.02, meta.lotoPos.z - 0.18];
         }
 
         const pP = evalHumanPath(
-          [
-            { u: 0.0, x: tx + chainSign * 0.56, z: sideSign * 1.06, yaw: faceMachineYaw },
-            { u: 0.14, x: tx + chainSign * 0.34, z: workZ, yaw: faceMachineYaw },
-            { u: 0.44, x: tx + chainSign * 0.34, z: workZ, yaw: faceMachineYaw },
-            { u: 0.72, x: tx + chainSign * 1.05, z: sideSign * 1.38, yaw: faceMachineYaw - sideSign * 0.45 }
-          ],
+          isFrame || isTravMot
+            ? [
+                { u: 0.0, x: tx + chainSign * 0.48, z: sideSign * 1.26, yaw: faceMachineYaw },
+                { u: 0.16, x: partnerWorkX, z: isFrame ? -1.14 : workZ, yaw: faceMachineYaw },
+                { u: 0.42, x: partnerWorkX, z: isFrame ? -1.14 : workZ, yaw: faceMachineYaw },
+                { u: 0.62, x: 2.0, z: -1.16, yaw: 0 },
+                { u: 0.76, x: 2.0, z: -1.16, yaw: 0 },
+                { u: 0.90, x: isFrame ? -0.78 : -1.05, z: -1.42, yaw: -0.45 }
+              ]
+            : [
+                { u: 0.0, x: tx + chainSign * 0.48, z: sideSign * 1.08, yaw: faceMachineYaw },
+                { u: 0.14, x: partnerWorkX, z: workZ, yaw: faceMachineYaw },
+                { u: 0.42, x: partnerWorkX, z: workZ, yaw: faceMachineYaw },
+                { u: 0.72, x: tx + chainSign * 1.05, z: sideSign * 1.38, yaw: faceMachineYaw - sideSign * 0.45 }
+              ],
           t
         );
         partnerPose.x = pP.x;
@@ -3500,18 +3775,36 @@ export class HeadPulleyReplacementSOP {
         partnerPose.walkAmp = pP.walkAmp;
         partnerPose.armR = undefined;
         partnerPose.armL = undefined;
-        partnerPose.toolL = t >= 0.72 ? 'clipboard' : 'none';
-        partnerPose.toolR = t < 0.52 ? 'wrench' : t >= 0.72 ? 'pen' : 'none';
+        partnerPose.toolL = t >= (isFrame || isTravMot ? 0.80 : 0.72) ? 'clipboard' : 'none';
+        partnerPose.toolR = isFrame
+          ? t >= 0.80
+            ? 'pen'
+            : 'none'
+          : t < 0.48
+            ? 'wrench'
+            : t >= (isTravMot ? 0.80 : 0.72)
+              ? 'pen'
+              : 'none';
         partnerPose.lookTarget = [tx, ty, tz];
-        if (!pP.walking && t >= 0.14 && t < 0.44) {
-          const ik = computeRatchetWrenchIK([tx + chainSign * 0.34, Math.max(0.45, ty), boltZ], sideSign, elapsed * 6.4 + 0.3, true);
-          partnerPose.crouch = ty < 0.55 ? 0.48 : 0.28;
-          partnerPose.handTargetR = ik.handR;
-          partnerPose.handDirR = ik.dirR;
-          partnerPose.handTargetL = ik.handL;
-        } else if (!pP.walking && t >= 0.72) {
+        if (!pP.walking && t >= 0.14 && t < 0.42 && !isFrame) {
+          if (isRails) {
+            applyRailClipRatchet(partnerPose, partnerBoltX, elapsed * 6.4 + 0.3);
+          } else {
+            const ik = computeRatchetWrenchIK([partnerBoltX, boltY, boltZ], sideSign, elapsed * 6.4 + 0.3, true);
+            partnerPose.crouch = isTravMot ? 0.52 : 0.28;
+            partnerPose.handTargetR = ik.handR;
+            partnerPose.handDirR = ik.dirR;
+            partnerPose.handTargetL = ik.handL;
+          }
+        } else if (!pP.walking && (isFrame || isTravMot) && t >= 0.62 && t < 0.76) {
+          partnerPose.crouch = 0.72;
+          partnerPose.kneel = 0.42;
+          partnerPose.lookTarget = [2.0, 0.16, -0.74];
+          partnerPose.handTargetL = [1.82, 0.16, -0.80];
+          partnerPose.handTargetR = [2.18, 0.16, -0.80];
+        } else if (!pP.walking && t >= (isFrame || isTravMot ? 0.88 : 0.72)) {
           partnerPose.armL = [-0.66, 0.22, -0.92];
-          partnerPose.handTargetR = [tx + chainSign * 0.94, 1.15, sideSign * 1.28];
+          partnerPose.handTargetR = [partnerPose.x - chainSign * 0.12, 1.15, partnerPose.z - sideSign * 0.10];
         }
       }
     }
@@ -3523,9 +3816,9 @@ export class HeadPulleyReplacementSOP {
 
   /**
    * 4/5-Step Cart & Hand-Tool Assembly Replacement Engine for:
-   * - carry_idlers (5 steps, X = -0.60, beltCarryLiftM)
-   * - return_rollers (4 steps, X = -0.10, beltRetLiftM)
-   * - guides_trc (4 steps, X = -2.35)
+   * - carry_idlers (5 steps, X = -0.60, beltCarryLiftM, transom bolts y = 0.74, z = ±0.5375)
+   * - return_rollers (4 steps, X = -0.10, Y = 0.463, beltRetLiftM)
+   * - guides_trc (4 steps, X = -2.26, Y = 0.776, Z = 0.5375)
    */
   private evaluateCartAssemblySOP(dt: number, elapsed: number, out: SopEvaluationOutput): SopEvaluationOutput {
     const meta = PART_SOP_META[this.partId];
@@ -3533,9 +3826,15 @@ export class HeadPulleyReplacementSOP {
     const s = this.stepIndex;
     const t = this.started ? this.stepProgress : 0;
 
-    const tx = meta.gantryX;
-    const ty = this.partId === 'return_rollers' ? 0.42 : this.partId === 'carry_idlers' ? 0.88 : 0.92;
-    const tz = this.partId === 'guides_trc' ? 0.48 : 0.0;
+    const isReturn = this.partId === 'return_rollers';
+    const isCarry = this.partId === 'carry_idlers';
+    const isTrc = this.partId === 'guides_trc';
+
+    const tx = isTrc ? -2.26 : isReturn ? -0.10 : -0.60;
+    const ty = isReturn ? 0.463 : isCarry ? 0.88 : 0.776;
+    const tz = isTrc ? 0.5375 : 0.0;
+    const boltY = isTrc ? 0.708 : isReturn ? 0.52 : 0.74;
+    const boltZ = isTrc ? 0.56 : 0.5375;
     const stationWorld = new THREE.Vector3(tx, ty, tz);
 
     const extractIdx = total === 5 ? 2 : 1;
@@ -3547,11 +3846,11 @@ export class HeadPulleyReplacementSOP {
     out.lotoLocked = lotoDone && !lotoCleared;
     this.syncLotoHardware(out.lotoLocked);
 
-    if (this.partId === 'carry_idlers' && this.started) {
+    if (isCarry && this.started) {
       if (s === 1) out.beltCarryLiftM = smoothstep(0.25, 0.68, t) * 0.068;
       else if (s === 2 || s === 3) out.beltCarryLiftM = 0.068;
       else if (s === 4) out.beltCarryLiftM = (1 - smoothstep(0.18, 0.44, t)) * 0.068;
-    } else if (this.partId === 'return_rollers' && this.started) {
+    } else if (isReturn && this.started) {
       if (s === 0) out.beltRetLiftM = smoothstep(0.55, 0.95, t) * 0.062;
       else if (s === 1 || s === 2) out.beltRetLiftM = 0.062;
       else if (s === 3) out.beltRetLiftM = (1 - smoothstep(0.32, 0.56, t)) * 0.062;
@@ -3572,6 +3871,7 @@ export class HeadPulleyReplacementSOP {
     );
 
     const wrapX = -4.28;
+    const transitZ = -1.38;
     const leadPose: WorkerPoseParams = {
       x: tx - 0.55,
       z: 1.32,
@@ -3596,13 +3896,17 @@ export class HeadPulleyReplacementSOP {
     };
 
     if (this.started) {
+      leadPose.handTargetL = undefined;
+      leadPose.handTargetR = undefined;
+      partnerPose.handTargetL = undefined;
+      partnerPose.handTargetR = undefined;
       if (s === 0) {
         const pL = evalHumanPath(
           [
             { u: 0.0, x: tx - 0.55, z: 1.32, yaw: 2.65 },
             { u: 0.22, x: wrapX, z: 1.20 },
-            { u: 0.42, x: wrapX, z: -1.72 },
-            { u: 0.56, x: meta.lotoPos.x, z: meta.lotoPos.z - 0.52, yaw: 0 }
+            { u: 0.42, x: wrapX, z: -1.78 },
+            { u: 0.56, x: meta.lotoPos.x, z: meta.lotoPos.z - 0.56, yaw: 0 }
           ],
           t
         );
@@ -3614,14 +3918,14 @@ export class HeadPulleyReplacementSOP {
         leadPose.armL = undefined;
         leadPose.toolR = t < 0.72 ? 'loto' : 'none';
         if (!pL.walking && t >= 0.56) {
-          leadPose.handTargetL = [meta.lotoPos.x - 0.12, 1.08, meta.lotoPos.z - 0.09];
-          leadPose.handTargetR = [meta.lotoPos.x + 0.03, 1.02, meta.lotoPos.z - 0.12];
+          leadPose.handTargetL = [meta.lotoPos.x - 0.12, 1.08, meta.lotoPos.z - 0.16];
+          leadPose.handTargetR = [meta.lotoPos.x + 0.04, 1.02, meta.lotoPos.z - 0.18];
         }
 
         const pP = evalHumanPath(
           [
             { u: 0.0, x: tx + 0.55, z: 1.24, yaw: -2.65 },
-            { u: 0.36, x: tx + 0.28, z: 1.14, yaw: Math.PI }
+            { u: 0.36, x: tx + 0.38, z: 1.14, yaw: Math.PI }
           ],
           t
         );
@@ -3630,14 +3934,16 @@ export class HeadPulleyReplacementSOP {
         partnerPose.yaw = pP.yaw;
         partnerPose.walkAmp = pP.walkAmp;
         if (!pP.walking) {
-          partnerPose.crouch = ty < 0.55 ? 0.48 : 0.22;
-          partnerPose.handTargetR = [tx + 0.18, Math.max(0.50, ty), 0.62];
+          partnerPose.crouch = isReturn ? 0.68 : 0.22;
+          partnerPose.kneel = isReturn ? 0.36 : 0;
+          partnerPose.handTargetR = [tx + 0.16, Math.max(0.46, ty), isTrc ? 0.58 : 0.62];
         }
       } else if (total === 5 && s === 1) {
         const pL = evalHumanPath(
           [
-            { u: 0.0, x: meta.lotoPos.x, z: meta.lotoPos.z - 0.52, yaw: 0 },
-            { u: 0.42, x: tx - 0.18, z: -1.12, yaw: 0 }
+            { u: 0.0, x: meta.lotoPos.x, z: meta.lotoPos.z - 0.56, yaw: 0 },
+            { u: 0.20, x: -2.40, z: transitZ },
+            { u: 0.42, x: tx - 0.18, z: -1.16, yaw: 0 }
           ],
           t
         );
@@ -3649,16 +3955,17 @@ export class HeadPulleyReplacementSOP {
         leadPose.armL = undefined;
         leadPose.toolR = 'wrench';
         if (!pL.walking && t >= 0.42) {
-          const ik = computeRatchetWrenchIK([tx, 0.73, -0.54], -1, elapsed * 7.8, true);
+          const ik = computeRatchetWrenchIK([tx, boltY, -0.5375], -1, elapsed * 7.8, true);
           leadPose.crouch = 0.34;
           leadPose.handTargetR = ik.handR;
+          leadPose.handDirR = ik.dirR;
           leadPose.handTargetL = ik.handL;
         }
 
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: tx + 0.28, z: 1.14, yaw: Math.PI },
-            { u: 0.36, x: tx + 0.22, z: 1.14, yaw: Math.PI }
+            { u: 0.0, x: tx + 0.38, z: 1.14, yaw: Math.PI },
+            { u: 0.36, x: tx + 0.24, z: 1.14, yaw: Math.PI }
           ],
           t
         );
@@ -3671,30 +3978,32 @@ export class HeadPulleyReplacementSOP {
         partnerPose.armR = undefined;
         partnerPose.armL = undefined;
         if (!pP.walking && t >= 0.36) {
-          const ik = computeRatchetWrenchIK([tx, 0.73, 0.54], 1, elapsed * 7.8 + 0.3, true);
+          const ik = computeRatchetWrenchIK([tx, boltY, 0.5375], 1, elapsed * 7.8 + 0.3, true);
           partnerPose.crouch = 0.34;
           partnerPose.handTargetR = ik.handR;
+          partnerPose.handDirR = ik.dirR;
           partnerPose.handTargetL = ik.handL;
         }
       } else if (s === extractIdx || s === installIdx) {
         const pL = evalHumanPath(
           total === 4 && s === 1
             ? [
-                { u: 0.0, x: meta.lotoPos.x, z: meta.lotoPos.z - 0.52, yaw: 0 },
-                { u: 0.16, x: wrapX, z: -1.25 },
+                { u: 0.0, x: meta.lotoPos.x, z: meta.lotoPos.z - 0.56, yaw: 0 },
+                { u: 0.16, x: wrapX, z: -1.30 },
                 { u: 0.26, x: wrapX, z: 1.22 },
-                { u: 0.36, x: tx - 0.56, z: 1.24, yaw: 2.3 }
+                { u: 0.36, x: tx - 0.60, z: 1.24, yaw: 2.3 }
               ]
             : s === extractIdx
               ? [
-                  { u: 0.0, x: tx - 0.18, z: -1.12, yaw: 0 },
-                  { u: 0.14, x: wrapX, z: -1.12 },
-                  { u: 0.24, x: wrapX, z: 1.24 },
-                  { u: 0.32, x: tx - 0.56, z: 1.24, yaw: 2.3 }
+                  { u: 0.0, x: tx - 0.18, z: -1.16, yaw: 0 },
+                  { u: 0.14, x: -2.40, z: transitZ },
+                  { u: 0.22, x: wrapX, z: transitZ },
+                  { u: 0.28, x: wrapX, z: 1.24 },
+                  { u: 0.34, x: tx - 0.60, z: 1.24, yaw: 2.3 }
                 ]
               : [
-                  { u: 0.0, x: tx - 0.56, z: 1.34, yaw: 2.3 },
-                  { u: 0.22, x: tx - 0.56, z: 1.28, yaw: 2.3 }
+                  { u: 0.0, x: tx - 0.60, z: 1.38, yaw: 2.3 },
+                  { u: 0.22, x: tx - 0.60, z: 1.28, yaw: 2.3 }
                 ],
           t
         );
@@ -3708,24 +4017,30 @@ export class HeadPulleyReplacementSOP {
           leadPose.yaw = pL.yaw;
           leadPose.walkAmp = pL.walkAmp;
           leadPose.lookTarget = [cargoPos.x, cargoPos.y, cargoPos.z];
+        } else if (isTrc) {
+          // Keep both technicians squarely flanking the compact TRC switch (-2.26) — zero drifting!
+          leadPose.x = tx - 0.38;
+          leadPose.z = 1.22;
+          leadPose.yaw = Math.atan2(tx - leadPose.x, tz - leadPose.z);
+          leadPose.crouch = 0.24;
+          leadPose.lookTarget = [tx, ty, tz];
+          leadPose.handTargetR = [tx - 0.08, ty + 0.04, tz + 0.08];
+          leadPose.handTargetL = [tx - 0.20, ty, tz + 0.14];
         } else {
           const tgtX = cargoPos.x - 0.62;
-          const tgtZ = Math.min(1.42, Math.max(1.14, cargoPos.z + 0.32));
+          const tgtZ = Math.min(1.42, Math.max(1.22, cargoPos.z + 0.32));
           leadPose.x = tgtX;
           leadPose.z = tgtZ;
           leadPose.yaw = Math.atan2(cargoPos.x - tgtX, cargoPos.z - tgtZ);
-          leadPose.crouch = cargoPos.y < 0.65 ? 0.48 : 0.22;
-          leadPose.lookTarget = [cargoPos.x, cargoPos.y, cargoPos.z];
-          const reachZ = Math.min(1.62, Math.max(0.55, cargoPos.z));
-          const h = twoHandTargetsForYaw(cargoPos.x - 0.08, cargoPos.y, reachZ, leadPose.yaw, 0.10);
-          leadPose.handTargetL = h.handL;
-          leadPose.handTargetR = h.handR;
+          leadPose.crouch = cargoPos.y < 0.65 ? 0.72 : 0.24;
+          leadPose.kneel = cargoPos.y < 0.65 ? 0.40 : 0;
+          applyCargoGuideHands(leadPose, cargoPos.x, cargoPos.y, cargoPos.z, 1, 0.24, -0.08, 0.10, 0);
         }
 
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: tx + 0.28, z: 1.14, yaw: Math.PI },
-            { u: 0.24, x: tx + 0.56, z: 1.28, yaw: -2.3 }
+            { u: 0.0, x: s === extractIdx ? (total === 5 ? tx + 0.24 : tx + 0.38) : tx + 0.60, z: s === extractIdx ? 1.22 : 1.38, yaw: Math.PI },
+            { u: 0.24, x: isTrc ? tx + 0.38 : tx + 0.60, z: isTrc ? 1.22 : 1.28, yaw: -2.3 }
           ],
           t
         );
@@ -3738,30 +4053,35 @@ export class HeadPulleyReplacementSOP {
           partnerPose.z = pP.z;
           partnerPose.yaw = pP.yaw;
           partnerPose.walkAmp = pP.walkAmp;
+        } else if (isTrc) {
+          partnerPose.x = tx + 0.38;
+          partnerPose.z = 1.22;
+          partnerPose.yaw = Math.atan2(tx - partnerPose.x, tz - partnerPose.z);
+          partnerPose.crouch = 0.24;
+          partnerPose.lookTarget = [tx, ty, tz];
+          partnerPose.handTargetR = [tx + 0.08, ty + 0.04, tz + 0.08];
+          partnerPose.handTargetL = [tx + 0.20, ty, tz + 0.14];
         } else {
           const tgtX = cargoPos.x + 0.62;
-          const tgtZ = Math.min(1.42, Math.max(1.14, cargoPos.z + 0.32));
+          const tgtZ = Math.min(1.42, Math.max(1.22, cargoPos.z + 0.32));
           partnerPose.x = tgtX;
           partnerPose.z = tgtZ;
           partnerPose.yaw = Math.atan2(cargoPos.x - tgtX, cargoPos.z - tgtZ);
-          partnerPose.crouch = cargoPos.y < 0.65 ? 0.48 : 0.22;
-          partnerPose.lookTarget = [cargoPos.x, cargoPos.y, cargoPos.z];
-          const reachZ = Math.min(1.62, Math.max(0.55, cargoPos.z));
-          const h = twoHandTargetsForYaw(cargoPos.x + 0.08, cargoPos.y, reachZ, partnerPose.yaw, 0.10);
-          partnerPose.handTargetL = h.handL;
-          partnerPose.handTargetR = h.handR;
+          partnerPose.crouch = cargoPos.y < 0.65 ? 0.72 : 0.24;
+          partnerPose.kneel = cargoPos.y < 0.65 ? 0.40 : 0;
+          applyCargoGuideHands(partnerPose, cargoPos.x, cargoPos.y, cargoPos.z, 1, 0.24, 0.08, 0.10, 0);
         }
       } else if (s === testIdx) {
         const pL = evalHumanPath(
           [
-            { u: 0.0, x: tx - 0.56, z: 1.28, yaw: 2.3 },
-            { u: 0.14, x: tx - 0.24, z: 1.18, yaw: Math.PI },
-            { u: 0.40, x: tx - 0.24, z: 1.18, yaw: Math.PI },
+            { u: 0.0, x: tx - 0.60, z: 1.28, yaw: 2.3 },
+            { u: 0.14, x: tx - 0.39, z: 1.14, yaw: Math.PI },
+            { u: 0.40, x: tx - 0.39, z: 1.14, yaw: Math.PI },
             { u: 0.56, x: wrapX, z: 1.22 },
-            { u: 0.66, x: wrapX, z: -1.72 },
-            { u: 0.74, x: meta.lotoPos.x, z: meta.lotoPos.z - 0.52, yaw: 0 },
-            { u: 0.84, x: meta.lotoPos.x, z: meta.lotoPos.z - 0.52, yaw: 0 },
-            { u: 0.94, x: tx - 1.25, z: -1.42, yaw: 0.65 }
+            { u: 0.66, x: wrapX, z: -1.78 },
+            { u: 0.74, x: meta.lotoPos.x, z: meta.lotoPos.z - 0.56, yaw: 0 },
+            { u: 0.84, x: meta.lotoPos.x, z: meta.lotoPos.z - 0.56, yaw: 0 },
+            { u: 0.94, x: tx - 1.25, z: -1.44, yaw: 0.65 }
           ],
           t
         );
@@ -3773,20 +4093,22 @@ export class HeadPulleyReplacementSOP {
         leadPose.armL = undefined;
         leadPose.toolR = t < 0.45 ? 'wrench' : t < 0.85 ? 'loto' : 'none';
         if (!pL.walking && t >= 0.14 && t < 0.40) {
-          const ik = computeRatchetWrenchIK([tx - 0.20, Math.max(0.45, ty), 0.54], 1, elapsed * 6.5, true);
-          leadPose.crouch = ty < 0.60 ? 0.48 : 0.28;
+          const ik = computeRatchetWrenchIK([tx - (isTrc ? 0.06 : 0.24), boltY, boltZ], 1, elapsed * 6.5, true);
+          leadPose.crouch = isReturn ? 0.68 : 0.28;
+          leadPose.kneel = isReturn ? 0.36 : 0;
           leadPose.handTargetR = ik.handR;
+          leadPose.handDirR = ik.dirR;
           leadPose.handTargetL = ik.handL;
         } else if (!pL.walking && t >= 0.74 && t < 0.84) {
-          leadPose.handTargetL = [meta.lotoPos.x - 0.12, 1.08, meta.lotoPos.z - 0.09];
-          leadPose.handTargetR = [meta.lotoPos.x + 0.03, 1.02, meta.lotoPos.z - 0.12];
+          leadPose.handTargetL = [meta.lotoPos.x - 0.12, 1.08, meta.lotoPos.z - 0.16];
+          leadPose.handTargetR = [meta.lotoPos.x + 0.04, 1.02, meta.lotoPos.z - 0.18];
         }
 
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: tx + 0.56, z: 1.28, yaw: -2.3 },
-            { u: 0.14, x: tx + 0.24, z: 1.18, yaw: Math.PI },
-            { u: 0.40, x: tx + 0.24, z: 1.18, yaw: Math.PI },
+            { u: 0.0, x: tx + 0.60, z: 1.28, yaw: -2.3 },
+            { u: 0.14, x: tx + 0.39, z: 1.14, yaw: Math.PI },
+            { u: 0.40, x: tx + 0.39, z: 1.14, yaw: Math.PI },
             { u: 0.72, x: tx + 0.95, z: 1.38, yaw: -2.55 }
           ],
           t
@@ -3800,9 +4122,11 @@ export class HeadPulleyReplacementSOP {
         partnerPose.toolL = t >= 0.72 ? 'clipboard' : 'none';
         partnerPose.toolR = t < 0.45 ? 'wrench' : t >= 0.72 ? 'pen' : 'none';
         if (!pP.walking && t >= 0.14 && t < 0.40) {
-          const ik = computeRatchetWrenchIK([tx + 0.20, Math.max(0.45, ty), 0.54], 1, elapsed * 6.5 + 0.3, true);
-          partnerPose.crouch = ty < 0.60 ? 0.48 : 0.28;
+          const ik = computeRatchetWrenchIK([tx + (isTrc ? 0.06 : 0.24), boltY, boltZ], 1, elapsed * 6.5 + 0.3, true);
+          partnerPose.crouch = isReturn ? 0.68 : 0.28;
+          partnerPose.kneel = isReturn ? 0.36 : 0;
           partnerPose.handTargetR = ik.handR;
+          partnerPose.handDirR = ik.dirR;
           partnerPose.handTargetL = ik.handL;
         } else if (!pP.walking && t >= 0.72) {
           partnerPose.armL = [-0.66, 0.22, -0.92];
@@ -3818,7 +4142,7 @@ export class HeadPulleyReplacementSOP {
 
   /**
    * 6-Step Double-Flanged Ø240 Rail Wheelset Replacement with Hydraulic Bottle Jack:
-   * 0: Chock & LOTO -> 1: Hydraulic Jack Raise -> 2: Unbolt & Roll Axle Out -> 3: Seat Fresh Wheelset
+   * 0: Chock Front Bogie & LOTO -> 1: Hydraulic Jack Raise -> 2: Unbolt & Roll Axle Out -> 3: Seat Fresh Wheelset
    * -> 4: Torque & Lower Jack -> 5: Clear Chocks & Roll Test
    */
   private evaluateWheelsetSOP(dt: number, elapsed: number, out: SopEvaluationOutput): SopEvaluationOutput {
@@ -3838,17 +4162,20 @@ export class HeadPulleyReplacementSOP {
       else if (s === 4) jackFrac = 1 - smoothstep(0.55, 0.94, t);
     }
     out.jackRaiseM = jackFrac * 0.052;
-    this.props.hydJackRam.position.y = 0.19 + out.jackRaiseM;
+    // Scale hydraulic ram cleanly from inside red cylinder (y = 0.15) flush up to crossbeam bottom (0.31 + jackRaiseM)!
+    const ramLen = 0.16 + out.jackRaiseM;
+    this.props.hydJackRam.scale.y = ramLen / 0.12;
+    this.props.hydJackRam.position.y = 0.15 + ramLen * 0.5;
     this.props.wheelChocksGroup.visible = !this.started || s < 5 || t < 0.72;
     out.cleanGlow = this.started && s === 3 && t < 0.35 ? Math.sin((t / 0.35) * Math.PI) : 0;
     out.completeTestRun = this.started && s === 5 && t >= 0.86;
 
-    const stationWorld = new THREE.Vector3(2.0, 0.19, 0.0);
+    const stationWorld = new THREE.Vector3(2.0, 0.21, 0.0);
     const cargoPos = this.syncAltCargoTrajectories(
       out,
       meta,
       stationWorld,
-      this.started && s === 2 ? smoothstep(0.32, 0.94, t) : null,
+      this.started && s === 2 ? smoothstep(0.52, 0.96, t) : null,
       this.started && s === 3 ? smoothstep(0.24, 0.94, t) : null,
       this.started && s >= 4,
       1,
@@ -3870,7 +4197,7 @@ export class HeadPulleyReplacementSOP {
       x: 2.52,
       z: 1.24,
       yaw: -2.45,
-      lookTarget: [2.0, 0.22, 0.74],
+      lookTarget: [2.0, 0.22, 0.44],
       toolL: 'clipboard',
       toolR: 'pen',
       armL: [-0.66, 0.22, -0.92],
@@ -3879,13 +4206,17 @@ export class HeadPulleyReplacementSOP {
     };
 
     if (this.started) {
+      leadPose.handTargetL = undefined;
+      leadPose.handTargetR = undefined;
+      partnerPose.handTargetL = undefined;
+      partnerPose.handTargetR = undefined;
       if (s === 0) {
         const pL = evalHumanPath(
           [
             { u: 0.0, x: 1.48, z: 1.38, yaw: 2.55 },
             { u: 0.20, x: 4.25, z: 1.22 },
-            { u: 0.40, x: 4.25, z: -1.72 },
-            { u: 0.56, x: TAIL_LOTO_POS.x, z: TAIL_LOTO_POS.z - 0.52, yaw: 0 }
+            { u: 0.40, x: 4.25, z: -1.78 },
+            { u: 0.56, x: TAIL_LOTO_POS.x, z: TAIL_LOTO_POS.z - 0.56, yaw: 0 }
           ],
           t
         );
@@ -3897,14 +4228,15 @@ export class HeadPulleyReplacementSOP {
         leadPose.armL = undefined;
         leadPose.toolR = t < 0.72 ? 'loto' : 'none';
         if (!pL.walking && t >= 0.56) {
-          leadPose.handTargetL = [TAIL_LOTO_POS.x - 0.12, 1.08, TAIL_LOTO_POS.z - 0.09];
-          leadPose.handTargetR = [TAIL_LOTO_POS.x + 0.03, 1.02, TAIL_LOTO_POS.z - 0.12];
+          leadPose.handTargetL = [TAIL_LOTO_POS.x - 0.12, 1.08, TAIL_LOTO_POS.z - 0.16];
+          leadPose.handTargetR = [TAIL_LOTO_POS.x + 0.04, 1.02, TAIL_LOTO_POS.z - 0.18];
         }
 
+        // Partner positions hydraulic bottle jack & cribbing under rear crossbeam (x = 2.0, z = 0.44) while front bogie chocks lock (-2.0, +Z)
         const pP = evalHumanPath(
           [
             { u: 0.0, x: 2.52, z: 1.24, yaw: -2.45 },
-            { u: 0.34, x: 2.24, z: 1.18, yaw: Math.PI }
+            { u: 0.34, x: 2.18, z: 1.12, yaw: Math.PI }
           ],
           t
         );
@@ -3913,16 +4245,23 @@ export class HeadPulleyReplacementSOP {
         partnerPose.yaw = pP.yaw;
         partnerPose.walkAmp = pP.walkAmp;
         if (!pP.walking) {
-          partnerPose.crouch = 0.54;
-          partnerPose.handTargetR = [2.0, 0.25, 0.74];
+          partnerPose.toolL = 'none';
+          partnerPose.toolR = 'none';
+          partnerPose.armL = undefined;
+          partnerPose.armR = undefined;
+          partnerPose.crouch = 0.74;
+          partnerPose.kneel = 0.48;
+          partnerPose.lookTarget = [2.0, 0.18, 0.44];
+          partnerPose.handTargetL = [1.94, 0.24, 0.62];
+          partnerPose.handTargetR = [2.08, 0.24, 0.62];
         }
       } else if (s === 1) {
         const pL = evalHumanPath(
           [
-            { u: 0.0, x: TAIL_LOTO_POS.x, z: TAIL_LOTO_POS.z - 0.52, yaw: 0 },
+            { u: 0.0, x: TAIL_LOTO_POS.x, z: TAIL_LOTO_POS.z - 0.56, yaw: 0 },
             { u: 0.18, x: 4.25, z: -1.45 },
             { u: 0.30, x: 4.25, z: 1.18 },
-            { u: 0.42, x: 2.0, z: 1.18, yaw: Math.PI }
+            { u: 0.42, x: 1.78, z: 1.18, yaw: Math.PI }
           ],
           t
         );
@@ -3933,15 +4272,17 @@ export class HeadPulleyReplacementSOP {
         leadPose.armR = undefined;
         leadPose.armL = undefined;
         if (!pL.walking && t >= 0.42) {
-          const pumpY = 0.32 + Math.sin(elapsed * 8.0) * 0.08;
-          leadPose.crouch = 0.54;
+          const pumpY = 0.30 + Math.sin(elapsed * 8.0) * 0.08;
+          leadPose.crouch = 0.74;
+          leadPose.kneel = 0.45;
+          leadPose.lookTarget = [2.0, 0.24, 0.44];
           leadPose.handTargetR = [2.05, pumpY, 0.65];
-          leadPose.handTargetL = [1.85, 0.35, 0.74];
+          leadPose.handTargetL = [1.84, 0.32, 0.72];
         }
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: 2.24, z: 1.18, yaw: Math.PI },
-            { u: 0.26, x: 2.65, z: 1.22, yaw: -2.55 }
+            { u: 0.0, x: 2.18, z: 1.12, yaw: Math.PI },
+            { u: 0.26, x: 2.75, z: 1.24, yaw: -2.55 }
           ],
           t
         );
@@ -3954,73 +4295,97 @@ export class HeadPulleyReplacementSOP {
         const pL = evalHumanPath(
           s === 2
             ? [
-                { u: 0.0, x: 2.0, z: 1.18, yaw: Math.PI },
-                { u: 0.14, x: 4.25, z: 1.18 },
-                { u: 0.24, x: 4.25, z: -1.16 },
-                { u: 0.34, x: 2.0, z: -1.16, yaw: 0 }
+                { u: 0.0, x: 1.78, z: 1.18, yaw: Math.PI },
+                { u: 0.08, x: 1.78, z: 1.76 },
+                { u: 0.17, x: 4.25, z: 1.76 },
+                { u: 0.26, x: 4.25, z: -1.22 },
+                { u: 0.34, x: 2.0, z: -1.22, yaw: 0 }
               ]
             : [
-                { u: 0.0, x: 2.0, z: -1.16, yaw: 0 },
-                { u: 0.14, x: 4.25, z: -1.16 },
-                { u: 0.24, x: 4.25, z: 1.28 },
-                { u: 0.32, x: 1.48, z: 1.28, yaw: 2.35 }
+                { u: 0.0, x: 2.0, z: -1.22, yaw: 0 },
+                { u: 0.10, x: 4.25, z: -1.16 },
+                { u: 0.18, x: 4.25, z: 1.74 },
+                { u: 0.27, x: 1.48, z: 1.74 },
+                { u: 0.33, x: 1.48, z: 1.28, yaw: 2.35 }
               ],
           t
         );
         leadPose.armR = undefined;
         leadPose.armL = undefined;
-        leadPose.toolR = s === 2 && t < 0.34 ? 'wrench' : 'none';
+        leadPose.toolR = s === 2 && t >= 0.34 ? 'wrench' : 'none';
         leadPose.x = pL.x;
         leadPose.z = pL.z;
         leadPose.yaw = pL.yaw;
         leadPose.walkAmp = pL.walkAmp;
         if (s === 2 && !pL.walking && t >= 0.34) {
-          const ik = computeRatchetWrenchIK([2.0, 0.32, -0.54], -1, elapsed * 7.8, true);
-          leadPose.crouch = 0.56;
+          const boltX = t < 0.62 ? 1.912 : 2.088;
+          const ik = computeRatchetWrenchIK([boltX, 0.325 + out.jackRaiseM, -0.535], -1, elapsed * 7.8, true);
+          leadPose.crouch = 0.72;
+          leadPose.kneel = 0.42;
+          leadPose.lookTarget = [boltX, 0.325 + out.jackRaiseM, -0.535];
           leadPose.handTargetR = ik.handR;
+          leadPose.handDirR = ik.dirR;
           leadPose.handTargetL = ik.handL;
-        } else if (s === 3 && t >= 0.32) {
+        } else if (s === 3 && t >= 0.33) {
           leadPose.x = cargoPos.x - 0.62;
-          leadPose.z = Math.min(1.42, Math.max(1.14, cargoPos.z + 0.32));
+          leadPose.z = Math.min(1.42, Math.max(1.22, cargoPos.z + 0.32));
           leadPose.yaw = Math.atan2(cargoPos.x - leadPose.x, cargoPos.z - leadPose.z);
-          leadPose.crouch = 0.50;
-          const reachZ = Math.min(1.62, Math.max(0.65, cargoPos.z));
-          const h = twoHandTargetsForYaw(cargoPos.x - 0.08, cargoPos.y, reachZ, leadPose.yaw, 0.10);
-          leadPose.handTargetL = h.handL;
-          leadPose.handTargetR = h.handR;
+          leadPose.crouch = 0.62;
+          leadPose.kneel = 0.30;
+          applyCargoGuideHands(leadPose, cargoPos.x, cargoPos.y, cargoPos.z, 1, 0.44, -0.08, 0.10, 0);
         }
 
+        // Partner waits east (2.75) until Lead clears along outer z=1.76 lane, then unbolts +Z (t=0.14..0.52) & guides wheelset (0.52..0.96)
         const pP = evalHumanPath(
-          [
-            { u: 0.0, x: s === 2 ? 2.65 : cargoPos.x + 0.54, z: 1.22, yaw: -2.45 },
-            { u: 0.24, x: s === 2 ? 2.0 : 2.54, z: 1.24, yaw: Math.PI }
-          ],
+          s === 2
+            ? [
+                { u: 0.0, x: 2.75, z: 1.24, yaw: -2.55 },
+                { u: 0.12, x: 2.75, z: 1.24, yaw: -2.55 },
+                { u: 0.24, x: 2.0, z: 1.24, yaw: Math.PI }
+              ]
+            : [
+                { u: 0.0, x: 2.62, z: 1.24, yaw: -2.45 },
+                { u: 0.24, x: 2.62, z: 1.24, yaw: -2.45 }
+              ],
           t
         );
         partnerPose.armR = undefined;
         partnerPose.armL = undefined;
         partnerPose.toolL = 'none';
-        partnerPose.toolR = s === 2 && t < 0.45 ? 'wrench' : 'none';
-        if (t < 0.26) {
+        partnerPose.toolR = s === 2 && t >= 0.22 && t < 0.52 ? 'wrench' : 'none';
+        if (s === 2 && t < 0.52) {
+          partnerPose.x = pP.x;
+          partnerPose.z = pP.z;
+          partnerPose.yaw = pP.yaw;
+          partnerPose.walkAmp = pP.walkAmp;
+          if (!pP.walking && t >= 0.22) {
+            const boltX = t < 0.38 ? 1.912 : 2.088;
+            const ik = computeRatchetWrenchIK([boltX, 0.325 + out.jackRaiseM, 0.535], 1, elapsed * 7.8 + 0.3, true);
+            partnerPose.crouch = 0.72;
+            partnerPose.kneel = 0.42;
+            partnerPose.lookTarget = [boltX, 0.325 + out.jackRaiseM, 0.535];
+            partnerPose.handTargetR = ik.handR;
+            partnerPose.handDirR = ik.dirR;
+            partnerPose.handTargetL = ik.handL;
+          }
+        } else if (s === 3 && t < 0.24) {
           partnerPose.x = pP.x;
           partnerPose.z = pP.z;
           partnerPose.yaw = pP.yaw;
           partnerPose.walkAmp = pP.walkAmp;
         } else {
           partnerPose.x = cargoPos.x + 0.62;
-          partnerPose.z = Math.min(1.42, Math.max(1.14, cargoPos.z + 0.32));
+          partnerPose.z = Math.min(1.42, Math.max(1.22, cargoPos.z + 0.32));
           partnerPose.yaw = Math.atan2(cargoPos.x - partnerPose.x, cargoPos.z - partnerPose.z);
-          partnerPose.crouch = 0.50;
-          const reachZ = Math.min(1.62, Math.max(0.65, cargoPos.z));
-          const h = twoHandTargetsForYaw(cargoPos.x + 0.08, cargoPos.y, reachZ, partnerPose.yaw, 0.10);
-          partnerPose.handTargetL = h.handL;
-          partnerPose.handTargetR = h.handR;
+          partnerPose.crouch = 0.62;
+          partnerPose.kneel = 0.30;
+          applyCargoGuideHands(partnerPose, cargoPos.x, cargoPos.y, cargoPos.z, 1, 0.44, 0.08, 0.10, 0);
         }
       } else if (s === 4) {
         const pL = evalHumanPath(
           [
             { u: 0.0, x: 1.48, z: 1.28, yaw: 2.35 },
-            { u: 0.20, x: 2.0, z: 1.18, yaw: Math.PI }
+            { u: 0.20, x: 2.0, z: 1.22, yaw: Math.PI }
           ],
           t
         );
@@ -4032,18 +4397,21 @@ export class HeadPulleyReplacementSOP {
         leadPose.armL = undefined;
         leadPose.toolR = 'wrench';
         if (!pL.walking) {
-          const ik = computeRatchetWrenchIK([2.0, 0.32, 0.54], 1, elapsed * 6.5, true);
-          leadPose.crouch = 0.54;
+          const boltX = t < 0.55 ? 1.912 : 2.088;
+          const ik = computeRatchetWrenchIK([boltX, 0.325 + out.jackRaiseM, 0.535], 1, elapsed * 6.5, true);
+          leadPose.crouch = 0.68;
+          leadPose.kneel = 0.35;
           leadPose.handTargetR = ik.handR;
+          leadPose.handDirR = ik.dirR;
           leadPose.handTargetL = ik.handL;
         }
 
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: 2.54, z: 1.14, yaw: Math.PI },
-            { u: 0.16, x: 4.25, z: 1.14 },
-            { u: 0.28, x: 4.25, z: -1.18 },
-            { u: 0.38, x: 2.0, z: -1.18, yaw: 0 }
+            { u: 0.0, x: 2.62, z: 1.24, yaw: Math.PI },
+            { u: 0.16, x: 4.25, z: 1.24 },
+            { u: 0.28, x: 4.25, z: -1.22 },
+            { u: 0.38, x: 2.0, z: -1.22, yaw: 0 }
           ],
           t
         );
@@ -4056,19 +4424,22 @@ export class HeadPulleyReplacementSOP {
         partnerPose.toolL = 'none';
         partnerPose.toolR = 'wrench';
         if (!pP.walking) {
-          const ik = computeRatchetWrenchIK([2.0, 0.32, -0.54], -1, elapsed * 6.5 + 0.3, true);
-          partnerPose.crouch = 0.54;
+          const boltX = t < 0.65 ? 1.912 : 2.088;
+          const ik = computeRatchetWrenchIK([boltX, 0.325 + out.jackRaiseM, -0.535], -1, elapsed * 6.5 + 0.3, true);
+          partnerPose.crouch = 0.68;
+          partnerPose.kneel = 0.35;
           partnerPose.handTargetR = ik.handR;
+          partnerPose.handDirR = ik.dirR;
           partnerPose.handTargetL = ik.handL;
         }
       } else if (s === 5) {
         const pL = evalHumanPath(
           [
-            { u: 0.0, x: 2.0, z: 1.18, yaw: Math.PI },
+            { u: 0.0, x: 2.0, z: 1.14, yaw: Math.PI },
             { u: 0.18, x: 4.25, z: 1.18 },
-            { u: 0.32, x: 4.25, z: -1.72 },
-            { u: 0.52, x: TAIL_LOTO_POS.x, z: TAIL_LOTO_POS.z - 0.52, yaw: 0 },
-            { u: 0.80, x: TAIL_LOTO_POS.x, z: TAIL_LOTO_POS.z - 0.52, yaw: 0 },
+            { u: 0.32, x: 4.25, z: -1.78 },
+            { u: 0.52, x: TAIL_LOTO_POS.x, z: TAIL_LOTO_POS.z - 0.56, yaw: 0 },
+            { u: 0.80, x: TAIL_LOTO_POS.x, z: TAIL_LOTO_POS.z - 0.56, yaw: 0 },
             { u: 0.94, x: 4.18, z: -1.35, yaw: -0.68 }
           ],
           t
@@ -4081,8 +4452,8 @@ export class HeadPulleyReplacementSOP {
         leadPose.armL = undefined;
         leadPose.toolR = t < 0.82 ? 'loto' : 'none';
         if (!pL.walking && t >= 0.52 && t < 0.80) {
-          leadPose.handTargetL = [TAIL_LOTO_POS.x - 0.12, 1.08, TAIL_LOTO_POS.z - 0.09];
-          leadPose.handTargetR = [TAIL_LOTO_POS.x + 0.03, 1.02, TAIL_LOTO_POS.z - 0.12];
+          leadPose.handTargetL = [TAIL_LOTO_POS.x - 0.12, 1.08, TAIL_LOTO_POS.z - 0.16];
+          leadPose.handTargetR = [TAIL_LOTO_POS.x + 0.04, 1.02, TAIL_LOTO_POS.z - 0.18];
         }
 
         const pP = evalHumanPath(

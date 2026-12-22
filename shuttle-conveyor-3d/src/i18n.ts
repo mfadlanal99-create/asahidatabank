@@ -598,9 +598,9 @@ export const PART_COPY_ID: Record<
     safetyNote: 'Hati-hati terhadap titik jepit di antara sabuk balik dan return roller.'
   },
   belt_motor: {
-    name: 'Motor Penggerak Sabuk SEW (5,5 kW)',
+    name: 'Motor Penggerak Sabuk SEW (4,0 kW)',
     summary:
-      'Geared motor SEW-Eurodrive 5,5 kW berkecepatan variabel yang terkopel langsung ke poros head pulley untuk memutar sabuk maju maupun mundur secara responsif.',
+      'Geared motor SEW-Eurodrive 4,0 kW berkecepatan variabel yang terkopel langsung ke poros head pulley untuk memutar sabuk maju maupun mundur secara responsif.',
     maintenance: [
       'Pantau arus motor, suhu rumah gearbox (maks. 85°C), dan level oli pelumas roda gigi setiap bulan.',
       'Periksa karet kopling/torque arm terhadap keausan atau kelonggaran baut.'
@@ -608,9 +608,9 @@ export const PART_COPY_ID: Record<
     safetyNote: 'Putuskan MCC breaker dan pasang gembok LOTO sebelum membuka tutup terminal motor.'
   },
   travel_motor: {
-    name: 'Motor Penggerak Shuttle SEW (2,2 kW)',
+    name: 'Motor Penggerak Shuttle SEW (1,5 kW)',
     summary:
-      'Unit geared motor SEW 2,2 kW penggerak poros roda depan yang memindahkan seluruh rangka shuttle maju-mundur di atas rel Vignoles sepanjang lintasan distribusi silo.',
+      'Unit geared motor SEW 1,5 kW penggerak poros roda depan yang memindahkan seluruh rangka shuttle maju-mundur di atas rel Vignoles sepanjang lintasan distribusi silo.',
     maintenance: [
       'Periksa fungsi rem elektromagnetik agar shuttle berhenti presisi tanpa meluncur saat diparkir.',
       'Pantau lonjakan daya motor travel yang mengindikasikan roda aus atau rel sisi dalam tergerus.'

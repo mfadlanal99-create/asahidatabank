@@ -26,6 +26,8 @@ export class StudioScene {
   >();
 
   private keyLight!: THREE.DirectionalLight;
+  private floorGrid!: THREE.GridHelper;
+  private floorRings: THREE.Mesh[] = [];
   private quality: QualityPreset = 'balanced';
   private selectedId: PartId | null = 'head_pulley';
   private pointerDownPos = { x: 0, y: 0 };
@@ -83,7 +85,7 @@ export class StudioScene {
     if (this.embedSelect) {
       this.camera.position.set(-5.1, 2.85, 5.3);
     } else {
-      this.camera.position.set(-4.85, 2.75, 5.1);
+      this.camera.position.set(-6.75, 3.65, 7.65);
     }
 
     this.renderer = new THREE.WebGLRenderer({
@@ -109,7 +111,7 @@ export class StudioScene {
     container.appendChild(this.labelRenderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(0, 0.78, 0);
+    this.controls.target.set(this.embedSelect ? 0 : 0.55, this.embedSelect ? 0.78 : 1.12, 0);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.minDistance = 0.55;
@@ -184,6 +186,7 @@ export class StudioScene {
 
     const grid = new THREE.GridHelper(18, 36, 0x26303f, 0x303b4d);
     grid.position.y = 0.002;
+    this.floorGrid = grid;
     this.scene.add(grid);
 
     if (this.embedSelect) {
@@ -193,7 +196,7 @@ export class StudioScene {
           color: 0x38bdf8,
           transparent: true,
           opacity: 0.55,
-          side: THREE.DoubleSide
+          side: THREE.FrontSide
         })
       );
       innerRing.rotation.x = -Math.PI / 2;
@@ -206,12 +209,13 @@ export class StudioScene {
           color: 0xffffff,
           transparent: true,
           opacity: 0.3,
-          side: THREE.DoubleSide
+          side: THREE.FrontSide
         })
       );
       outerRing.rotation.x = -Math.PI / 2;
       outerRing.position.y = 0.004;
       this.scene.add(outerRing);
+      this.floorRings.push(innerRing, outerRing);
 
       const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.65);
       rimLight.position.set(4.5, 2.6, -5.2);
@@ -511,6 +515,9 @@ export class StudioScene {
     }
 
     const controlsMoved = this.controls.update();
+    const aboveFloor = this.camera.position.y >= 0.02;
+    this.floorGrid.visible = aboveFloor;
+    for (const ring of this.floorRings) ring.visible = aboveFloor;
     this.renderer.render(this.scene, this.camera);
     if (this.pinsVisible && !this.embedSelect) {
       const camMoved =
