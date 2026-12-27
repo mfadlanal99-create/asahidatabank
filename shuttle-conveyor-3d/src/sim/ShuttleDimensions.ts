@@ -248,7 +248,7 @@ export class ShuttleDimensions {
       'conveyor', ['key', 'length'],
       [-3.15, 0.69, 0.575], [3.15, 0.69, 0.575],
       [-3.15, 0.025, 1.58], [3.15, 0.025, 1.58],
-      '6300', 'Total', true, [0.0, 0.025, 1.58]
+      '6300', 'Total', true, [-0.25, 0.025, 1.58]
     );
     // 4. Skirtboard Length: 4300 mm (clean overhead datum)
     this.addLinearDim(
@@ -425,7 +425,7 @@ export class ShuttleDimensions {
       'world', ['length'],
       [-2.7, 0.09, 0.74], [2.7, 0.09, 0.74],
       [-2.7, 0.025, 1.92], [2.7, 0.025, 1.92],
-      '5400', 'Rail Bay', false, [0.0, 0.025, 1.92], 'detail'
+      '5400', 'Rail Bay', false, [1.15, 0.025, 1.92], 'detail'
     );
     this.addLinearDim(
       'world', ['length'],

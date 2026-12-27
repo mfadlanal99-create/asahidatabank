@@ -67,6 +67,13 @@ export interface UiCopy {
   dimsOff: string;
   dimsTitle: string;
   dimLegend: string;
+  dimTitleBlock: {
+    docTitle: string;
+    verifiedTag: string;
+    beltLine: string;
+    gaugeLine: string;
+    driveLine: string;
+  };
   dimLevels: Record<'general' | 'detail', string>;
   dimGroups: Record<'key' | 'length' | 'width' | 'height' | 'parts' | 'all', string>;
   panelBtn: string;
@@ -128,6 +135,11 @@ export interface UiCopy {
     focusFault: string;
     selectTitle: string;
     liveDiagnosis: string;
+    impactTitle: string;
+    mttrLabel: string;
+    impactLabel: string;
+    rcaLabel: string;
+    pmLabel: string;
     badgeNominal: string;
     badgeFault: string;
     badgeTrip: string;
@@ -214,6 +226,13 @@ export const UI_COPY: Record<Lang, UiCopy> = {
     dimsOff: 'Dimensi',
     dimsTitle: 'Tampilkan/Sembunyikan Mode Dimensi SP81515010 (D)',
     dimLegend: 'SP81515010 · mm · 1:30',
+    dimTitleBlock: {
+      docTitle: 'SP81515010 · AS BUILT (Skala 1:30)',
+      verifiedTag: 'TERVERIFIKASI',
+      beltLine: 'Sabuk: EP200 × 800 mm · C-C 6.000 mm',
+      gaugeLine: 'Gauge Rel: 1.480 mm · Tinggi Total: 1.945 mm',
+      driveLine: 'Penggerak: SEW 4,0 kW / 1,5 kW · Kap. 115 m³/h'
+    },
     dimLevels: { general: 'General', detail: 'Detail' },
     dimGroups: { key: 'Utama', length: 'Panjang', width: 'Lebar', height: 'Tinggi', parts: 'Komponen', all: 'Semua' },
     panelBtn: 'Panel',
@@ -294,6 +313,11 @@ export const UI_COPY: Record<Lang, UiCopy> = {
       focusFault: 'Fokus Kerusakan',
       selectTitle: 'Pilih Simulasi Kerusakan (1 Aktif)',
       liveDiagnosis: 'Diagnosis Fisika Langsung',
+      impactTitle: 'Dampak Operasional & RCA',
+      mttrLabel: 'Estimasi MTTR',
+      impactLabel: 'Dampak Produksi',
+      rcaLabel: 'Akar Masalah (RCA)',
+      pmLabel: 'Tindakan Pencegahan',
       badgeNominal: 'NORMAL',
       badgeFault: 'GANGGUAN AKTIF',
       badgeTrip: 'PLC TRIP',
@@ -380,6 +404,13 @@ export const UI_COPY: Record<Lang, UiCopy> = {
     dimsOff: 'Dimensions',
     dimsTitle: 'Toggle SP81515010 CAD Dimension Mode (D)',
     dimLegend: 'SP81515010 · mm · 1:30',
+    dimTitleBlock: {
+      docTitle: 'SP81515010 · AS BUILT (Scale 1:30)',
+      verifiedTag: 'VERIFIED',
+      beltLine: 'Belt: EP200 × 800 mm · C-C 6,000 mm',
+      gaugeLine: 'Rail Gauge: 1,480 mm · Total Height: 1,945 mm',
+      driveLine: 'Drives: SEW 4.0 kW / 1.5 kW · Cap. 115 m³/h'
+    },
     dimLevels: { general: 'General', detail: 'Detail' },
     dimGroups: { key: 'Key', length: 'Length', width: 'Width', height: 'Height', parts: 'Parts', all: 'All' },
     panelBtn: 'Panel',
@@ -460,6 +491,11 @@ export const UI_COPY: Record<Lang, UiCopy> = {
       focusFault: 'Focus Fault',
       selectTitle: 'Select Breakdown (Exclusive — 1 Active)',
       liveDiagnosis: 'Live Physics Diagnosis',
+      impactTitle: 'Operational Impact & RCA',
+      mttrLabel: 'Est. MTTR',
+      impactLabel: 'Production Impact',
+      rcaLabel: 'Root Cause (RCA)',
+      pmLabel: 'Preventive Action',
       badgeNominal: 'NOMINAL',
       badgeFault: 'FAULT ACTIVE',
       badgeTrip: 'PLC TRIP',

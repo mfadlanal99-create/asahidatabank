@@ -1241,8 +1241,8 @@ export class ShuttleConveyorTwin {
       pos = [cx + TRC_X + 0.95, 1.18, 1.45];
     } else if (f === 'skirt_ride') {
       const dir = this.faults.skirt_ride.dir;
-      tgt = [cx - 0.25, 1.08, dir * 0.34];
-      pos = [cx - 1.65, 1.52, dir * 1.48];
+      tgt = [cx - 0.15, 1.06, dir * 0.26];
+      pos = [cx - 1.55, 1.58, -dir * 1.18];
     }
     return { pos, tgt };
   }
@@ -4144,34 +4144,32 @@ export class ShuttleConveyorTwin {
             const srDir = this.faults.skirt_ride.dir;
             const srSev = this.faults.skirt_ride.sev / 100;
             const xEnv = smoothstep(SKIRT_LEN * 0.5 + 0.55, SKIRT_LEN * 0.5 - 0.12, Math.abs(r.x));
-            const uWing = smoothstep(0.14, BELT_HALF_W, sOrig * srDir);
+            const uWing = smoothstep(0.12, BELT_HALF_W, sOrig * srDir);
             const climbFrac = smoothstep(0.15, 1.0, srSev);
             const wClimb = xEnv * uWing * climbFrac;
             if (wClimb > 1e-4) {
-              const flutter = Math.abs(this.env.beltSpeed) > 0.05 ? 0.006 * Math.sin(elapsed * 9.5 - r.x * 2.4) : 0;
-              const targetY = SKIRT_Y_TOP + 0.022 + flutter;
+              const flutter = Math.abs(this.env.beltSpeed) > 0.05 ? 0.005 * Math.sin(elapsed * 9.5 - r.x * 2.4) : 0;
+              const targetY = SKIRT_Y_TOP + 0.012 + flutter;
               const lift = Math.max(0, (targetY - yIn) * Math.pow(uWing, 0.72) * xEnv * climbFrac);
               yIn += lift;
-              yOut += lift;
-              const skirtOuterZ = SKIRT_Z_SEAL + Math.max(0, yIn - SKIRT_Y_SEAL) * Math.tan(SKIRT_ANGLE) + 0.018;
+              // Constrain rising belt wing strictly on the INNER (material-facing / front) face of the skirtboard
+              const skirtInnerZ = SKIRT_Z_SEAL + Math.max(0, yIn - SKIRT_Y_SEAL) * Math.tan(SKIRT_ANGLE) - 0.012;
               const curZInAbs = zIn * srDir;
-              if (yIn <= SKIRT_Y_TOP + 0.006) {
-                if (curZInAbs < skirtOuterZ) {
-                  const push = (skirtOuterZ - curZInAbs) * srDir;
-                  zIn += push;
-                  zOut += push;
-                }
-              } else {
-                const curlT = smoothstep(0.82, 1.0, uWing) * xEnv * climbFrac;
-                const lipTargetZ = srDir * (SKIRT_Z_TOP - 0.008);
-                const overClearZ = srDir * (SKIRT_Z_TOP + 0.018);
-                const goalZ = overClearZ * (1 - curlT) + lipTargetZ * curlT;
-                const blendZ = zIn + (goalZ - zIn) * Math.min(1, uWing * 1.15) * xEnv * climbFrac;
-                const dzShift = blendZ - zIn;
-                zIn += dzShift;
-                zOut = zIn + srDir * BELT_THICK * 0.45;
-                yOut = yIn + BELT_THICK * 0.9;
+              if (curZInAbs > skirtInnerZ) {
+                const clampBlend = smoothstep(0.0, 0.5, xEnv) * smoothstep(0.0, 0.2, climbFrac);
+                const clampedZAbs = curZInAbs + (skirtInnerZ - curZInAbs) * clampBlend;
+                zIn = srDir * clampedZAbs;
               }
+              // Offset top rubber face inward along the inner skirtboard normal so zero steel z-fighting occurs
+              const wallBlend = Math.min(1, uWing * 1.35) * xEnv * climbFrac;
+              const crestT = smoothstep(SKIRT_Y_TOP - 0.004, SKIRT_Y_TOP + 0.012, yIn);
+              const targetNz = -srDir * (Math.cos(SKIRT_ANGLE) * (1 - crestT) + 0.55 * crestT);
+              const targetNy = Math.sin(SKIRT_ANGLE) * (1 - crestT) + 0.835 * crestT;
+              const finalNz = tp.nz * (1 - wallBlend) + targetNz * wallBlend;
+              const finalNy = tp.ny * (1 - wallBlend) + targetNy * wallBlend;
+              const nLen = Math.hypot(finalNz, finalNy) || 1;
+              zOut = zIn + (finalNz / nLen) * BELT_THICK;
+              yOut = yIn + (finalNy / nLen) * BELT_THICK;
             }
           }
         } else if (r.zone === 'bottom') {
@@ -5241,7 +5239,7 @@ export class ShuttleConveyorTwin {
       sr.tempC = vAbs > 0.05 ? Math.min(128, this.env.roomTemp + 24 + srSevN * 74) : this.env.roomTemp;
       if (vAbs > 0.05 && sr.sev > 50 && Math.random() < 0.42) {
         const sx = this.conveyor.position.x + (Math.random() - 0.5) * 3.4;
-        const sz = sr.dir * SKIRT_Z_TOP;
+        const sz = sr.dir * (SKIRT_Z_TOP - 0.018);
         this.emitSmoke(sx, SKIRT_Y_TOP + 0.02, sz);
         if (Math.random() < 0.28) {
           this.emitSpark(sx, SKIRT_Y_TOP + 0.02, sz, this.env.beltSpeed * 0.35);

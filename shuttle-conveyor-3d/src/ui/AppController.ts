@@ -11,6 +11,7 @@ import {
   type PartId,
   type PartSpec
 } from '../data/partsData';
+import { FAULT_IMPACT_DATA } from '../data/faultImpactData';
 import type { PaintTheme } from '../scene/materials';
 import type { QualityPreset, StudioScene } from '../scene/StudioScene';
 import {
@@ -75,6 +76,7 @@ export class AppController {
   private dimsBtnEl!: HTMLButtonElement;
   private dimsChkEl!: HTMLInputElement;
   private dimLegendEl!: HTMLDivElement;
+  private dimTitleBlockEl!: HTMLDivElement;
   private ctrlBarEl!: HTMLElement;
   private sopDockEl!: HTMLDivElement;
   private sopStoryEl!: HTMLDivElement;
@@ -84,6 +86,7 @@ export class AppController {
 
   private lastDiagHtml = '';
   private lastDiagBadge = '';
+  private lastImpactKey = '';
 
   constructor(root: HTMLElement, conveyor: ShuttleConveyorTwin, studio: StudioScene) {
     this.root = root;
@@ -97,6 +100,8 @@ export class AppController {
     this.bindKeyboardShortcuts();
     this.renderFaultGrid();
     this.renderContextualControls();
+    this.updateDiagnosisCard();
+    this.updateImpactCard();
     this.selectPart('head_pulley', false, false);
     subscribeLang((nextLang) => {
       this.lang = nextLang;
@@ -200,6 +205,12 @@ export class AppController {
     setTxt('#btn-focus-fault', t.breakdown.focusFault);
     setTxt('#lbl-bd-select', t.breakdown.selectTitle);
     setTxt('#lbl-bd-diag', t.breakdown.liveDiagnosis);
+    setTxt('#lbl-bd-impact', t.breakdown.impactTitle);
+    setTxt('#dim-tb-doc', t.dimTitleBlock.docTitle);
+    setTxt('#dim-tb-badge', t.dimTitleBlock.verifiedTag);
+    setTxt('#dim-tb-belt', t.dimTitleBlock.beltLine);
+    setTxt('#dim-tb-gauge', t.dimTitleBlock.gaugeLine);
+    setTxt('#dim-tb-drive', t.dimTitleBlock.driveLine);
 
     setTxt('#lbl-disp-view', t.display.viewAndExplode);
     setTxt('#lbl-disp-explode', t.display.explode);
@@ -232,12 +243,14 @@ export class AppController {
 
     this.lastDiagHtml = '';
     this.lastDiagBadge = '';
+    this.lastImpactKey = '';
     this.lastSopDomKey = '';
     this.renderPartsList();
     this.renderInspector(this.selectedId ? PARTS_SPEC[this.selectedId] : null);
     this.renderFaultGrid();
     this.renderContextualControls();
     this.updateDiagnosisCard();
+    this.updateImpactCard();
     if (this.conveyor.sop.active) {
       this.renderSopDock(this.conveyor.sop.getUiSnapshot());
     }
@@ -311,29 +324,41 @@ export class AppController {
               <span id="alert-text"></span>
               <button type="button" id="btn-plc-reset" class="plc-reset-btn hidden">${t.tel.resetPlc}</button>
             </div>
+
+            <div id="dim-legend-badge" class="dim-toolbar hidden" role="toolbar" aria-label="Dimension Filter">
+              <div class="dim-toolbar-title">
+                <span class="dim-legend-dot"></span>
+                <span id="lbl-dim-legend">${t.dimLegend}</span>
+              </div>
+              <div class="dim-level-seg" role="group" aria-label="Dimension Detail Level">
+                ${(['general', 'detail'] as DimensionLevel[])
+                  .map(
+                    (l) =>
+                      `<button type="button" class="dim-lvl-btn ${l === 'general' ? 'active' : ''}" data-dim-level="${l}">${t.dimLevels[l]}</button>`
+                  )
+                  .join('')}
+              </div>
+              <div class="dim-toolbar-divider"></div>
+              <div class="dim-toolbar-seg">
+                ${(['key', 'length', 'width', 'height', 'parts', 'all'] as DimensionGroup[])
+                  .map(
+                    (g) =>
+                      `<button type="button" class="dim-grp-btn ${g === 'key' ? 'active' : ''}" data-dim-group="${g}">${t.dimGroups[g]}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
           </div>
 
-          <div id="dim-legend-badge" class="dim-toolbar hidden" role="toolbar" aria-label="Dimension Filter">
-            <div class="dim-toolbar-title">
-              <span class="dim-legend-dot"></span>
-              <span id="lbl-dim-legend">${t.dimLegend}</span>
+          <div id="dim-title-block" class="dim-title-block hidden" aria-label="SP81515010 Drawing Title Block">
+            <div class="dim-tb-head">
+              <span id="dim-tb-doc" class="dim-tb-doc">${t.dimTitleBlock.docTitle}</span>
+              <span id="dim-tb-badge" class="dim-tb-badge">${t.dimTitleBlock.verifiedTag}</span>
             </div>
-            <div class="dim-level-seg" role="group" aria-label="Dimension Detail Level">
-              ${(['general', 'detail'] as DimensionLevel[])
-                .map(
-                  (l) =>
-                    `<button type="button" class="dim-lvl-btn ${l === 'general' ? 'active' : ''}" data-dim-level="${l}">${t.dimLevels[l]}</button>`
-                )
-                .join('')}
-            </div>
-            <div class="dim-toolbar-divider"></div>
-            <div class="dim-toolbar-seg">
-              ${(['key', 'length', 'width', 'height', 'parts', 'all'] as DimensionGroup[])
-                .map(
-                  (g) =>
-                    `<button type="button" class="dim-grp-btn ${g === 'key' ? 'active' : ''}" data-dim-group="${g}">${t.dimGroups[g]}</button>`
-                )
-                .join('')}
+            <div class="dim-tb-lines">
+              <div id="dim-tb-belt" class="dim-tb-line">${t.dimTitleBlock.beltLine}</div>
+              <div id="dim-tb-gauge" class="dim-tb-line">${t.dimTitleBlock.gaugeLine}</div>
+              <div id="dim-tb-drive" class="dim-tb-line">${t.dimTitleBlock.driveLine}</div>
             </div>
           </div>
 
@@ -434,6 +459,14 @@ export class AppController {
                   <span id="diag-badge" class="diag-badge">${t.breakdown.badgeNominal}</span>
                 </div>
                 <div id="diag-metrics" style="display:flex;flex-direction:column;gap:5px"></div>
+              </div>
+
+              <div id="impact-card" class="wb-box impact-card">
+                <div class="wb-box-head">
+                  <span id="lbl-bd-impact" class="wb-box-title">${t.breakdown.impactTitle}</span>
+                  <span id="impact-risk-badge" class="risk-badge risk-low">NORMAL</span>
+                </div>
+                <div id="impact-body"></div>
               </div>
             </div>
           </div>
@@ -542,6 +575,7 @@ export class AppController {
     this.dimsBtnEl = this.root.querySelector('#btn-dims-toggle')!;
     this.dimsChkEl = this.root.querySelector('#chk-dims')!;
     this.dimLegendEl = this.root.querySelector('#dim-legend-badge')!;
+    this.dimTitleBlockEl = this.root.querySelector('#dim-title-block')!;
     this.ctrlBarEl = this.root.querySelector('#ctrl-bar')!;
     this.sopDockEl = this.root.querySelector('#sop-dock')!;
     this.sopStoryEl = this.root.querySelector('#sop-story-card')!;
@@ -831,6 +865,7 @@ export class AppController {
     if (lbl) lbl.textContent = visible ? this.t.dimsOn : this.t.dimsOff;
     this.dimsChkEl.checked = visible;
     this.dimLegendEl.classList.toggle('hidden', !visible);
+    this.dimTitleBlockEl.classList.toggle('hidden', !visible || this.sopFullscreenActive);
     if (visible) {
       this.pinsBeforeDims = this.pinsVisible;
       if (this.pinsVisible) this.setPinsVisible(false);
@@ -1173,6 +1208,7 @@ export class AppController {
         this.setWorkbenchCollapsed(false);
         this.studio.setPinsVisible(this.pinsVisible);
         this.dimLegendEl.classList.toggle('hidden', !this.dimsVisible);
+        this.dimTitleBlockEl.classList.toggle('hidden', !this.dimsVisible);
         this.studio.refreshLabels();
         window.setTimeout(() => this.studio.handleResize(), 260);
       }
@@ -1194,6 +1230,7 @@ export class AppController {
       this.setWorkbenchCollapsed(true);
       this.studio.setPinsVisible(false);
       this.dimLegendEl.classList.add('hidden');
+      this.dimTitleBlockEl.classList.add('hidden');
       window.setTimeout(() => this.studio.handleResize(), 260);
     }
 
@@ -1380,6 +1417,7 @@ export class AppController {
     this.renderFaultGrid();
     this.renderContextualControls();
     this.updateDiagnosisCard();
+    this.updateImpactCard();
   }
 
   private renderFaultGrid(): void {
@@ -1736,6 +1774,43 @@ export class AppController {
       this.lastDiagHtml = html;
       metrics.innerHTML = html;
     }
+  }
+
+  private updateImpactCard(): void {
+    const f = this.conveyor.faults.active;
+    const key = `${this.lang}|${f}`;
+    if (key === this.lastImpactKey) return;
+
+    const badge = document.getElementById('impact-risk-badge');
+    const body = document.getElementById('impact-body');
+    if (!badge || !body) return;
+
+    this.lastImpactKey = key;
+    const rec = FAULT_IMPACT_DATA[f];
+    const copy = rec[this.lang];
+    const tb = this.t.breakdown;
+
+    badge.textContent = copy.riskLabel;
+    badge.className = `risk-badge risk-${rec.risk}`;
+    body.innerHTML = `
+      <div class="impact-mttr-row">
+        <span class="impact-mttr-label">${tb.mttrLabel}</span>
+        <strong class="impact-mttr-val">${copy.mttr}</strong>
+      </div>
+      <div class="impact-rows">
+        <div class="impact-item">
+          <span class="impact-item-label">${tb.impactLabel}</span>
+          <span class="impact-item-text">${copy.impact}</span>
+        </div>
+        <div class="impact-item">
+          <span class="impact-item-label">${tb.rcaLabel}</span>
+          <span class="impact-item-text">${copy.rca}</span>
+        </div>
+        <div class="impact-item">
+          <span class="impact-item-label">${tb.pmLabel}</span>
+          <span class="impact-item-text pm">${copy.pm}</span>
+        </div>
+      </div>`;
   }
 
   private updateTelemetry(s: TelemetrySnapshot): void {
