@@ -240,6 +240,9 @@ export class AppController {
     setTxt('#lbl-env-ep', t.display.ep200Limit);
     setTxt('#val-env-ep', t.display.ep200Value);
     setTxt('#btn-reset-wear', t.display.resetWear);
+    setTxt('#lbl-hl-good', t.display.healthGood);
+    setTxt('#lbl-hl-crit', t.display.healthCritical);
+    this.updateSimClockReadout(this.conveyor.env.simHours);
 
     this.lastDiagHtml = '';
     this.lastDiagBadge = '';
@@ -363,9 +366,21 @@ export class AppController {
           </div>
 
           <div id="thermal-legend" class="thermal-legend hidden">
-            <span style="color:#dc2626">280°C</span>
+            <span style="color:#dc2626">260°C</span>
             <div class="thermal-bar"></div>
             <span style="color:#007aff">20°C</span>
+          </div>
+
+          <div id="health-legend" class="health-legend hidden">
+            <div class="hl-cap hl-cap-good">
+              <span class="hl-pct">100%</span>
+              <span id="lbl-hl-good" class="hl-lbl">${t.display.healthGood}</span>
+            </div>
+            <div class="health-bar"></div>
+            <div class="hl-cap hl-cap-crit">
+              <span id="lbl-hl-crit" class="hl-lbl">${t.display.healthCritical}</span>
+              <span class="hl-pct">0%</span>
+            </div>
           </div>
 
           <div class="ctrl-bar" id="ctrl-bar">
@@ -392,7 +407,7 @@ export class AppController {
               <div class="cb-row">
                 <button type="button" id="dock-btn-shuttle" class="dock-chip-btn">${t.dock.shuttleOff}</button>
                 <button type="button" id="dock-btn-dir" class="dock-chip-btn">${t.dock.fwd}</button>
-                <span id="sim-clock" class="clock-readout">0.0 h</span>
+                <span id="sim-clock" class="clock-readout">${this.lang === 'id' ? '0.0 jam' : '0.0 h'}</span>
               </div>
             </div>
 
@@ -757,31 +772,48 @@ export class AppController {
       vid: string,
       fmt: (v: number) => string
     ) => {
-      const el = document.getElementById(id) as HTMLInputElement;
+      const el = document.getElementById(id) as HTMLInputElement | null;
+      if (!el) return;
+      el.value = String(this.conveyor.env[key]);
+      const vElInit = document.getElementById(vid);
+      if (vElInit) vElInit.textContent = fmt(this.conveyor.env[key]);
       el.addEventListener('input', () => {
         const val = parseFloat(el.value);
         this.conveyor.env[key] = val;
         const vEl = document.getElementById(vid);
         if (vEl) vEl.textContent = fmt(val);
+        if (key === 'feedRate') {
+          const flowEl = document.getElementById('tel-flow');
+          if (flowEl) flowEl.textContent = `${val} t/h`;
+        }
+        if (key === 'roomTemp' || key === 'humidity') {
+          this.updateDewPointReadout();
+        }
+        this.refreshPartLiveStats();
+        this.updateDiagnosisCard();
       });
     };
     bindSl('sl-feed', 'feedRate', 'val-feed', (v) => `${v} t/h`);
-    bindSl('sl-cullet', 'culletRatio', 'val-cullet', (v) => `${v}% Cullet`);
+    bindSl('sl-cullet', 'culletRatio', 'val-cullet', (v) => `${v}% ${this.t.display.culletUnit}`);
     bindSl('sl-mtemp', 'matTemp', 'val-mtemp', (v) => `${v}°C`);
     bindSl('sl-rtemp', 'roomTemp', 'val-rtemp', (v) => `${v}°C`);
     bindSl('sl-moist', 'moisture', 'val-moist', (v) => `${v.toFixed(1)}%`);
     bindSl('sl-humid', 'humidity', 'val-humid', (v) => `${v}%`);
+    this.updateDewPointReadout();
 
     this.root.querySelectorAll<HTMLButtonElement>('.ts-btn').forEach((b) => {
       b.addEventListener('click', () => {
         this.conveyor.env.timeScale = parseInt(b.dataset.ts || '1', 10);
         this.root.querySelectorAll<HTMLButtonElement>('.ts-btn').forEach((x) => x.classList.toggle('active', x === b));
+        this.refreshPartLiveStats();
       });
     });
 
     this.root.querySelector('#btn-reset-wear')?.addEventListener('click', () => {
       this.conveyor.resetWear();
+      this.updateSimClockReadout(0);
       this.refreshPartLiveStats();
+      this.updateDiagnosisCard();
     });
 
     this.root.querySelector('#btn-interlock')?.addEventListener('click', (e) => {
@@ -950,6 +982,7 @@ export class AppController {
   private setRenderMode(mode: RenderMode): void {
     this.conveyor.setRenderMode(mode);
     document.getElementById('thermal-legend')?.classList.toggle('hidden', mode !== 'thermal');
+    document.getElementById('health-legend')?.classList.toggle('hidden', mode !== 'health');
     this.root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => {
       b.classList.toggle('active', b.dataset.mode === mode);
     });
@@ -1813,6 +1846,22 @@ export class AppController {
       </div>`;
   }
 
+  private updateDewPointReadout(): void {
+    const { roomTemp, humidity } = this.conveyor.env;
+    const alpha = (17.27 * roomTemp) / (237.7 + roomTemp) + Math.log(Math.max(0.01, humidity / 100));
+    const dewPt = (237.7 * alpha) / (17.27 - alpha);
+    const el = document.getElementById('env-dew');
+    if (el) el.textContent = `${dewPt.toFixed(1)}°C`;
+  }
+
+  private updateSimClockReadout(simHours: number): void {
+    if (!this.clockReadoutEl) return;
+    const hUnit = this.lang === 'id' ? 'jam' : 'h';
+    const dUnit = this.lang === 'id' ? 'hari' : 'd';
+    this.clockReadoutEl.textContent =
+      simHours < 48 ? `${simHours.toFixed(1)} ${hUnit}` : `${(simHours / 24).toFixed(1)} ${dUnit}`;
+  }
+
   private updateTelemetry(s: TelemetrySnapshot): void {
     const set = (id: string, val: string) => {
       const el = document.getElementById(id);
@@ -1831,9 +1880,7 @@ export class AppController {
     set('tel-pwr', `${s.pwrKW.toFixed(2)} kW`);
     set('tel-vib', `${s.vibRMS.toFixed(1)} mm/s`);
     set('env-dew', `${s.dewPt.toFixed(1)}°C`);
-    const hUnit = this.lang === 'id' ? 'jam' : 'h';
-    const dUnit = this.lang === 'id' ? 'hari' : 'd';
-    this.clockReadoutEl.textContent = s.simHours < 48 ? `${s.simHours.toFixed(1)} ${hUnit}` : `${(s.simHours / 24).toFixed(1)} ${dUnit}`;
+    this.updateSimClockReadout(s.simHours);
 
     const fPill = document.getElementById('tel-fault-pill');
     if (fPill) {

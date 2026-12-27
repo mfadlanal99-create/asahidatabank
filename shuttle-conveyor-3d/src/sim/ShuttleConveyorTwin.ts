@@ -177,9 +177,10 @@ const STR_Z = FRAME_W / 2 - FRAME_FLANGE_W / 2; // 0.5375 m centerline of inward
 const PB_H = 0.076; // UCP/SNL plummer block shaft centre height (76.2 mm)
 const PB_Z = STR_Z; // plummer blocks sit directly on the stepped-down 1150 mm main stringers
 
-const N_SAND = 2400;
-const N_CULLET = 800;
+const N_SAND = 2200;
+const N_CULLET = 1600;
 const N_TOTAL = N_SAND + N_CULLET;
+const MAX_ACTIVE_DEM = 2200;
 const STREAM_BELT_NX = 36;
 const STREAM_FALL_NX = 14;
 const STREAM_TOTAL_NX = STREAM_BELT_NX + STREAM_FALL_NX;
@@ -286,11 +287,46 @@ function evalTrough(sEff: number, troughAmt: number) {
 }
 
 function tempToFlir(tC: number, out: THREE.Color): void {
-  const t = Math.max(0, Math.min(1, (tC - 20) / 260));
-  if (t < 0.25) out.setRGB(0.11, 0.3 + t * 1.8, 0.85);
-  else if (t < 0.5) out.setRGB(0.05 + (t - 0.25) * 0.6, 0.75, 0.85 - (t - 0.25) * 2.6);
-  else if (t < 0.75) out.setRGB(0.2 + (t - 0.5) * 3.1, 0.85 - (t - 0.5) * 0.2, 0.15);
-  else out.setRGB(0.98, Math.max(0.15, 0.8 - (t - 0.75) * 2.8), 0.12);
+  // Deep saturated FLIR Ironbow palette tuned for ACESFilmicToneMapping (zero pastel washout):
+  // 20°C deep navy-blue -> 65°C rich cyan -> 105°C rich green -> 145°C bold gold -> 190°C vivid orange -> 245°C+ fiery red
+  if (tC <= 20) {
+    out.setRGB(0.02, 0.08, 0.55);
+  } else if (tC < 65) {
+    const f = (tC - 20) / 45;
+    out.setRGB(0.02 * (1 - f), 0.08 + f * 0.40, 0.55 + f * 0.20);
+  } else if (tC < 105) {
+    const f = (tC - 65) / 40;
+    out.setRGB(f * 0.05, 0.48 + f * 0.14, 0.75 - f * 0.57);
+  } else if (tC < 145) {
+    const f = (tC - 105) / 40;
+    out.setRGB(0.05 + f * 0.80, 0.62 + f * 0.03, 0.18 - f * 0.16);
+  } else if (tC < 190) {
+    const f = (tC - 145) / 45;
+    out.setRGB(0.85 + f * 0.07, 0.65 - f * 0.37, 0.02);
+  } else if (tC < 245) {
+    const f = (tC - 190) / 55;
+    out.setRGB(0.92 - f * 0.04, 0.28 - f * 0.24, 0.02 + f * 0.02);
+  } else {
+    out.setRGB(0.88, 0.04, 0.04);
+  }
+}
+
+function healthToColor(healthPct: number, out: THREE.Color): void {
+  // Deep saturated Health palette tuned for ACESFilmicToneMapping:
+  // 100% (0% wear) deep emerald -> 65% (35% wear) rich amber-yellow -> 35% (65% wear) vivid orange -> <=15% (>=85% wear) bold crimson
+  const h = Math.max(0, Math.min(100, healthPct));
+  if (h >= 65) {
+    const f = (100 - h) / 35;
+    out.setRGB(0.04 + f * 0.78, 0.52 + f * 0.10, 0.16 - f * 0.14);
+  } else if (h >= 35) {
+    const f = (65 - h) / 30;
+    out.setRGB(0.82 + f * 0.08, 0.62 - f * 0.32, 0.02);
+  } else if (h >= 15) {
+    const f = (35 - h) / 20;
+    out.setRGB(0.90 - f * 0.05, 0.30 - f * 0.25, 0.02 + f * 0.03);
+  } else {
+    out.setRGB(0.85, 0.05, 0.05);
+  }
 }
 
 export class ShuttleConveyorTwin {
@@ -513,7 +549,9 @@ export class ShuttleConveyorTwin {
   // VFX
   private readonly smokeMesh: THREE.InstancedMesh;
   private readonly sparkMesh: THREE.InstancedMesh;
-  private readonly smokePool = Array.from({ length: NUM_SMOKE }, () => ({ x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, life: 1, max: 1 }));
+  private readonly smokeCol = new THREE.Color(0x22272e);
+  private readonly steamCol = new THREE.Color(0xeef6ff);
+  private readonly smokePool = Array.from({ length: NUM_SMOKE }, () => ({ x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, life: 1, max: 1, steam: false }));
   private readonly sparkPool = Array.from({ length: NUM_SPARKS }, () => ({ x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, life: 1, max: 0.4 }));
   private smokeCur = 0;
   private sparkCur = 0;
@@ -534,8 +572,20 @@ export class ShuttleConveyorTwin {
     PART_IDS.forEach((id) => {
       this.partState[id] = { temp: 30, wear: 0, corrosion: 0, lifeH: PARTS_SPEC[id].life };
       this.partMeshes[id] = [];
-      this.thermalMats[id] = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.45, metalness: 0.1 });
-      this.healthMats[id] = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.45, metalness: 0.15 });
+      this.thermalMats[id] = new THREE.MeshStandardMaterial({
+        color: 0x040b38,
+        emissive: 0x05148c,
+        emissiveIntensity: 0.12,
+        roughness: 0.72,
+        metalness: 0.05
+      });
+      this.healthMats[id] = new THREE.MeshStandardMaterial({
+        color: 0x064d18,
+        emissive: 0x0a8529,
+        emissiveIntensity: 0.06,
+        roughness: 0.72,
+        metalness: 0.05
+      });
     });
 
     // Procedural Textures
@@ -769,7 +819,7 @@ export class ShuttleConveyorTwin {
       this.partState[pId].lifeH = PARTS_SPEC[pId].life;
 
       if (pId === 'tail_pulley') {
-        if (this.tailShellMesh) this.tailShellMesh.material = this.mats.tailPlain;
+        this.setTailShellRealisticMat(this.mats.tailPlain);
         if (this.faults.active === 'tail_skew') this.setBreakdown('healthy');
       } else if (pId === 'head_pulley') {
         if (this.faults.active === 'head_wear') {
@@ -903,11 +953,12 @@ export class ShuttleConveyorTwin {
     this.sandMesh.instanceColor!.needsUpdate = true;
     this.culletMesh.instanceColor!.needsUpdate = true;
     this.initDEM();
+    this.syncMaterialStreamVisuals();
 
-    // Pooled Smoke & Sparks VFX
+    // Pooled Smoke & Sparks VFX (white vertex-tinted material allows dark friction smoke + white steam vapor)
     this.smokeMesh = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(0.072, 1),
-      new THREE.MeshBasicMaterial({ color: 0x1e242b, transparent: true, opacity: 0.44, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.46, depthWrite: false }),
       NUM_SMOKE
     );
     this.sparkMesh = new THREE.InstancedMesh(
@@ -918,9 +969,13 @@ export class ShuttleConveyorTwin {
     this.dummy.position.set(0, -10, 0);
     this.dummy.scale.setScalar(0.001);
     this.dummy.updateMatrix();
-    for (let i = 0; i < NUM_SMOKE; i++) this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+    for (let i = 0; i < NUM_SMOKE; i++) {
+      this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+      this.smokeMesh.setColorAt(i, this.smokeCol);
+    }
     for (let i = 0; i < NUM_SPARKS; i++) this.sparkMesh.setMatrixAt(i, this.dummy.matrix);
     this.smokeMesh.instanceMatrix.needsUpdate = true;
+    if (this.smokeMesh.instanceColor) this.smokeMesh.instanceColor.needsUpdate = true;
     this.sparkMesh.instanceMatrix.needsUpdate = true;
     this.root.add(this.smokeMesh, this.sparkMesh);
 
@@ -967,10 +1022,61 @@ export class ShuttleConveyorTwin {
     }
   }
 
+  private setTailShellRealisticMat(mat: THREE.Material): void {
+    if (!this.tailShellMesh) return;
+    this.tailShellMesh.userData.origMat = mat;
+    if (this.renderMode === 'realistic' || this.renderMode === 'xray') {
+      this.tailShellMesh.material = mat;
+    }
+  }
+
+  private syncMaterialStreamVisuals(): void {
+    if (!this.streamMat || !this.sandMat || !this.culletMat) return;
+    const moistFrac = Math.max(0, Math.min(1, this.env.moisture / 12));
+    if (this.renderMode === 'thermal') {
+      tempToFlir(this.env.matTemp, this.streamMat.emissive);
+      this.streamMat.color.copy(this.streamMat.emissive).multiplyScalar(0.58);
+      this.streamMat.emissiveIntensity = 0.12;
+      this.streamMat.roughness = 0.72;
+      this.streamMat.metalness = 0.05;
+
+      tempToFlir(this.env.matTemp, this.sandMat.emissive);
+      this.sandMat.color.copy(this.sandMat.emissive).multiplyScalar(0.58);
+      this.sandMat.emissiveIntensity = 0.12;
+      this.sandMat.roughness = 0.72;
+      this.sandMat.metalness = 0.05;
+
+      tempToFlir(this.env.matTemp, this.culletMat.emissive);
+      this.culletMat.color.copy(this.culletMat.emissive).multiplyScalar(0.58);
+      this.culletMat.emissiveIntensity = 0.12;
+      this.culletMat.roughness = 0.72;
+      this.culletMat.metalness = 0.05;
+    } else {
+      this.streamMat.color.copy(this.wetSandDryCol).lerp(this.wetSandDarkCol, moistFrac);
+      this.streamMat.emissive.setHex(0x000000);
+      this.streamMat.emissiveIntensity = 0;
+      this.streamMat.roughness = 0.96 - moistFrac * 0.44;
+      this.streamMat.metalness = 0.01;
+
+      this.sandMat.color.copy(this.wetSandDryCol).lerp(this.wetSandDarkCol, moistFrac);
+      this.sandMat.emissive.setHex(0x000000);
+      this.sandMat.emissiveIntensity = 0;
+      this.sandMat.roughness = 0.93 - moistFrac * 0.45;
+      this.sandMat.metalness = 0.01;
+
+      this.culletMat.color.setHex(0xffffff);
+      this.culletMat.emissive.setHex(0x000000);
+      this.culletMat.emissiveIntensity = 0;
+      this.culletMat.roughness = 0.14;
+      this.culletMat.metalness = 0.14;
+    }
+  }
+
   public setSelectedPart(id: PartId | null): void {
     this.selectedPart = id;
     this.clearHighlightClones();
-    if (!id || this.renderMode === 'xray' || this.sop.active) return;
+    // Never clone/freeze thermal or health materials (or overlay pink emissive tint in diagnostic modes)
+    if (!id || this.renderMode !== 'realistic' || this.sop.active) return;
     const seen = new Map<THREE.Material, THREE.Material>();
     for (const mesh of this.partMeshes[id]) {
       const cur = mesh.material as THREE.Material;
@@ -1012,6 +1118,7 @@ export class ShuttleConveyorTwin {
     this.streamMat.opacity = xr ? 0.35 : 1;
     this.streamMat.depthWrite = !xr;
     this.streamMat.needsUpdate = true;
+    this.syncMaterialStreamVisuals();
     this.setSelectedPart(this.selectedPart);
   }
 
@@ -1050,18 +1157,18 @@ export class ShuttleConveyorTwin {
       const preWear = Math.max(72, this.faults.active === 'head_wear' ? this.faults.head_wear.sev : 72);
       this.updateHeadPulleyProfile(preWear, 'concave');
       this.updateHeadLaggingTexture(preWear, 'concave');
-      if (this.tailShellMesh) this.tailShellMesh.material = this.mats.tailPlain;
+      this.setTailShellRealisticMat(this.mats.tailPlain);
     } else if (partId === 'tail_pulley') {
-      if (this.tailShellMesh) this.tailShellMesh.material = this.wornTailMat;
+      this.setTailShellRealisticMat(this.wornTailMat);
       this.updateHeadPulleyProfile(0, 'concave');
       this.updateHeadLaggingTexture(0, 'concave');
     } else if (partId === 'belt') {
-      if (this.tailShellMesh) this.tailShellMesh.material = this.mats.tailPlain;
+      this.setTailShellRealisticMat(this.mats.tailPlain);
       this.updateHeadPulleyProfile(0, 'concave');
       this.updateHeadLaggingTexture(0, 'concave');
       this.updateBeltTexture(82, 55, this.env.moisture, 0.34, 3.6);
     } else {
-      if (this.tailShellMesh) this.tailShellMesh.material = this.mats.tailPlain;
+      this.setTailShellRealisticMat(this.mats.tailPlain);
       this.updateHeadPulleyProfile(0, 'concave');
       this.updateHeadLaggingTexture(0, 'concave');
     }
@@ -1134,7 +1241,7 @@ export class ShuttleConveyorTwin {
     this.tailAdjL.position.set(X_TAIL, Y_DRUM, -PB_Z);
     this.tailAdjR.position.set(X_TAIL, Y_DRUM, PB_Z);
     this.tailDrumPivot.position.set(X_TAIL, Y_DRUM, 0);
-    if (this.tailShellMesh) this.tailShellMesh.material = this.mats.tailPlain;
+    this.setTailShellRealisticMat(this.mats.tailPlain);
     if (this.faults.active === 'head_wear') {
       this.updateHeadPulleyProfile(this.faults.head_wear.sev, this.faults.head_wear.profile);
       this.updateHeadLaggingTexture(this.faults.head_wear.sev, this.faults.head_wear.profile);
@@ -1150,6 +1257,8 @@ export class ShuttleConveyorTwin {
   public resetWear(): void {
     this.env.simHours = 0;
     this.faults.hard_batch.gougeMM = 0;
+    this.faults.head_wear.temp = this.env.roomTemp;
+    this.faults.jam.temp = this.env.roomTemp;
     this.carrybackRollerFill = 0;
     this.carrybackFrameFill = 0;
     this.retCrustMeshes.forEach((m) => {
@@ -1163,7 +1272,17 @@ export class ShuttleConveyorTwin {
     PART_IDS.forEach((id) => {
       this.partState[id].wear = 0;
       this.partState[id].corrosion = 0;
+      this.partState[id].temp = this.env.roomTemp;
+      this.partState[id].lifeH = PARTS_SPEC[id].life;
+      tempToFlir(this.env.roomTemp, this.thermalMats[id].emissive);
+      this.thermalMats[id].color.copy(this.thermalMats[id].emissive).multiplyScalar(0.58);
+      healthToColor(100, this.healthMats[id].emissive);
+      this.healthMats[id].color.copy(this.healthMats[id].emissive).multiplyScalar(0.58);
     });
+    this.mats.frame.color.copy(this.baseFrameCol);
+    this.mats.rail.color.copy(this.baseRailCol);
+    this.lastBeltTexKey = '';
+    this.updateBeltTexture(0, this.env.roomTemp, this.env.moisture);
   }
 
   public setDimensionsVisible(visible: boolean): void {
@@ -1882,32 +2001,45 @@ export class ShuttleConveyorTwin {
       dstW.add(axle);
 
       [-RAIL_GAUGE / 2, RAIL_GAUGE / 2].forEach((zW) => {
+        const isFlanged = zW > 0; // SP81515010 section: +Z = double-flanged guide wheel; -Z (mast/motor side) = plain flangeless wheel
         const wp = new THREE.Group();
         wp.position.set(xPos, WHEEL_Y, zW);
         const ws = new THREE.Group();
         ws.rotation.x = Math.PI / 2;
-        const tread = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.068, 28), this.mats.machined);
+        const tread = new THREE.Mesh(
+          new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, isFlanged ? 0.068 : 0.084, 28),
+          this.mats.machined
+        );
         tread.castShadow = true;
         ws.add(tread);
-        // Tapered double crane-wheel flanges with beveled inner cheeks
-        [-1, 1].forEach((s) => {
-          const fl = new THREE.Mesh(
-            new THREE.CylinderGeometry(
-              s > 0 ? WHEEL_R + 0.022 : WHEEL_R + 0.016,
-              s > 0 ? WHEEL_R + 0.016 : WHEEL_R + 0.022,
-              0.014,
-              28
-            ),
-            this.mats.darkSteel
-          );
-          fl.position.y = s * 0.041;
-          fl.castShadow = true;
-          ws.add(fl);
-          // Recessed machined wheel web face
-          const web = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R - 0.014, WHEEL_R - 0.014, 0.006, 24), this.mats.castIron);
-          web.position.y = s * 0.036;
-          ws.add(web);
-        });
+        if (isFlanged) {
+          // Tapered double crane-wheel flanges with beveled inner cheeks (+Z side only)
+          [-1, 1].forEach((s) => {
+            const fl = new THREE.Mesh(
+              new THREE.CylinderGeometry(
+                s > 0 ? WHEEL_R + 0.022 : WHEEL_R + 0.016,
+                s > 0 ? WHEEL_R + 0.016 : WHEEL_R + 0.022,
+                0.014,
+                28
+              ),
+              this.mats.darkSteel
+            );
+            fl.position.y = s * 0.041;
+            fl.castShadow = true;
+            ws.add(fl);
+            // Recessed machined wheel web face
+            const web = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R - 0.014, WHEEL_R - 0.014, 0.006, 24), this.mats.castIron);
+            web.position.y = s * 0.036;
+            ws.add(web);
+          });
+        } else {
+          // Plain flangeless wheel (-Z side, SP81515010 right wheel under cable mast) — clean flat machined web faces
+          [-1, 1].forEach((s) => {
+            const web = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R - 0.014, WHEEL_R - 0.014, 0.006, 24), this.mats.castIron);
+            web.position.y = s * 0.041;
+            ws.add(web);
+          });
+        }
         const fs = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.06, 0.02), flatSpotMat);
         fs.position.set(WHEEL_R - 0.004, 0, 0);
         fs.visible = false;
@@ -2838,6 +2970,7 @@ export class ShuttleConveyorTwin {
       pile.visible = false;
       pile.castShadow = true;
       this.conveyor.add(pile);
+      this.tagPart(pile, 'frame');
       this.bottomCrustMeshes.push(pile);
     });
   }
@@ -3540,8 +3673,9 @@ export class ShuttleConveyorTwin {
 
   private getBulkDensity(): number {
     const culletFrac = Math.max(0, Math.min(1, this.env.culletRatio / 100));
-    const moistFrac = Math.max(0, Math.min(1, this.env.moisture / 25));
-    return (1460 + 220 * culletFrac) * (1 + 0.16 * moistFrac);
+    const moistFrac = Math.max(0, Math.min(1, this.env.moisture / 12));
+    // Calibrated dry glass-batch bulk density: 1.40 t/m³ (0% cullet) -> 1.72 t/m³ (70% cullet)
+    return (1400 + 457.14 * culletFrac) * (1 + 0.08 * moistFrac);
   }
 
   private computeStreamSlice(areaM2: number, lx: number, moistFrac: number, culletFrac: number): { w: number; hC: number } {
@@ -3585,7 +3719,7 @@ export class ShuttleConveyorTwin {
   private updateStreamContinuum(dt: number, elapsed: number): void {
     const cx = this.conveyor.position.x;
     const culletFrac = Math.max(0, Math.min(1, this.env.culletRatio / 100));
-    const moistFrac = Math.max(0, Math.min(1, (this.env.moisture - 0.5) / 22));
+    const moistFrac = Math.max(0, Math.min(1, this.env.moisture / 12));
     const rho = this.getBulkDensity();
     const vBelt = this.env.beltSpeed;
     const vAbs = Math.abs(vBelt);
@@ -3837,12 +3971,7 @@ export class ShuttleConveyorTwin {
       this.streamGeo.computeVertexNormals();
     }
 
-    if (this.renderMode === 'thermal') {
-      tempToFlir(this.env.matTemp, this.streamMat.color);
-    } else {
-      this.streamMat.color.copy(this.wetSandDryCol).lerp(this.wetSandDarkCol, moistFrac);
-      this.streamMat.roughness = 0.96 - moistFrac * 0.44;
-    }
+    this.syncMaterialStreamVisuals();
   }
 
   private spawnInChute(i: number, rndY = false): void {
@@ -3868,7 +3997,7 @@ export class ShuttleConveyorTwin {
 
   private initDEM(): void {
     const flowNorm = Math.max(0.08, Math.min(1, this.env.feedRate / 150));
-    const initActive = Math.round(N_TOTAL * flowNorm);
+    const initActive = Math.round(MAX_ACTIVE_DEM * flowNorm);
     const initCullet = Math.min(N_CULLET, Math.round(initActive * (this.env.culletRatio / 100)));
     const initSand = Math.min(N_SAND, initActive - initCullet);
     this.prevActiveSand = initSand;
@@ -3916,17 +4045,21 @@ export class ShuttleConveyorTwin {
     }
   }
 
-  private emitSmoke(x: number, y: number, z: number): void {
+  private emitSmoke(x: number, y: number, z: number, isSteam = false): void {
     this.smokeActive = true;
-    const s = this.smokePool[this.smokeCur++ % NUM_SMOKE];
+    const idx = this.smokeCur++ % NUM_SMOKE;
+    const s = this.smokePool[idx];
     s.x = x + (Math.random() - 0.5) * 0.08;
     s.y = y;
     s.z = z + (Math.random() - 0.5) * 0.08;
-    s.vx = (Math.random() - 0.5) * 0.16;
-    s.vy = 0.45 + Math.random() * 0.4;
-    s.vz = (Math.random() - 0.5) * 0.16;
+    s.vx = (Math.random() - 0.5) * (isSteam ? 0.12 : 0.16);
+    s.vy = (isSteam ? 0.36 : 0.45) + Math.random() * 0.35;
+    s.vz = (Math.random() - 0.5) * (isSteam ? 0.12 : 0.16);
     s.life = 0;
-    s.max = 0.85 + Math.random() * 0.6;
+    s.max = (isSteam ? 1.05 : 0.85) + Math.random() * 0.6;
+    s.steam = isSteam;
+    this.smokeMesh.setColorAt(idx, isSteam ? this.steamCol : this.smokeCol);
+    if (this.smokeMesh.instanceColor) this.smokeMesh.instanceColor.needsUpdate = true;
   }
 
   private emitSpark(x: number, y: number, z: number, dx = 0): void {
@@ -4233,7 +4366,7 @@ export class ShuttleConveyorTwin {
     this.updateStreamContinuum(dt, elapsed);
 
     const flowNorm = Math.max(0.06, Math.min(1, this.env.feedRate / 150));
-    const activeTotal = Math.round(N_TOTAL * flowNorm);
+    const activeTotal = Math.round(MAX_ACTIVE_DEM * flowNorm);
     const activeCullet = Math.min(N_CULLET, Math.round(activeTotal * (this.env.culletRatio / 100)));
     const activeSand = Math.min(N_SAND, activeTotal - activeCullet);
 
@@ -4247,23 +4380,17 @@ export class ShuttleConveyorTwin {
     this.culletMesh.count = activeCullet;
 
     // Visually darken & dampen silica sand color/roughness proportionally with moisture (or FLIR thermal tint)
-    const moistFrac = Math.max(0, Math.min(1, (this.env.moisture - 0.5) / 22));
-    if (this.renderMode === 'thermal') {
-      tempToFlir(this.env.matTemp, this.sandMat.color);
-    } else {
-      this.sandMat.color.copy(this.wetSandDryCol).lerp(this.wetSandDarkCol, moistFrac);
-      this.sandMat.roughness = 0.93 - moistFrac * 0.45;
-    }
+    this.syncMaterialStreamVisuals();
 
     const cx = this.conveyor.position.x;
     const vBeltWorld = this.env.beltSpeed + this.env.shuttleVel;
     const vBeltAbs = Math.abs(this.env.beltSpeed);
-    const muBelt = 0.68 + Math.min(0.32, this.env.moisture * 0.015);
+    const muBelt = 0.68 + Math.min(0.32, this.env.moisture * 0.025);
     const skirtWear = this.partState.skirtboard.wear;
     const tanSkirt = Math.tan(SKIRT_ANGLE);
-    // Wet carryback adhesion probability scales cleanly above the 3.0% moisture threshold
-    const stickProb =
-      this.env.moisture > 2.8 ? Math.min(0.42, ((this.env.moisture - 2.8) / 22.2) * 0.42) : 0;
+    // Wet carryback adhesion probability scales cleanly above the 3.0% moisture threshold (saturates near 10%+)
+    const excessMoistDem = this.env.moisture > 3.0 ? Math.min(1, (this.env.moisture - 3.0) / 7.0) : 0;
+    const stickProb = excessMoistDem * 0.44;
 
     const isSkew = this.faults.active === 'tail_skew';
     const dxL = isSkew ? this.faults.tail_skew.dxL * 0.001 : 0;
@@ -4764,12 +4891,12 @@ export class ShuttleConveyorTwin {
           this.tailDrumCarrier.visible = true;
           if (!this.sopRestoreApplied) {
             this.sopRestoreApplied = true;
-            this.tailShellMesh.material = this.mats.tailPlain;
+            this.setTailShellRealisticMat(this.mats.tailPlain);
           }
         } else {
           if (this.sopRestoreApplied) {
             this.sopRestoreApplied = false;
-            this.tailShellMesh.material = this.wornTailMat;
+            this.setTailShellRealisticMat(this.wornTailMat);
           }
           this.tailDrumCarrier.position.copy(sopOut.wornDrumOffset);
           this.tailDrumCarrier.visible = sopOut.wornDrumVisible;
@@ -4998,8 +5125,8 @@ export class ShuttleConveyorTwin {
 
     // Environmental multipliers coupling every slider parameter to real physics
     const culletFrac = this.env.culletRatio / 100; // 0..0.70
-    const moistFrac = Math.max(0, Math.min(1, this.env.moisture / 25)); // 0..1
-    const excessMoist = Math.max(0, this.env.moisture - 3.0) / 22.0; // > 3% carryback regime
+    const moistFrac = Math.max(0, Math.min(1, this.env.moisture / 12)); // 0..1 (saturates near 12%)
+    const excessMoist = this.env.moisture > 3.0 ? Math.min(1, (this.env.moisture - 3.0) / 7.0) : 0; // >3% sticky carryback regime
     const alpha = (17.27 * this.env.roomTemp) / (237.7 + this.env.roomTemp) + Math.log(Math.max(0.01, this.env.humidity / 100));
     const dewPt = (237.7 * alpha) / (17.27 - alpha);
     const dewProximity = Math.max(0, Math.min(1, (8 - (this.env.roomTemp - dewPt)) / 8)); // condensation risk 0..1
@@ -5079,7 +5206,7 @@ export class ShuttleConveyorTwin {
     const Te_req = (0.042 * 9.81 * loadKg + 0.025 * 9.81 * 174 + 340 + F_acc + F_sb_est + F_carryback_drag) * revDragMult;
 
     // Head Pulley Capstan Friction (coupled to BOTH lagging wear AND wet water-film lubrication)
-    const wetMuLoss = Math.max(0, (this.env.moisture - 8.0) / 17.0) * 0.085;
+    const wetMuLoss = this.env.moisture > 5.0 ? Math.min(0.09, ((this.env.moisture - 5.0) / 10.0) * 0.085) : 0;
     const heatGlazeLoss = Math.max(0, (this.env.matTemp - 115) / 65) * 0.04;
     if (this.faults.active === 'head_wear' && vDrumAbs > 0.05) {
       const wN = this.faults.head_wear.sev / 100;
@@ -5093,7 +5220,7 @@ export class ShuttleConveyorTwin {
         this.faults.head_wear.slipPct = slipFrac * 100;
         this.faults.head_wear.slipHeatW = Te_max * Math.abs(this.env.drumSpeed - this.env.beltSpeed);
         const tEq = Math.min(220, this.env.roomTemp + 15 + this.faults.head_wear.slipHeatW * 0.095);
-        this.faults.head_wear.temp += (tEq - this.faults.head_wear.temp) * Math.min(1, dt * 0.5);
+        this.faults.head_wear.temp += (tEq - this.faults.head_wear.temp) * Math.min(1, dt * 1.8);
         this.faults.head_wear.rcAlarm = this.faults.head_wear.slipPct > 15;
         if (Math.random() < 0.48)
           this.emitSmoke(this.conveyor.position.x + X_HEAD, Y_DRUM + DRUM_R + 0.02, (Math.random() - 0.5) * 0.5);
@@ -5102,7 +5229,7 @@ export class ShuttleConveyorTwin {
         this.faults.head_wear.slipPct = 0;
         this.faults.head_wear.slipHeatW = 0;
         this.faults.head_wear.rcAlarm = false;
-        this.faults.head_wear.temp += (this.env.roomTemp + 12 - this.faults.head_wear.temp) * Math.min(1, dt * 0.5);
+        this.faults.head_wear.temp += (this.env.roomTemp + 12 - this.faults.head_wear.temp) * Math.min(1, dt * 1.8);
       }
     } else if (vDrumAbs > 0.05) {
       // Even healthy head pulley experiences wet-film micro-slip if moisture & feed load exceed capstan grip!
@@ -5120,14 +5247,14 @@ export class ShuttleConveyorTwin {
         this.faults.head_wear.slipHeatW = 0;
       }
       this.faults.head_wear.rcAlarm = false;
-      this.faults.head_wear.temp += (this.env.roomTemp + 8 + this.faults.head_wear.slipHeatW * 0.08 - this.faults.head_wear.temp) * Math.min(1, dt * 0.6);
+      this.faults.head_wear.temp += (this.env.roomTemp + 8 + this.faults.head_wear.slipHeatW * 0.08 - this.faults.head_wear.temp) * Math.min(1, dt * 1.8);
     } else {
       this.env.beltSpeed = 0;
       this.faults.head_wear.mu = 0.38;
       this.faults.head_wear.slipPct = 0;
       this.faults.head_wear.slipHeatW = 0;
       this.faults.head_wear.rcAlarm = false;
-      this.faults.head_wear.temp += (this.env.roomTemp - this.faults.head_wear.temp) * Math.min(1, dt * 0.6);
+      this.faults.head_wear.temp += (this.env.roomTemp - this.faults.head_wear.temp) * Math.min(1, dt * 1.8);
     }
     this.rcLedMat.color.setHex(this.faults.head_wear.rcAlarm ? 0xef4444 : 0x22c55e);
     this.rcLedMat.emissive.setHex(this.faults.head_wear.rcAlarm && Math.sin(elapsed * 14) > 0 ? 0xef4444 : 0x052e16);
@@ -5144,7 +5271,7 @@ export class ShuttleConveyorTwin {
       this.faults.jam.heatW = Fjam * vAbs;
       this.faults.jam.flatMM = 2.0 + sevN * 8.5;
       const tEq = Math.min(285, this.env.roomTemp + this.faults.jam.heatW * 0.38);
-      this.faults.jam.temp += (tEq - this.faults.jam.temp) * Math.min(1, dt * 0.5);
+      this.faults.jam.temp += (tEq - this.faults.jam.temp) * Math.min(1, dt * 1.8);
       const jr = this.carryRollers[this.faults.jam.st][this.faults.jam.rol];
       if (this.faults.jam.temp > 90 && Math.random() < 0.6) {
         this.emitSmoke(this.conveyor.position.x + jr.localPos.x, jr.localPos.y + CARRY_R, jr.localPos.z);
@@ -5156,7 +5283,7 @@ export class ShuttleConveyorTwin {
       this.faults.jam.dragN = 0;
       this.faults.jam.heatW = 0;
       this.faults.jam.flatMM = this.faults.active === 'jam' ? 2.0 + (this.faults.jam.sev / 100) * 8.5 : 0;
-      this.faults.jam.temp += (this.env.roomTemp - this.faults.jam.temp) * Math.min(1, dt * 0.65);
+      this.faults.jam.temp += (this.env.roomTemp - this.faults.jam.temp) * Math.min(1, dt * 1.8);
     }
     for (let s = 0; s < 9; s++) {
       for (let r = 0; r < 3; r++) {
@@ -5373,9 +5500,17 @@ export class ShuttleConveyorTwin {
     const rF = vAbs / 1.25;
     const deltaMatT = Math.max(0, this.env.matTemp - this.env.roomTemp);
 
-    // Subtle thermal steam vapor if hot batch (> 110°C) meets wet moisture (> 3%)
-    if (vAbs > 0.05 && this.env.matTemp > 110 && this.env.moisture > 3.5 && Math.random() < 0.18) {
-      this.emitSmoke(this.conveyor.position.x + (Math.random() - 0.5) * 1.4, Y_BELT_TOP + 0.08, (Math.random() - 0.5) * 0.3);
+    // White thermal steam vapor when hot batch (> 105°C) meets wet moisture (> 3.0%)
+    if (this.env.matTemp > 105 && this.env.moisture > 3.0) {
+      const steamRate = Math.min(0.45, 0.08 + ((this.env.matTemp - 105) / 75) * excessMoist * 0.38);
+      if (Math.random() < steamRate) {
+        this.emitSmoke(
+          this.conveyor.position.x + (Math.random() - 0.5) * 1.8,
+          Y_BELT_TOP + 0.08,
+          (Math.random() - 0.5) * 0.34,
+          true
+        );
+      }
     }
 
     PART_IDS.forEach((id) => {
@@ -5385,7 +5520,7 @@ export class ShuttleConveyorTwin {
       let wearMult = 1.0;
 
       if (id === 'belt') {
-        // Belt conducts batch heat proportionally to feed load, cooling slightly at higher belt speed, heated by faults
+        // Belt conducts batch heat proportionally to feed load, heated by active friction faults
         tT =
           this.env.roomTemp +
           deltaMatT * (0.32 + 0.62 * Math.min(1.25, fF)) +
@@ -5395,7 +5530,8 @@ export class ShuttleConveyorTwin {
           (this.faults.head_wear.slipPct > 5 ? 32 : 0) -
           moistFrac * 6;
         const thermalOver = Math.max(0, st.temp - sp.maxTemp);
-        const arrheniusMult = thermalOver > 0 ? 1 + (thermalOver / 15) * 2.5 : 1;
+        // True Arrhenius exponential degradation (doubling rate per 15°C above EP200 110°C rating)
+        const arrheniusMult = thermalOver > 0 ? Math.pow(2, thermalOver / 15) : 1;
         wearMult =
           (1 + culletFrac * 1.45) *
           arrheniusMult *
@@ -5453,7 +5589,8 @@ export class ShuttleConveyorTwin {
         wearMult = this.env.isShuttling ? 0.8 + (this.faults.active === 'rail' ? 4.0 : 0) : 0.1;
       }
 
-      st.temp += (tT - st.temp) * Math.min(1, dt * 1.4);
+      // Responsive thermal convergence so slider/fault temperature changes appear immediately on FLIR view
+      st.temp += (tT - st.temp) * Math.min(1, dt * 2.8);
       st.wear = Math.min(100, st.wear + 0.005 * (0.25 + fF * (0.25 + 0.75 * rF)) * wearMult * simDtH);
 
       if (sp.corr) {
@@ -5466,12 +5603,72 @@ export class ShuttleConveyorTwin {
       }
       const deg = Math.min(99.9, Math.max(st.wear, st.corrosion * 0.85));
       st.lifeH = Math.max(0, Math.round(sp.life * (1 - deg / 100)));
-      tempToFlir(st.temp, this.thermalMats[id].color);
-      this.healthMats[id].color.setRGB(
-        deg < 50 ? 0.13 + (deg / 50) * 0.8 : 0.95,
-        deg < 50 ? 0.77 : 0.77 - ((deg - 50) / 50) * 0.65,
-        0.15
-      );
+
+      // Live active-fault & environmental stress penalty so Health mode immediately flags at-risk subsystems
+      let liveFaultPenalty = 0;
+      const af = this.faults.active;
+      if (af === 'jam') {
+        const s = this.faults.jam.sev;
+        if (id === 'carry_idlers') liveFaultPenalty = 38 + s * 0.54;
+        else if (id === 'belt') liveFaultPenalty = 24 + s * 0.34;
+        else if (id === 'belt_motor') liveFaultPenalty = 14 + s * 0.20;
+      } else if (af === 'head_wear') {
+        const s = this.faults.head_wear.sev;
+        if (id === 'head_pulley') liveFaultPenalty = 34 + s * 0.58;
+        else if (id === 'belt') liveFaultPenalty = 18 + Math.min(55, this.faults.head_wear.slipPct * 1.1);
+      } else if (af === 'skirt_ride') {
+        const s = this.faults.skirt_ride.sev;
+        if (id === 'skirtboard' || id === 'belt') liveFaultPenalty = 34 + s * 0.58;
+        else if (id === 'guides_trc') liveFaultPenalty = 22 + s * 0.35;
+      } else if (af === 'hard_batch') {
+        const s = this.faults.hard_batch.sev;
+        if (id === 'belt' || id === 'frame') liveFaultPenalty = (hb.contacting ? 36 : 20) + s * 0.52;
+      } else if (af === 'wheel') {
+        const s = this.faults.wheel.sev;
+        if (id === 'wheels') liveFaultPenalty = 34 + s * 0.58;
+        else if (id === 'travel_motor' || id === 'rails') liveFaultPenalty = 16 + s * 0.28;
+      } else if (af === 'rail') {
+        const s = this.faults.rail.sev;
+        if (id === 'rails') liveFaultPenalty = 34 + s * 0.58;
+        else if (id === 'wheels' || id === 'travel_motor') liveFaultPenalty = 20 + s * 0.32;
+      } else if (af === 'ret') {
+        if (id === 'return_rollers') liveFaultPenalty = 88;
+        else if (id === 'belt' || id === 'frame') liveFaultPenalty = this.faults.ret.rubbing ? 78 : 44;
+      } else if (af === 'tail_skew') {
+        const yawAbs = Math.abs(this.faults.tail_skew.yawDeg);
+        if (id === 'tail_pulley') liveFaultPenalty = 32 + Math.min(60, yawAbs * 22);
+        else if (id === 'belt' || id === 'guides_trc') liveFaultPenalty = 20 + Math.min(62, maxTrcDeg * 2.4);
+      } else if (af === 'mis') {
+        if (id === 'belt' || id === 'guides_trc') liveFaultPenalty = 32 + Math.min(58, maxTrcDeg * 2.2);
+        else if (id === 'skirtboard') liveFaultPenalty = absShiftMM > 50 ? 52 : 24;
+      } else if (af === 'guide') {
+        if (id === 'guides_trc') liveFaultPenalty = 88;
+        else if (id === 'belt') liveFaultPenalty = 42 + Math.min(45, this.faults.guide.snakeMM * 0.55);
+      }
+
+      // Live environmental stress penalties even when no discrete fault is active
+      if (id === 'belt' && st.temp > sp.maxTemp) {
+        liveFaultPenalty = Math.max(liveFaultPenalty, Math.min(82, (st.temp - sp.maxTemp) * 1.55));
+      }
+      if (id === 'return_rollers' && this.carrybackRollerFill > 0.15) {
+        liveFaultPenalty = Math.max(liveFaultPenalty, this.carrybackRollerFill * 52);
+      }
+      if (id === 'frame' && this.carrybackFrameFill > 0.15) {
+        liveFaultPenalty = Math.max(liveFaultPenalty, this.carrybackFrameFill * 38);
+      }
+      if (id === 'belt_motor' && pwrKW > 3.4) {
+        liveFaultPenalty = Math.max(liveFaultPenalty, Math.min(72, (pwrKW - 3.4) * 60));
+      }
+      if (sp.corr && dewProximity > 0.72) {
+        liveFaultPenalty = Math.max(liveFaultPenalty, (dewProximity - 0.72) * 110);
+      }
+
+      tempToFlir(st.temp, this.thermalMats[id].emissive);
+      this.thermalMats[id].color.copy(this.thermalMats[id].emissive).multiplyScalar(0.58);
+
+      const visualDeg = Math.min(99.9, Math.max(deg, liveFaultPenalty));
+      healthToColor(100 - visualDeg, this.healthMats[id].emissive);
+      this.healthMats[id].color.copy(this.healthMats[id].emissive).multiplyScalar(0.58);
     });
 
     this.mats.frame.color.copy(this.baseFrameCol).lerp(this.rustCol, (this.partState.frame.corrosion / 100) * 0.7);

@@ -645,13 +645,17 @@ export class HeadPulleyReplacementSOP {
         axle.rotation.x = Math.PI / 2;
         g.add(axle);
         [-0.44, 0.44].forEach((wz) => {
-          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.055, 20), steelMat);
+          const isFlanged = wz > 0; // +Z double-flanged guide wheel; -Z plain flangeless wheel (SP81515010)
+          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, isFlanged ? 0.055 : 0.072, 20), steelMat);
           w.rotation.x = Math.PI / 2;
           w.position.z = wz;
-          const fl = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.018, 20), darkMat);
-          fl.rotation.x = Math.PI / 2;
-          fl.position.z = wz;
-          g.add(w, fl);
+          g.add(w);
+          if (isFlanged) {
+            const fl = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.018, 20), darkMat);
+            fl.rotation.x = Math.PI / 2;
+            fl.position.z = wz;
+            g.add(fl);
+          }
         });
       } else if (kind === 'rail_seg') {
         const bar = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.09, 0.06), steelMat);

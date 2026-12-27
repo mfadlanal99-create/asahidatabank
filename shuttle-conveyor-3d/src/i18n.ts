@@ -175,6 +175,8 @@ export interface UiCopy {
     ep200Limit: string;
     ep200Value: string;
     resetWear: string;
+    healthGood: string;
+    healthCritical: string;
   };
   sop: {
     stagedBadge: string;
@@ -353,7 +355,9 @@ export const UI_COPY: Record<Lang, UiCopy> = {
       carrybackValue: '> 3,0% Kelembapan',
       ep200Limit: 'Batas Termal Sabuk EP200',
       ep200Value: 'Maks. 110°C',
-      resetWear: 'Atur Ulang Keausan & Jam Kerja'
+      resetWear: 'Atur Ulang Keausan & Jam Kerja',
+      healthGood: 'Baik',
+      healthCritical: 'Kritis'
     },
     sop: {
       stagedBadge: 'SIAGA · TIM 2 TEKNISI',
@@ -531,7 +535,9 @@ export const UI_COPY: Record<Lang, UiCopy> = {
       carrybackValue: '> 3.0% Moisture',
       ep200Limit: 'EP200 Thermal Limit',
       ep200Value: '110°C Max',
-      resetWear: 'Reset Cumulative Wear & Clock'
+      resetWear: 'Reset Cumulative Wear & Clock',
+      healthGood: 'Good',
+      healthCritical: 'Critical'
     },
     sop: {
       stagedBadge: 'STAGED · 2-PERSON CREW',

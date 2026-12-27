@@ -713,7 +713,8 @@ body.wb-collapsed .stage-zone {
   cursor: pointer;
 }
 
-.thermal-legend {
+.thermal-legend,
+.health-legend {
   position: absolute;
   right: 14px;
   top: 50%;
@@ -725,6 +726,7 @@ body.wb-collapsed .stage-zone {
   padding: 10px 8px;
   background: var(--wb-bg);
   backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid var(--glass-rim);
   border-radius: 999px;
   box-shadow: 0 10px 26px rgba(15, 23, 42, 0.08);
@@ -734,6 +736,13 @@ body.wb-collapsed .stage-zone {
   color: var(--ink);
   pointer-events: auto;
   z-index: 4;
+}
+
+.thermal-legend.hidden,
+.health-legend.hidden,
+body.sop-fullscreen .thermal-legend,
+body.sop-fullscreen .health-legend {
+  display: none !important;
 }
 
 .thermal-bar {
@@ -749,6 +758,48 @@ body.wb-collapsed .stage-zone {
     #ef4444 86%,
     #ffffff 100%
   );
+}
+
+.health-bar {
+  width: 10px;
+  height: 150px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to top,
+    #dc2626 0%,
+    #f97316 35%,
+    #facc15 68%,
+    #22c55e 100%
+  );
+}
+
+.hl-cap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.hl-cap-good {
+  color: #16a34a;
+}
+
+.hl-cap-crit {
+  color: #dc2626;
+}
+
+.hl-pct {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.hl-lbl {
+  font-family: var(--font-sans);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .ctrl-bar {
