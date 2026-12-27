@@ -18,6 +18,7 @@ import {
   getSopSteps,
   type SopUiSnapshot
 } from '../sim/HeadPulleyReplacementSOP';
+import type { DimensionGroup, DimensionLevel } from '../sim/ShuttleDimensions';
 import {
   FAULT_COPY_ID,
   getLang,
@@ -53,6 +54,10 @@ export class AppController {
   private activePresetId: CameraPresetId | null = 'iso';
   private searchTerm = '';
   private pinsVisible = true;
+  private dimsVisible = false;
+  private dimGroup: DimensionGroup = 'key';
+  private dimLevel: DimensionLevel = 'general';
+  private pinsBeforeDims = true;
   private wbCollapsed = false;
   private detailOpen = false;
 
@@ -67,6 +72,9 @@ export class AppController {
   private clockReadoutEl!: HTMLElement;
   private pinsBtnEl!: HTMLButtonElement;
   private pinsChkEl!: HTMLInputElement;
+  private dimsBtnEl!: HTMLButtonElement;
+  private dimsChkEl!: HTMLInputElement;
+  private dimLegendEl!: HTMLDivElement;
   private ctrlBarEl!: HTMLElement;
   private sopDockEl!: HTMLDivElement;
   private sopStoryEl!: HTMLDivElement;
@@ -140,6 +148,17 @@ export class AppController {
 
     this.pinsBtnEl.title = t.pinsTitle;
     setTxt('#lbl-pins-btn', this.pinsVisible ? t.pinsOn : t.pinsOff);
+    this.dimsBtnEl.title = t.dimsTitle;
+    setTxt('#lbl-dims-btn', this.dimsVisible ? t.dimsOn : t.dimsOff);
+    setTxt('#lbl-dim-legend', t.dimLegend);
+    this.root.querySelectorAll<HTMLButtonElement>('[data-dim-level]').forEach((b) => {
+      const l = b.dataset.dimLevel as DimensionLevel;
+      if (t.dimLevels[l]) b.textContent = t.dimLevels[l];
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-dim-group]').forEach((b) => {
+      const g = b.dataset.dimGroup as DimensionGroup;
+      if (t.dimGroups[g]) b.textContent = t.dimGroups[g];
+    });
     const panelBtn = this.root.querySelector('#btn-wb-expand') as HTMLButtonElement | null;
     if (panelBtn) {
       panelBtn.title = t.panelTitle;
@@ -194,6 +213,7 @@ export class AppController {
     setTxt('#opt-q-bal', t.display.shadowBalanced);
     setTxt('#opt-q-high', t.display.shadowHigh);
     setTxt('#lbl-disp-pins', t.display.showPins);
+    setTxt('#lbl-disp-dims', t.display.showDims);
     setTxt('#lbl-disp-env', t.display.processEnv);
     setTxt('#lbl-sl-feed', t.display.feedRate);
     setTxt('#lbl-sl-cullet', t.display.culletRatio);
@@ -262,6 +282,9 @@ export class AppController {
               <button type="button" class="lang-btn ${this.lang === 'id' ? 'active' : ''}" data-lang="id">ID</button>
               <button type="button" class="lang-btn ${this.lang === 'en' ? 'active' : ''}" data-lang="en">EN</button>
             </div>
+            <button type="button" class="ab-btn" id="btn-dims-toggle" title="${t.dimsTitle}">
+              <span class="ab-btn-dim-dot"></span><span id="lbl-dims-btn">${t.dimsOff}</span>
+            </button>
             <button type="button" class="ab-btn active" id="btn-pins-toggle" title="${t.pinsTitle}">
               <span class="ab-btn-pin-dot"></span><span id="lbl-pins-btn">${t.pinsOn}</span>
             </button>
@@ -287,6 +310,30 @@ export class AppController {
               <span class="alert-dot"></span>
               <span id="alert-text"></span>
               <button type="button" id="btn-plc-reset" class="plc-reset-btn hidden">${t.tel.resetPlc}</button>
+            </div>
+          </div>
+
+          <div id="dim-legend-badge" class="dim-toolbar hidden" role="toolbar" aria-label="Dimension Filter">
+            <div class="dim-toolbar-title">
+              <span class="dim-legend-dot"></span>
+              <span id="lbl-dim-legend">${t.dimLegend}</span>
+            </div>
+            <div class="dim-level-seg" role="group" aria-label="Dimension Detail Level">
+              ${(['general', 'detail'] as DimensionLevel[])
+                .map(
+                  (l) =>
+                    `<button type="button" class="dim-lvl-btn ${l === 'general' ? 'active' : ''}" data-dim-level="${l}">${t.dimLevels[l]}</button>`
+                )
+                .join('')}
+            </div>
+            <div class="dim-toolbar-divider"></div>
+            <div class="dim-toolbar-seg">
+              ${(['key', 'length', 'width', 'height', 'parts', 'all'] as DimensionGroup[])
+                .map(
+                  (g) =>
+                    `<button type="button" class="dim-grp-btn ${g === 'key' ? 'active' : ''}" data-dim-group="${g}">${t.dimGroups[g]}</button>`
+                )
+                .join('')}
             </div>
           </div>
 
@@ -427,6 +474,7 @@ export class AppController {
                   </select>
                 </label>
                 <label class="chk-row"><input type="checkbox" id="chk-pins" checked /><span id="lbl-disp-pins">${t.display.showPins}</span></label>
+                <label class="chk-row"><input type="checkbox" id="chk-dims" /><span id="lbl-disp-dims">${t.display.showDims}</span></label>
               </div>
 
               <div class="opt-group">
@@ -491,6 +539,9 @@ export class AppController {
     this.clockReadoutEl = this.root.querySelector('#sim-clock')!;
     this.pinsBtnEl = this.root.querySelector('#btn-pins-toggle')!;
     this.pinsChkEl = this.root.querySelector('#chk-pins')!;
+    this.dimsBtnEl = this.root.querySelector('#btn-dims-toggle')!;
+    this.dimsChkEl = this.root.querySelector('#chk-dims')!;
+    this.dimLegendEl = this.root.querySelector('#dim-legend-badge')!;
     this.ctrlBarEl = this.root.querySelector('#ctrl-bar')!;
     this.sopDockEl = this.root.querySelector('#sop-dock')!;
     this.sopStoryEl = this.root.querySelector('#sop-story-card')!;
@@ -601,6 +652,18 @@ export class AppController {
 
     this.pinsBtnEl.addEventListener('click', () => this.setPinsVisible(!this.pinsVisible));
     this.pinsChkEl.addEventListener('change', () => this.setPinsVisible(this.pinsChkEl.checked));
+    this.dimsBtnEl.addEventListener('click', () => this.setDimensionsVisible(!this.dimsVisible));
+    this.dimsChkEl.addEventListener('change', () => this.setDimensionsVisible(this.dimsChkEl.checked));
+    this.root.querySelectorAll<HTMLButtonElement>('[data-dim-level]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setDimensionLevel(btn.dataset.dimLevel as DimensionLevel);
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-dim-group]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setDimensionGroup(btn.dataset.dimGroup as DimensionGroup);
+      });
+    });
 
     this.root.querySelector('#btn-wb-expand')?.addEventListener('click', () => {
       this.setWorkbenchCollapsed(!this.wbCollapsed);
@@ -721,6 +784,8 @@ export class AppController {
         this.syncRunButtons();
       } else if (e.key.toLowerCase() === 'p') {
         this.setPinsVisible(!this.pinsVisible);
+      } else if (e.key.toLowerCase() === 'd') {
+        this.setDimensionsVisible(!this.dimsVisible);
       } else if (e.key.toLowerCase() === 's') {
         this.conveyor.env.isShuttling = !this.conveyor.env.isShuttling;
         this.syncShuttleButtons();
@@ -756,6 +821,44 @@ export class AppController {
     if (lbl) lbl.textContent = visible ? this.t.pinsOn : this.t.pinsOff;
     this.pinsChkEl.checked = visible;
     this.studio.setPinsVisible(visible);
+  }
+
+  private setDimensionsVisible(visible: boolean): void {
+    if (visible === this.dimsVisible) return;
+    this.dimsVisible = visible;
+    this.dimsBtnEl.classList.toggle('active', visible);
+    const lbl = this.root.querySelector('#lbl-dims-btn');
+    if (lbl) lbl.textContent = visible ? this.t.dimsOn : this.t.dimsOff;
+    this.dimsChkEl.checked = visible;
+    this.dimLegendEl.classList.toggle('hidden', !visible);
+    if (visible) {
+      this.pinsBeforeDims = this.pinsVisible;
+      if (this.pinsVisible) this.setPinsVisible(false);
+    } else if (this.pinsBeforeDims) {
+      this.setPinsVisible(true);
+    }
+    this.conveyor.setDimensionLevel(this.dimLevel);
+    this.conveyor.setDimensionGroup(this.dimGroup);
+    this.conveyor.setDimensionsVisible(visible);
+    this.studio.refreshLabels();
+  }
+
+  private setDimensionLevel(level: DimensionLevel): void {
+    this.dimLevel = level;
+    this.root.querySelectorAll<HTMLButtonElement>('[data-dim-level]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.dimLevel === level);
+    });
+    this.conveyor.setDimensionLevel(level);
+    this.studio.refreshLabels();
+  }
+
+  private setDimensionGroup(group: DimensionGroup): void {
+    this.dimGroup = group;
+    this.root.querySelectorAll<HTMLButtonElement>('[data-dim-group]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.dimGroup === group);
+    });
+    this.conveyor.setDimensionGroup(group);
+    this.studio.refreshLabels();
   }
 
   private setWorkbenchCollapsed(collapsed: boolean): void {
@@ -1069,6 +1172,8 @@ export class AppController {
         document.body.classList.remove('sop-fullscreen');
         this.setWorkbenchCollapsed(false);
         this.studio.setPinsVisible(this.pinsVisible);
+        this.dimLegendEl.classList.toggle('hidden', !this.dimsVisible);
+        this.studio.refreshLabels();
         window.setTimeout(() => this.studio.handleResize(), 260);
       }
       this.ctrlBarEl.classList.remove('hidden');
@@ -1088,6 +1193,7 @@ export class AppController {
       document.body.classList.add('sop-fullscreen');
       this.setWorkbenchCollapsed(true);
       this.studio.setPinsVisible(false);
+      this.dimLegendEl.classList.add('hidden');
       window.setTimeout(() => this.studio.handleResize(), 260);
     }
 
@@ -1444,6 +1550,33 @@ export class AppController {
         faults.mis.sev = parseInt((e.target as HTMLInputElement).value, 10);
         document.getElementById('ctrl-mis-v')!.textContent = `${faults.mis.sev}%`;
       };
+    } else if (f === 'skirt_ride') {
+      box.innerHTML = `
+        <div class="wb-box-title" style="color:var(--accent)">${isId ? 'Sabuk Naik ke Skirtboard' : 'Belt Climbing Skirtboard'}</div>
+        <div class="grid-2">
+          <button type="button" id="ctrl-sr-l" class="tac-btn ${faults.skirt_ride.dir < 0 ? 'active' : ''}">${isId ? 'Sisi Kiri (-Z)' : 'Left Side (-Z)'}</button>
+          <button type="button" id="ctrl-sr-r" class="tac-btn ${faults.skirt_ride.dir > 0 ? 'active' : ''}">${isId ? 'Sisi Kanan (+Z)' : 'Right Side (+Z)'}</button>
+        </div>
+        <div class="wb-slider-block">
+          <div class="wb-slider-head"><span>${isId ? 'Tingkat Kenaikan' : 'Climb Severity'}</span><strong id="ctrl-sr-v" class="mono">${faults.skirt_ride.sev}%</strong></div>
+          <input id="ctrl-sr-sl" type="range" min="20" max="100" step="5" value="${faults.skirt_ride.sev}" />
+        </div>`;
+      (document.getElementById('ctrl-sr-l') as HTMLButtonElement).onclick = () => {
+        faults.skirt_ride.dir = -1;
+        this.renderContextualControls();
+        const pose = this.conveyor.getFaultCameraPose();
+        this.studio.flyTo(pose.pos, pose.tgt);
+      };
+      (document.getElementById('ctrl-sr-r') as HTMLButtonElement).onclick = () => {
+        faults.skirt_ride.dir = 1;
+        this.renderContextualControls();
+        const pose = this.conveyor.getFaultCameraPose();
+        this.studio.flyTo(pose.pos, pose.tgt);
+      };
+      (document.getElementById('ctrl-sr-sl') as HTMLInputElement).oninput = (e) => {
+        faults.skirt_ride.sev = parseInt((e.target as HTMLInputElement).value, 10);
+        document.getElementById('ctrl-sr-v')!.textContent = `${faults.skirt_ride.sev}%`;
+      };
     } else if (f === 'wheel') {
       box.innerHTML = `
         <div class="wb-box-title" style="color:var(--warn)">${isId ? 'Roda Rel Aus (Ø240)' : 'Worn Rail Wheel (Ø240)'}</div>
@@ -1570,6 +1703,13 @@ export class AppController {
         <div class="diag-row"><span style="color:var(--ink-muted)">${isId ? 'Pergeseran Sabuk' : 'Arc Shift'}</span><strong style="color:var(--accent)">${(faults.sShiftMid * 1000).toFixed(0)} mm</strong></div>
         <div class="diag-row"><span style="color:var(--ink-muted)">${isId ? 'Sakelar TRC' : 'TRC Switch'}</span><span>${faults.mis.trcDeg.toFixed(1)}°</span></div>
         <div class="diag-row"><span style="color:var(--ink-muted)">${isId ? 'Gesekan Tepi' : 'Edge Rub Drag'}</span><span style="color:var(--accent)">+${faults.mis.edgeN.toFixed(0)} N</span></div>`;
+    } else if (f === 'skirt_ride') {
+      const sr = faults.skirt_ride;
+      html = `
+        <div class="diag-row"><span style="color:var(--ink-muted)">${isId ? 'Ketinggian Naik' : 'Climb Height'}</span><strong style="color:var(--accent)">+${sr.climbMM} mm</strong></div>
+        <div class="diag-row"><span style="color:var(--ink-muted)">${isId ? 'Gesekan Tepi Skirt' : 'Skirt Rub Drag'}</span><strong style="color:var(--accent)">+${sr.dragN.toFixed(0)} N</strong></div>
+        <div class="diag-row"><span style="color:var(--ink-muted)">${isId ? 'Tumpahan Material' : 'Edge Spillage'}</span><span>${sr.spillTph.toFixed(1)} t/h</span></div>
+        <div class="diag-row"><span style="color:var(--ink-muted)">${isId ? 'Sakelar TRC' : 'TRC Switch'}</span><span>${faults.mis.trcDeg.toFixed(1)}°</span></div>`;
     } else if (f === 'wheel') {
       html = `
         <div class="diag-row"><span style="color:var(--ink-muted)">${isId ? 'Frekuensi Tumbukan' : 'Impact Freq'}</span><strong>${faults.wheel.freqHz.toFixed(2)} Hz</strong></div>

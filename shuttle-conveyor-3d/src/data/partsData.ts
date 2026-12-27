@@ -397,6 +397,7 @@ export type FaultId =
   | 'tail_skew'
   | 'head_wear'
   | 'mis'
+  | 'skirt_ride'
   | 'wheel'
   | 'rail'
   | 'ret'
@@ -415,6 +416,7 @@ export const FAULT_META: FaultMeta[] = [
   { id: 'tail_skew', label: 'Tail Pulley Misalignment', sub: 'Take-up adjuster skew' },
   { id: 'head_wear', label: 'Worn Head Pulley (Crowned)', sub: 'Lagging wear + capstan slip' },
   { id: 'mis', label: 'Belt Misalignment', sub: 'General tracking drift' },
+  { id: 'skirt_ride', label: 'Belt Climbing Skirtboard', sub: 'Severe misalignment · edge rides up skirt' },
   { id: 'wheel', label: 'Worn Rail Wheel', sub: 'Ø240 flat-spot impact' },
   { id: 'rail', label: 'Worn Vignoles Rail', sub: 'Inner-side wear · shuttle zigzag' },
   { id: 'ret', label: 'Missing Return Roller', sub: 'CEMA catenary sag & rub' },

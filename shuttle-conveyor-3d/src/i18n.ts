@@ -63,6 +63,12 @@ export interface UiCopy {
   pinsOn: string;
   pinsOff: string;
   pinsTitle: string;
+  dimsOn: string;
+  dimsOff: string;
+  dimsTitle: string;
+  dimLegend: string;
+  dimLevels: Record<'general' | 'detail', string>;
+  dimGroups: Record<'key' | 'length' | 'width' | 'height' | 'parts' | 'all', string>;
   panelBtn: string;
   panelTitle: string;
   langTitle: string;
@@ -141,6 +147,7 @@ export interface UiCopy {
     shadowBalanced: string;
     shadowHigh: string;
     showPins: string;
+    showDims: string;
     processEnv: string;
     feedRate: string;
     culletRatio: string;
@@ -203,6 +210,12 @@ export const UI_COPY: Record<Lang, UiCopy> = {
     pinsOn: 'Pin AKTIF',
     pinsOff: 'Pin NONAKTIF',
     pinsTitle: 'Tampilkan/Sembunyikan Pin 3D (P)',
+    dimsOn: 'Dimensi AKTIF',
+    dimsOff: 'Dimensi',
+    dimsTitle: 'Tampilkan/Sembunyikan Mode Dimensi SP81515010 (D)',
+    dimLegend: 'SP81515010 · mm · 1:30',
+    dimLevels: { general: 'General', detail: 'Detail' },
+    dimGroups: { key: 'Utama', length: 'Panjang', width: 'Lebar', height: 'Tinggi', parts: 'Komponen', all: 'Semua' },
     panelBtn: 'Panel',
     panelTitle: 'Buka/Tutup Panel (])',
     langTitle: 'Ganti Bahasa (Bahasa Indonesia / English)',
@@ -301,6 +314,7 @@ export const UI_COPY: Record<Lang, UiCopy> = {
       shadowBalanced: 'Seimbang',
       shadowHigh: 'Tinggi (2K)',
       showPins: 'Tampilkan Pin Penanda 3D',
+      showDims: 'Tampilkan Dimensi CAD SP81515010 (D)',
       processEnv: 'Proses & Lingkungan',
       feedRate: 'Laju Umpan',
       culletRatio: 'Rasio Cullet',
@@ -362,6 +376,12 @@ export const UI_COPY: Record<Lang, UiCopy> = {
     pinsOn: 'Pins ON',
     pinsOff: 'Pins OFF',
     pinsTitle: 'Toggle 3D callout pins (P)',
+    dimsOn: 'Dims ON',
+    dimsOff: 'Dimensions',
+    dimsTitle: 'Toggle SP81515010 CAD Dimension Mode (D)',
+    dimLegend: 'SP81515010 · mm · 1:30',
+    dimLevels: { general: 'General', detail: 'Detail' },
+    dimGroups: { key: 'Key', length: 'Length', width: 'Width', height: 'Height', parts: 'Parts', all: 'All' },
     panelBtn: 'Panel',
     panelTitle: 'Toggle panel (])',
     langTitle: 'Switch Language (Bahasa Indonesia / English)',
@@ -460,6 +480,7 @@ export const UI_COPY: Record<Lang, UiCopy> = {
       shadowBalanced: 'Balanced',
       shadowHigh: 'High (2K)',
       showPins: 'Show 3D Callout Pins',
+      showDims: 'Show SP81515010 CAD Dimensions (D)',
       processEnv: 'Process & Environment',
       feedRate: 'Feed Rate',
       culletRatio: 'Cullet Ratio',
@@ -511,6 +532,7 @@ export const FAULT_COPY_ID: Record<FaultId, { label: string; sub: string }> = {
   tail_skew: { label: 'Tail Pulley Tidak Sejajar', sub: 'Setelan baut take-up miring' },
   head_wear: { label: 'Head Pulley Aus (Crowned)', sub: 'Lagging aus + slip kapstan' },
   mis: { label: 'Sabuk Meleset (Misalignment)', sub: 'Pergeseran jalur sabuk menyamping' },
+  skirt_ride: { label: 'Sabuk Naik ke Skirtboard', sub: 'Salah jalur parah · tepi sabuk naik ke skirt' },
   wheel: { label: 'Roda Rel Aus (Flat-Spot)', sub: 'Tumbukan titik rata pada roda Ø240' },
   rail: { label: 'Rel Vignoles Aus (Sisi Dalam)', sub: 'Sisi dalam rel aus · shuttle berjalan zigzag' },
   ret: { label: 'Return Roller Hilang', sub: 'Sabuk melendut & menggesek rangka' },

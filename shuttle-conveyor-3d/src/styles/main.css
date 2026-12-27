@@ -326,6 +326,173 @@ body.embed-select #hud-host {
   box-shadow: 0 0 6px rgba(52, 199, 89, 0.55);
 }
 
+.ab-btn-dim-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #9ca3af;
+  transition: background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ab-btn.active .ab-btn-dim-dot {
+  background: #0ea5e9;
+  box-shadow: 0 0 6px rgba(14, 165, 233, 0.6);
+}
+
+.dim-toolbar {
+  position: absolute;
+  left: 50%;
+  top: 58px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 999px;
+  background: var(--wb-bg);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--glass-rim);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+  pointer-events: auto;
+  z-index: 6;
+  white-space: nowrap;
+}
+
+.dim-toolbar-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  padding-right: 6px;
+  border-right: 1px solid rgba(15, 23, 42, 0.12);
+}
+
+.dim-level-seg {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.dim-lvl-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.dim-lvl-btn:hover {
+  color: var(--ink);
+}
+
+.dim-lvl-btn.active {
+  background: #0f172a;
+  color: #f8fafc;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+}
+
+.dim-toolbar-divider {
+  width: 1px;
+  height: 16px;
+  background: rgba(15, 23, 42, 0.12);
+  flex-shrink: 0;
+}
+
+.dim-toolbar-seg {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.dim-grp-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.dim-grp-btn:hover {
+  color: var(--ink);
+  background: rgba(15, 23, 42, 0.05);
+}
+
+.dim-grp-btn.active {
+  background: #0284c7;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35);
+}
+
+.dim-legend-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: #0ea5e9;
+  box-shadow: 0 0 6px rgba(14, 165, 233, 0.6);
+}
+
+.cad-dim-tag {
+  display: inline-flex;
+  align-items: baseline;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  line-height: 1.2;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.cad-dim-major {
+  background: rgba(12, 74, 110, 0.88);
+  border-color: rgba(56, 189, 248, 0.85);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.cad-dim-detail {
+  background: rgba(15, 23, 42, 0.68);
+  border-color: rgba(186, 230, 253, 0.35);
+  font-size: 9.5px;
+}
+
+.cad-dim-sub {
+  font-family: var(--font-sans);
+  font-size: 8.5px;
+  font-weight: 500;
+  color: #7dd3fc;
+  margin-left: 4px;
+  letter-spacing: 0.01em;
+  opacity: 0.92;
+}
+
 /* =========================================================================
    STAGE OVERLAYS & FLOATING LIQUID GLASS BOTTOM CONTROL DOCK
    ========================================================================= */

@@ -37,6 +37,13 @@ export {
   type SopStepSpec
 };
 
+export type SopAssetPhase =
+  | 'PRE_EXTRACT'
+  | 'EXTRACTING'
+  | 'EXTRACTED_WAITING'
+  | 'INSTALLING'
+  | 'INSTALLED_NEW';
+
 export interface SopEvaluationOutput {
   lotoLocked: boolean;
   tailSlackM: number;
@@ -60,6 +67,9 @@ export interface SopEvaluationOutput {
   partOffset: THREE.Vector3;
   partVisible: boolean;
   newPartInConveyor: boolean;
+  assetPhase: SopAssetPhase;
+  headDeflectorVisible: boolean;
+  tailDeflectorVisible: boolean;
   completeTestRun: boolean;
   testRunDir: 1 | -1;
   boltBackoutM: number;
@@ -704,9 +714,7 @@ export class HeadPulleyReplacementSOP {
     this.props.gantryGroup.rotation.y = meta.gantryYaw;
     this.props.hoistHandChainLoop.position.x = isTailDrum ? -0.09 : 0.09;
 
-    const showChocks =
-      nextPart === 'frame' || nextPart === 'travel_motor' || nextPart === 'wheels' || nextPart === 'rails';
-    this.props.wheelChocksGroup.visible = showChocks;
+    this.props.wheelChocksGroup.visible = false;
     const chockZ = nextPart === 'frame' || nextPart === 'travel_motor' ? -0.74 : 0.74;
     const chockX = nextPart === 'wheels' || nextPart === 'rails' ? -2.0 : 2.0;
     this.props.wheelChocksGroup.position.set(chockX, 0, chockZ);
@@ -923,6 +931,9 @@ export class HeadPulleyReplacementSOP {
       partOffset: this.tmpPartVec.set(0, 0, 0),
       partVisible: true,
       newPartInConveyor: false,
+      assetPhase: 'PRE_EXTRACT',
+      headDeflectorVisible: true,
+      tailDeflectorVisible: true,
       completeTestRun: false,
       testRunDir: 1,
       boltBackoutM: 0,
@@ -1016,7 +1027,18 @@ export class HeadPulleyReplacementSOP {
 
       out.cleanGlow = s === 4 ? Math.sin(smoothstep(0.25, 0.92, t) * Math.PI) : 0;
       out.completeTestRun = s === 6 && t >= 0.88;
+      out.headDeflectorVisible = s < 2 || (s === 2 && t < 0.60) || (s === 6 && t >= 0.22);
     }
+
+    out.assetPhase = !this.started || s < 3
+      ? 'PRE_EXTRACT'
+      : s === 3
+        ? 'EXTRACTING'
+        : s === 4
+          ? 'EXTRACTED_WAITING'
+          : s === 5
+            ? 'INSTALLING'
+            : 'INSTALLED_NEW';
 
     // ── Worn & New OEM Pulley Trajectories ──
     const trolleyNewWorld = new THREE.Vector3(-0.36, 0.74 + 0.22, 0).add(TROLLEY_POS);
@@ -1717,7 +1739,18 @@ export class HeadPulleyReplacementSOP {
 
       out.cleanGlow = s === 4 ? Math.sin(smoothstep(0.25, 0.92, t) * Math.PI) : 0;
       out.completeTestRun = s === 6 && t >= 0.88;
+      out.tailDeflectorVisible = s < 2 || (s === 2 && t < 0.62) || (s === 6 && t >= 0.22);
     }
+
+    out.assetPhase = !this.started || s < 3
+      ? 'PRE_EXTRACT'
+      : s === 3
+        ? 'EXTRACTING'
+        : s === 4
+          ? 'EXTRACTED_WAITING'
+          : s === 5
+            ? 'INSTALLING'
+            : 'INSTALLED_NEW';
 
     // ── Worn & New OEM Tail Pulley Trajectories ──
     const trolleyNewWorld = new THREE.Vector3(-0.36, 0.74 + 0.22, 0).add(TAIL_TROLLEY_POS);
@@ -1728,10 +1761,11 @@ export class HeadPulleyReplacementSOP {
     if (!this.started || s < 3) {
       out.wornDrumOffset.set(0, 0, 0);
     } else if (s === 3) {
-      const pSlide = smoothstep(0.16, 0.44, t);
-      const pUp = smoothstep(0.44, 0.62, t);
-      const pTrolley = smoothstep(0.60, 0.82, t);
-      const pDown = smoothstep(0.82, 0.96, t);
+      // Arrival-before-motion: Lead arrives at +Z flank at t = 0.26 before axial pull begins
+      const pSlide = smoothstep(0.26, 0.50, t);
+      const pUp = smoothstep(0.50, 0.66, t);
+      const pTrolley = smoothstep(0.64, 0.84, t);
+      const pDown = smoothstep(0.84, 0.96, t);
       const curX = lerp(tailWorld.x, trolleyOldWorld.x, pTrolley);
       const curZ = lerp(lerp(tailWorld.z, sideClearZ, pSlide), trolleyOldWorld.z, pTrolley);
       const curY = lerp(tailWorld.y + pSlide * 0.015, 1.38, pUp) - pDown * (1.38 - trolleyOldWorld.y);
@@ -1777,7 +1811,7 @@ export class HeadPulleyReplacementSOP {
       hookY = 2.18;
     } else if (s === 3) {
       const drumWorld = new THREE.Vector3().copy(tailWorld).add(out.wornDrumOffset);
-      const rigT = smoothstep(0.0, 0.16, t);
+      const rigT = smoothstep(0.0, 0.26, t);
       gantryX = drumWorld.x;
       hoistZ = lerp(1.72, drumWorld.z, rigT);
       hookY = lerp(2.18, drumWorld.y + 0.39, rigT);
@@ -2445,50 +2479,66 @@ export class HeadPulleyReplacementSOP {
     out: SopEvaluationOutput,
     meta: PartSopConfig,
     stationWorld: THREE.Vector3,
-    extractPhase: number | null,
-    installPhase: number | null,
-    installedAfter: boolean,
+    phase: SopAssetPhase,
+    phaseT: number,
     sideSign: 1 | -1,
     liftY: number
   ): THREE.Vector3 {
-    // Always clear any residual spin leaked from belt SOP (newAltCargoGroup / oldAltCargoGroup)!
+    // Always clear any residual spin/scale leaked from belt SOP (newAltCargoGroup / oldAltCargoGroup)!
     this.newAltCargoGroup.rotation.set(0, 0, 0);
     this.oldAltCargoGroup.rotation.set(0, 0, 0);
+    this.newAltCargoGroup.scale.set(1, 1, 1);
+    this.oldAltCargoGroup.scale.set(1, 1, 1);
+    out.assetPhase = phase;
 
     const trolleyNewWorld = this.getAltCargoTrolleyRest(meta, true);
     const trolleyOldWorld = this.getAltCargoTrolleyRest(meta, false);
     const sideClearZ = sideSign * 1.15;
 
-    if (extractPhase === null && !installedAfter && installPhase === null) {
+    if (phase === 'PRE_EXTRACT') {
       out.partOffset.set(0, 0, 0);
       out.partVisible = true;
+      out.newPartInConveyor = false;
       this.newAltCargoGroup.position.copy(trolleyNewWorld);
       this.newAltCargoGroup.visible = true;
       this.oldAltCargoGroup.visible = false;
       return stationWorld.clone();
     }
 
-    if (extractPhase !== null) {
-      const pSlide = smoothstep(0.0, 0.32, extractPhase);
-      const pUp = smoothstep(0.30, 0.56, extractPhase);
-      const pTrolley = smoothstep(0.54, 0.84, extractPhase);
-      const pDown = smoothstep(0.84, 1.0, extractPhase);
+    if (phase === 'EXTRACTING') {
+      const pSlide = smoothstep(0.0, 0.32, phaseT);
+      const pUp = smoothstep(0.30, 0.56, phaseT);
+      const pTrolley = smoothstep(0.54, 0.84, phaseT);
+      const pDown = smoothstep(0.84, 1.0, phaseT);
       const curX = lerp(stationWorld.x, trolleyOldWorld.x, pTrolley);
       const curZ = lerp(lerp(stationWorld.z, sideClearZ, pSlide), trolleyOldWorld.z, pTrolley);
       const curY = lerp(stationWorld.y + pSlide * 0.04, liftY, pUp) - pDown * (liftY - trolleyOldWorld.y);
       out.partOffset.set(curX - stationWorld.x, curY - stationWorld.y, curZ - stationWorld.z);
       out.partVisible = true;
+      out.newPartInConveyor = false;
       this.newAltCargoGroup.position.copy(trolleyNewWorld);
       this.newAltCargoGroup.visible = true;
       this.oldAltCargoGroup.visible = false;
       return new THREE.Vector3(curX, curY, curZ);
     }
 
-    if (installPhase !== null) {
-      const pUp = smoothstep(0.0, 0.22, installPhase);
-      const pTrolley = smoothstep(0.20, 0.56, installPhase);
-      const pLower = smoothstep(0.56, 0.78, installPhase);
-      const pSlideIn = smoothstep(0.76, 1.0, installPhase);
+    if (phase === 'EXTRACTED_WAITING') {
+      // BUG-01 FIX: Machine slot stays EMPTY; removed old unit stays on Service Trolley OLD slot!
+      out.partOffset.subVectors(trolleyOldWorld, stationWorld);
+      out.partVisible = false;
+      out.newPartInConveyor = false;
+      this.oldAltCargoGroup.position.copy(trolleyOldWorld);
+      this.oldAltCargoGroup.visible = true;
+      this.newAltCargoGroup.position.copy(trolleyNewWorld);
+      this.newAltCargoGroup.visible = true;
+      return trolleyOldWorld.clone();
+    }
+
+    if (phase === 'INSTALLING') {
+      const pUp = smoothstep(0.0, 0.22, phaseT);
+      const pTrolley = smoothstep(0.20, 0.56, phaseT);
+      const pLower = smoothstep(0.56, 0.78, phaseT);
+      const pSlideIn = smoothstep(0.76, 1.0, phaseT);
       const curX = lerp(trolleyNewWorld.x, stationWorld.x, pTrolley);
       const curZ = lerp(lerp(trolleyNewWorld.z, sideClearZ, pTrolley), stationWorld.z, pSlideIn);
       const curY =
@@ -2499,10 +2549,11 @@ export class HeadPulleyReplacementSOP {
       this.oldAltCargoGroup.visible = true;
       out.partOffset.subVectors(trolleyOldWorld, stationWorld);
       out.partVisible = false;
+      out.newPartInConveyor = false;
       return new THREE.Vector3(curX, curY, curZ);
     }
 
-    // Post-install: new OEM part sits cleanly in the conveyor, removed worn part remains on Service Trolley!
+    // INSTALLED_NEW: new OEM part sits cleanly in the conveyor; removed worn part remains on Service Trolley!
     this.newAltCargoGroup.visible = false;
     this.oldAltCargoGroup.position.copy(trolleyOldWorld);
     this.oldAltCargoGroup.visible = true;
@@ -2564,6 +2615,7 @@ export class HeadPulleyReplacementSOP {
     out.skirtLiftM = skirtLiftFrac * 0.14;
     out.skirtRemoved =
       this.started && ((s === 2 && t >= 0.58) || (s >= 3 && s <= 6) || (s === 7 && t < 0.14));
+    out.headDeflectorVisible = !out.skirtRemoved;
 
     if (this.started && s === 6) {
       out.beltSpliceBridgeT = 1;
@@ -2573,11 +2625,21 @@ export class HeadPulleyReplacementSOP {
       out.beltSpliceBridgeT = 0;
     }
 
+    out.assetPhase = !this.started || s < 3
+      ? 'PRE_EXTRACT'
+      : s === 3
+        ? 'EXTRACTING'
+        : s === 4
+          ? 'EXTRACTED_WAITING'
+          : s === 5
+            ? 'INSTALLING'
+            : 'INSTALLED_NEW';
     out.newPartInConveyor = this.started && s >= 5;
     if (this.started) {
-      if (s === 3) out.partVisible = t < 0.18;
+      // Zero overlap at Step 4 (t = 0.16 handoff); Step 6 fresh belt appears once feed strap enters head (t >= 0.24)
+      if (s === 3) out.partVisible = t < 0.16;
       else if (s === 4) out.partVisible = false;
-      else if (s === 5) out.partVisible = t >= 0.04;
+      else if (s === 5) out.partVisible = t >= 0.24;
       else out.partVisible = true;
     } else {
       out.partVisible = true;
@@ -2594,7 +2656,7 @@ export class HeadPulleyReplacementSOP {
     this.props.beltClampsGroup.position.set(X_SPLICE, clampsOnBench ? 1.224 : 0.945, 0);
 
     this.props.spliceCutLineGroup.visible =
-      this.started && ((s === 2 && t >= 0.74) || (s === 3 && t < 0.20));
+      this.started && ((s === 2 && t >= 0.74) || (s === 3 && t < 0.16));
     this.props.spliceCutLineGroup.position.set(X_SPLICE, 0.908, 0);
 
     this.props.spliceTableGroup.visible = clampsOnBench;
@@ -2631,6 +2693,7 @@ export class HeadPulleyReplacementSOP {
     if (!this.started || s <= 3 || (s === 4 && t < 0.46)) {
       this.newAltCargoGroup.position.copy(newRollTrolley);
       this.newAltCargoGroup.rotation.set(0, 0, 0);
+      this.newAltCargoGroup.scale.set(1, 1, 1);
       this.newAltCargoGroup.visible = true;
     } else if (s === 4 && t >= 0.46) {
       const hT = smoothstep(0.48, 0.96, t);
@@ -2640,6 +2703,7 @@ export class HeadPulleyReplacementSOP {
       const curZ = lerp(newRollTrolley.z, standRollPos.z, hT);
       this.newAltCargoGroup.position.set(curX, curY, curZ);
       this.newAltCargoGroup.rotation.set(0, 0, 0);
+      this.newAltCargoGroup.scale.set(1, 1, 1);
       this.newAltCargoGroup.visible = true;
 
       const rigT = smoothstep(0.46, 0.56, t);
@@ -2649,39 +2713,44 @@ export class HeadPulleyReplacementSOP {
       chainPulling = this.playing && hT > 0.05 && hT < 0.94;
       chainTiltRx = t >= 0.48 ? Math.atan2(hoistZ - Math.min(1.66, hoistZ), 1.05) : 0;
     } else if (s === 5) {
+      const unwindShrink = lerp(1.0, 0.34, smoothstep(0.18, 0.92, t));
       this.newAltCargoGroup.position.copy(standRollPos);
-      this.newAltCargoGroup.rotation.set(0, 0, -t * Math.PI * 5.0);
-      this.newAltCargoGroup.visible = true;
+      this.newAltCargoGroup.rotation.set(0, 0, -Math.min(0.92, t) * Math.PI * 5.0);
+      this.newAltCargoGroup.scale.set(unwindShrink, unwindShrink, 1);
+      this.newAltCargoGroup.visible = t < 0.92;
     } else {
+      this.newAltCargoGroup.scale.set(1, 1, 1);
       this.newAltCargoGroup.visible = false;
     }
 
-    // Worn Coiled EP200 Scrap Spool placement (Step 4 extract -> Steps 5-8 on Trolley)
+    // Worn Coiled EP200 Scrap Spool placement (Step 4 extract -> Steps 5-8 on Trolley; zero overlap at t = 0.16)
     if (this.started && s === 3) {
-      const hT = smoothstep(0.18, 0.94, t);
-      const curX = lerp(headWorldX - 0.58, oldRollTrolley.x, smoothstep(0.35, 0.94, hT));
+      const hT = smoothstep(0.34, 0.94, t);
+      const curX = lerp(headWorldX - 0.58, oldRollTrolley.x, smoothstep(0.25, 0.94, hT));
       const curY = lerp(0.56, oldRollTrolley.y, hT) + Math.sin(hT * Math.PI) * 0.66;
-      const curZ = lerp(0.0, oldRollTrolley.z, smoothstep(0.10, 0.94, hT));
+      const curZ = lerp(0.0, oldRollTrolley.z, smoothstep(0.08, 0.94, hT));
       this.oldAltCargoGroup.position.set(curX, curY, curZ);
       this.oldAltCargoGroup.rotation.set(0, 0, -t * 1.4);
-      this.oldAltCargoGroup.visible = t >= 0.14;
+      this.oldAltCargoGroup.scale.set(1, 1, 1);
+      this.oldAltCargoGroup.visible = t >= 0.16;
 
-      const rigT = smoothstep(0.08, 0.22, t);
+      const rigT = smoothstep(0.16, 0.34, t);
       gantryX = curX;
       hoistZ = lerp(2.02, curZ, rigT);
       hookY = lerp(2.18, curY + 0.44, rigT);
-      chainPulling = this.playing && t > 0.22 && t < 0.93;
-      chainTiltRx = t >= 0.20 ? Math.atan2(hoistZ - Math.min(1.66, hoistZ), 1.05) : 0;
+      chainPulling = this.playing && t > 0.34 && t < 0.93;
+      chainTiltRx = t >= 0.34 ? Math.atan2(hoistZ - Math.min(1.66, hoistZ), 1.05) : 0;
     } else if (this.started && s >= 4) {
       this.oldAltCargoGroup.position.copy(oldRollTrolley);
       this.oldAltCargoGroup.rotation.set(0, 0, 0);
+      this.oldAltCargoGroup.scale.set(1, 1, 1);
       this.oldAltCargoGroup.visible = true;
     } else {
       this.oldAltCargoGroup.visible = false;
     }
 
-    // Feed strap ribbon bridging inline Roller Stand (-4.55, top=0.852) -> Parked Head Pulley (-2.35, top=0.905) during ALL of Step 6 threading
-    if (this.started && s === 5) {
+    // Feed strap ribbon bridging inline Roller Stand (-4.55, top=0.852) -> Parked Head Pulley (-2.35, top=0.905) during Step 6 threading
+    if (this.started && s === 5 && t < 0.92) {
       const reach = 0.68 + 0.32 * smoothstep(0.0, 0.28, t);
       const tailSpan = 1 - smoothstep(0.88, 1.0, t) * 0.45;
       const spanLen = Math.max(0.25, (headWorldX - bayX) * reach * tailSpan);
@@ -3292,29 +3361,60 @@ export class HeadPulleyReplacementSOP {
           : s === testIdx
             ? -(1 - smoothstep(0.80, 0.98, t)) * 1.25
             : -1.25;
+      out.chocksPlaced = (s === 0 && t >= 0.72) || (s >= 1 && s < testIdx) || (s === testIdx && t < 0.74);
+      this.props.wheelChocksGroup.visible = out.chocksPlaced;
       this.props.wheelChocksGroup.position.set(-2.0 + out.shuttleParkX, 0, 0.74);
     } else if (isRails) {
+      out.chocksPlaced = false;
+      this.props.wheelChocksGroup.visible = false;
       this.props.wheelChocksGroup.position.set(-2.0, 0, 0.74);
     } else if (isFrame || isTravMot) {
+      out.chocksPlaced =
+        this.started && ((s === 0 && t >= 0.40) || (s >= 1 && s < testIdx) || (s === testIdx && t < 0.72));
       this.props.wheelChocksGroup.position.set(2.0, 0, -0.74);
-      this.props.wheelChocksGroup.visible = !this.started || s < testIdx || t < 0.76;
+      this.props.wheelChocksGroup.visible = out.chocksPlaced;
+    } else {
+      out.chocksPlaced = false;
+      this.props.wheelChocksGroup.visible = false;
     }
 
-    out.boltBackoutM = this.started && s === 1 ? smoothstep(0.35, 0.85, t) * 0.032 : 0;
+    if (this.started) {
+      if (s === 1) out.boltBackoutM = smoothstep(0.35, 0.85, t) * 0.032;
+      else if (s >= 2 && s <= installIdx) out.boltBackoutM = 0.032;
+      else if (s === testIdx) out.boltBackoutM = (1 - smoothstep(0.14, 0.42, t)) * 0.032;
+    }
     out.cleanGlow =
       this.started && ((prepIdx >= 0 && s === prepIdx) || (prepIdx < 0 && s === installIdx && t < 0.25))
         ? Math.sin(t * Math.PI)
         : 0;
     out.completeTestRun = this.started && s === testIdx && t >= 0.86;
 
+    const sidePhase: SopAssetPhase =
+      !this.started || s < extractIdx
+        ? 'PRE_EXTRACT'
+        : s === extractIdx
+          ? 'EXTRACTING'
+          : prepIdx >= 0 && s === prepIdx
+            ? 'EXTRACTED_WAITING'
+            : s === installIdx
+              ? 'INSTALLING'
+              : 'INSTALLED_NEW';
+    const sidePhaseT =
+      sidePhase === 'EXTRACTING'
+        ? smoothstep(0.18, 0.94, t)
+        : sidePhase === 'INSTALLING'
+          ? smoothstep(0.18, 0.94, t)
+          : sidePhase === 'INSTALLED_NEW'
+            ? 1
+            : 0;
+
     const liftY = isRails ? 1.24 : isSkirt ? 1.58 : isFrame ? 1.52 : 1.48;
     const cargoPos = this.syncAltCargoTrajectories(
       out,
       meta,
       stationWorld,
-      this.started && s === extractIdx ? smoothstep(0.14, 0.94, t) : null,
-      this.started && s === installIdx ? smoothstep(0.14, 0.94, t) : null,
-      this.started && s > installIdx,
+      sidePhase,
+      sidePhaseT,
       sideSign,
       liftY
     );
@@ -3859,13 +3959,31 @@ export class HeadPulleyReplacementSOP {
     out.cleanGlow = this.started && s === installIdx && t < 0.35 ? Math.sin((t / 0.35) * Math.PI) : 0;
     out.completeTestRun = this.started && s === testIdx && t >= 0.84;
 
+    const extractStart = isTrc ? 0.48 : isReturn ? 0.38 : 0.36;
+    const installStart = isTrc ? 0.22 : 0.26;
+    const cartPhase: SopAssetPhase =
+      !this.started || s < extractIdx
+        ? 'PRE_EXTRACT'
+        : s === extractIdx
+          ? 'EXTRACTING'
+          : s === installIdx
+            ? 'INSTALLING'
+            : 'INSTALLED_NEW';
+    const cartPhaseT =
+      cartPhase === 'EXTRACTING'
+        ? smoothstep(extractStart, 0.94, t)
+        : cartPhase === 'INSTALLING'
+          ? smoothstep(installStart, 0.94, t)
+          : cartPhase === 'INSTALLED_NEW'
+            ? 1
+            : 0;
+
     const cargoPos = this.syncAltCargoTrajectories(
       out,
       meta,
       stationWorld,
-      this.started && s === extractIdx ? smoothstep(0.24, 0.94, t) : null,
-      this.started && s === installIdx ? smoothstep(0.22, 0.94, t) : null,
-      this.started && s > installIdx,
+      cartPhase,
+      cartPhaseT,
       1,
       Math.max(1.05, ty + 0.32)
     );
@@ -4011,21 +4129,69 @@ export class HeadPulleyReplacementSOP {
         leadPose.armL = undefined;
         leadPose.toolL = 'none';
         leadPose.toolR = 'none';
-        if (t < 0.34) {
+        if (t < 0.34 && !(isTrc && s === installIdx)) {
           leadPose.x = pL.x;
           leadPose.z = pL.z;
           leadPose.yaw = pL.yaw;
           leadPose.walkAmp = pL.walkAmp;
           leadPose.lookTarget = [cargoPos.x, cargoPos.y, cargoPos.z];
         } else if (isTrc) {
-          // Keep both technicians squarely flanking the compact TRC switch (-2.26) — zero drifting!
-          leadPose.x = tx - 0.38;
-          leadPose.z = 1.22;
-          leadPose.yaw = Math.atan2(tx - leadPose.x, tz - leadPose.z);
-          leadPose.crouch = 0.24;
-          leadPose.lookTarget = [tx, ty, tz];
-          leadPose.handTargetR = [tx - 0.08, ty + 0.04, tz + 0.08];
-          leadPose.handTargetL = [tx - 0.20, ty, tz + 0.14];
+          // BUG-06 FIX: Lead unbolts TRC (0.34..0.48) then physically carries TRC to/from Service Trolley!
+          if (s === extractIdx && t < 0.48) {
+            leadPose.x = tx - 0.38;
+            leadPose.z = 1.22;
+            leadPose.yaw = Math.atan2(tx - leadPose.x, tz - leadPose.z);
+            leadPose.toolR = 'wrench';
+            leadPose.crouch = 0.24;
+            const ik = computeRatchetWrenchIK([tx - 0.06, boltY, boltZ], 1, elapsed * 7.8, true);
+            leadPose.handTargetR = ik.handR;
+            leadPose.handDirR = ik.dirR;
+            leadPose.handTargetL = ik.handL;
+            leadPose.lookTarget = [tx, ty, tz];
+          } else if (s === extractIdx) {
+            const carryT = smoothstep(0.48, 0.92, t);
+            const walkZ = lerp(1.22, 1.85, carryT);
+            leadPose.x = lerp(tx - 0.38, cargoPos.x - 0.32, carryT);
+            leadPose.z = walkZ;
+            leadPose.yaw = Math.atan2(cargoPos.x - leadPose.x, cargoPos.z - leadPose.z);
+            leadPose.walkAmp = carryT > 0.02 && carryT < 0.96 ? 0.72 : 0;
+            leadPose.crouch = 0.16;
+            leadPose.lookTarget = [cargoPos.x, cargoPos.y, cargoPos.z];
+            const h = twoHandTargetsForYaw(cargoPos.x, Math.max(0.76, cargoPos.y), Math.min(walkZ + 0.42, cargoPos.z), leadPose.yaw, 0.10);
+            leadPose.handTargetL = h.handL;
+            leadPose.handTargetR = h.handR;
+            leadPose.gripL = 0.85;
+            leadPose.gripR = 0.85;
+          } else if (t < 0.22) {
+            const fetchT = smoothstep(0.0, 0.22, t);
+            leadPose.x = lerp(tx - 0.38, meta.trolleyPos.x - 0.32, fetchT);
+            leadPose.z = lerp(1.38, 1.85, fetchT);
+            leadPose.yaw = 0;
+            leadPose.walkAmp = fetchT < 0.92 ? 0.72 : 0;
+            leadPose.lookTarget = [cargoPos.x, cargoPos.y, cargoPos.z];
+          } else if (t < 0.72) {
+            const carryT = smoothstep(0.22, 0.72, t);
+            const walkZ = lerp(1.85, 1.22, carryT);
+            leadPose.x = lerp(meta.trolleyPos.x - 0.32, tx - 0.38, carryT);
+            leadPose.z = walkZ;
+            leadPose.yaw = Math.atan2(cargoPos.x - leadPose.x, cargoPos.z - leadPose.z);
+            leadPose.walkAmp = carryT > 0.02 && carryT < 0.96 ? 0.72 : 0;
+            leadPose.crouch = 0.16;
+            leadPose.lookTarget = [cargoPos.x, cargoPos.y, cargoPos.z];
+            const h = twoHandTargetsForYaw(cargoPos.x, Math.max(0.76, cargoPos.y), Math.max(walkZ - 0.42, cargoPos.z), leadPose.yaw, 0.10);
+            leadPose.handTargetL = h.handL;
+            leadPose.handTargetR = h.handR;
+            leadPose.gripL = 0.85;
+            leadPose.gripR = 0.85;
+          } else {
+            leadPose.x = tx - 0.38;
+            leadPose.z = 1.22;
+            leadPose.yaw = Math.atan2(tx - leadPose.x, tz - leadPose.z);
+            leadPose.crouch = 0.24;
+            leadPose.lookTarget = [tx, ty, tz];
+            leadPose.handTargetR = [tx - 0.08, ty + 0.04, tz + 0.08];
+            leadPose.handTargetL = [tx - 0.20, ty, tz + 0.14];
+          }
         } else {
           const tgtX = cargoPos.x - 0.62;
           const tgtZ = Math.min(1.42, Math.max(1.22, cargoPos.z + 0.32));
@@ -4166,18 +4332,36 @@ export class HeadPulleyReplacementSOP {
     const ramLen = 0.16 + out.jackRaiseM;
     this.props.hydJackRam.scale.y = ramLen / 0.12;
     this.props.hydJackRam.position.y = 0.15 + ramLen * 0.5;
-    this.props.wheelChocksGroup.visible = !this.started || s < 5 || t < 0.72;
-    out.cleanGlow = this.started && s === 3 && t < 0.35 ? Math.sin((t / 0.35) * Math.PI) : 0;
+    out.chocksPlaced = this.started && ((s === 0 && t >= 0.45) || (s >= 1 && s <= 4) || (s === 5 && t < 0.72));
+    this.props.wheelChocksGroup.visible = out.chocksPlaced;
+    this.props.wheelChocksGroup.position.set(-2.0, 0, 0.74);
+    out.cleanGlow = this.started && s === 3 && t < 0.34 ? Math.sin((t / 0.34) * Math.PI) : 0;
     out.completeTestRun = this.started && s === 5 && t >= 0.86;
+
+    const wheelPhase: SopAssetPhase =
+      !this.started || s < 2
+        ? 'PRE_EXTRACT'
+        : s === 2
+          ? 'EXTRACTING'
+          : s === 3
+            ? 'INSTALLING'
+            : 'INSTALLED_NEW';
+    const wheelPhaseT =
+      wheelPhase === 'EXTRACTING'
+        ? smoothstep(0.52, 0.96, t)
+        : wheelPhase === 'INSTALLING'
+          ? smoothstep(0.34, 0.94, t)
+          : wheelPhase === 'INSTALLED_NEW'
+            ? 1
+            : 0;
 
     const stationWorld = new THREE.Vector3(2.0, 0.21, 0.0);
     const cargoPos = this.syncAltCargoTrajectories(
       out,
       meta,
       stationWorld,
-      this.started && s === 2 ? smoothstep(0.52, 0.96, t) : null,
-      this.started && s === 3 ? smoothstep(0.24, 0.94, t) : null,
-      this.started && s >= 4,
+      wheelPhase,
+      wheelPhaseT,
       1,
       0.52
     );
@@ -4232,11 +4416,11 @@ export class HeadPulleyReplacementSOP {
           leadPose.handTargetR = [TAIL_LOTO_POS.x + 0.04, 1.02, TAIL_LOTO_POS.z - 0.18];
         }
 
-        // Partner positions hydraulic bottle jack & cribbing under rear crossbeam (x = 2.0, z = 0.44) while front bogie chocks lock (-2.0, +Z)
+        // BUG-05 FIX: Partner walks to FRONT bogie (X = -2.00, +Z rail) to place yellow wheel chocks!
         const pP = evalHumanPath(
           [
             { u: 0.0, x: 2.52, z: 1.24, yaw: -2.45 },
-            { u: 0.34, x: 2.18, z: 1.12, yaw: Math.PI }
+            { u: 0.35, x: -2.0, z: 1.14, yaw: Math.PI }
           ],
           t
         );
@@ -4251,9 +4435,9 @@ export class HeadPulleyReplacementSOP {
           partnerPose.armR = undefined;
           partnerPose.crouch = 0.74;
           partnerPose.kneel = 0.48;
-          partnerPose.lookTarget = [2.0, 0.18, 0.44];
-          partnerPose.handTargetL = [1.94, 0.24, 0.62];
-          partnerPose.handTargetR = [2.08, 0.24, 0.62];
+          partnerPose.lookTarget = [-2.0, 0.16, 0.74];
+          partnerPose.handTargetL = [-2.16, 0.16, 0.80];
+          partnerPose.handTargetR = [-1.84, 0.16, 0.80];
         }
       } else if (s === 1) {
         const pL = evalHumanPath(
@@ -4281,8 +4465,8 @@ export class HeadPulleyReplacementSOP {
         }
         const pP = evalHumanPath(
           [
-            { u: 0.0, x: 2.18, z: 1.12, yaw: Math.PI },
-            { u: 0.26, x: 2.75, z: 1.24, yaw: -2.55 }
+            { u: 0.0, x: -2.0, z: 1.14, yaw: Math.PI },
+            { u: 0.42, x: 2.75, z: 1.24, yaw: -2.55 }
           ],
           t
         );
@@ -4312,13 +4496,14 @@ export class HeadPulleyReplacementSOP {
         );
         leadPose.armR = undefined;
         leadPose.armL = undefined;
-        leadPose.toolR = s === 2 && t >= 0.34 ? 'wrench' : 'none';
+        // BUG-06 FIX: Lead finishes unbolting at t = 0.50 before wheelset rolls out (t = 0.52..0.96)
+        leadPose.toolR = s === 2 && t >= 0.34 && t < 0.50 ? 'wrench' : 'none';
         leadPose.x = pL.x;
         leadPose.z = pL.z;
         leadPose.yaw = pL.yaw;
         leadPose.walkAmp = pL.walkAmp;
-        if (s === 2 && !pL.walking && t >= 0.34) {
-          const boltX = t < 0.62 ? 1.912 : 2.088;
+        if (s === 2 && !pL.walking && t >= 0.34 && t < 0.50) {
+          const boltX = t < 0.42 ? 1.912 : 2.088;
           const ik = computeRatchetWrenchIK([boltX, 0.325 + out.jackRaiseM, -0.535], -1, elapsed * 7.8, true);
           leadPose.crouch = 0.72;
           leadPose.kneel = 0.42;
@@ -4326,6 +4511,14 @@ export class HeadPulleyReplacementSOP {
           leadPose.handTargetR = ik.handR;
           leadPose.handDirR = ik.dirR;
           leadPose.handTargetL = ik.handL;
+        } else if (s === 2 && !pL.walking && t >= 0.50) {
+          leadPose.crouch = 0.42;
+          leadPose.kneel = 0.15;
+          leadPose.lookTarget = [cargoPos.x, cargoPos.y, cargoPos.z];
+          if (t < 0.66) {
+            leadPose.handTargetL = [1.86, 0.28, -0.55];
+            leadPose.handTargetR = [2.14, 0.28, -0.55];
+          }
         } else if (s === 3 && t >= 0.33) {
           leadPose.x = cargoPos.x - 0.62;
           leadPose.z = Math.min(1.42, Math.max(1.22, cargoPos.z + 0.32));
@@ -4395,15 +4588,22 @@ export class HeadPulleyReplacementSOP {
         leadPose.walkAmp = pL.walkAmp;
         leadPose.armR = undefined;
         leadPose.armL = undefined;
-        leadPose.toolR = 'wrench';
-        if (!pL.walking) {
-          const boltX = t < 0.55 ? 1.912 : 2.088;
+        leadPose.toolR = t < 0.55 ? 'wrench' : 'none';
+        if (!pL.walking && t < 0.55) {
+          const boltX = t < 0.38 ? 1.912 : 2.088;
           const ik = computeRatchetWrenchIK([boltX, 0.325 + out.jackRaiseM, 0.535], 1, elapsed * 6.5, true);
           leadPose.crouch = 0.68;
           leadPose.kneel = 0.35;
           leadPose.handTargetR = ik.handR;
           leadPose.handDirR = ik.dirR;
           leadPose.handTargetL = ik.handL;
+        } else if (!pL.walking) {
+          // Bleed down hydraulic bottle jack smoothly (t = 0.55..0.94)
+          leadPose.crouch = 0.72;
+          leadPose.kneel = 0.44;
+          leadPose.lookTarget = [2.0, 0.22, 0.44];
+          leadPose.handTargetR = [2.04, 0.26, 0.64];
+          leadPose.handTargetL = [1.86, 0.30, 0.72];
         }
 
         const pP = evalHumanPath(
@@ -4459,9 +4659,11 @@ export class HeadPulleyReplacementSOP {
         const pP = evalHumanPath(
           [
             { u: 0.0, x: 2.0, z: -1.18, yaw: 0 },
-            { u: 0.18, x: 4.25, z: -1.18 },
-            { u: 0.32, x: 4.25, z: 1.28 },
-            { u: 0.65, x: 3.65, z: 1.38, yaw: -2.45 }
+            { u: 0.14, x: 4.25, z: -1.18 },
+            { u: 0.24, x: 4.25, z: 1.24 },
+            { u: 0.52, x: -2.0, z: 1.14, yaw: Math.PI },
+            { u: 0.72, x: -2.0, z: 1.14, yaw: Math.PI },
+            { u: 0.88, x: -1.45, z: 1.48, yaw: 2.45 }
           ],
           t
         );
@@ -4471,11 +4673,17 @@ export class HeadPulleyReplacementSOP {
         partnerPose.walkAmp = pP.walkAmp;
         partnerPose.armR = undefined;
         partnerPose.armL = undefined;
-        partnerPose.toolL = t >= 0.65 ? 'clipboard' : 'none';
-        partnerPose.toolR = t >= 0.65 ? 'pen' : 'none';
-        if (!pP.walking) {
+        partnerPose.toolL = t >= 0.86 ? 'clipboard' : 'none';
+        partnerPose.toolR = t >= 0.86 ? 'pen' : 'none';
+        if (!pP.walking && t >= 0.52 && t < 0.72) {
+          partnerPose.crouch = 0.74;
+          partnerPose.kneel = 0.48;
+          partnerPose.lookTarget = [-2.0, 0.16, 0.74];
+          partnerPose.handTargetL = [-2.16, 0.16, 0.80];
+          partnerPose.handTargetR = [-1.84, 0.16, 0.80];
+        } else if (!pP.walking && t >= 0.86) {
           partnerPose.armL = [-0.66, 0.22, -0.92];
-          partnerPose.handTargetR = [3.52, 1.15, 1.26];
+          partnerPose.handTargetR = [-1.58, 1.15, 1.36];
         }
       }
     }

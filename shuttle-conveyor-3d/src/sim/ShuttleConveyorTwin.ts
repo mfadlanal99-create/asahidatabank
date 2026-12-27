@@ -21,6 +21,8 @@ import {
   type SopEvaluationOutput,
   type SopPlaybackMode
 } from './HeadPulleyReplacementSOP';
+import { createShuttlePBRTextures, type ShuttlePBRTextures } from './ShuttleTextures';
+import { ShuttleDimensions, type DimensionGroup, type DimensionLevel } from './ShuttleDimensions';
 
 export type RenderMode = 'realistic' | 'thermal' | 'health' | 'xray';
 
@@ -78,6 +80,7 @@ export interface FaultsState {
     rcAlarm: boolean;
   };
   mis: { dir: 1 | -1; sev: number; trcDeg: number; edgeN: number };
+  skirt_ride: { dir: 1 | -1; sev: number; climbMM: number; dragN: number; tempC: number; spillTph: number };
   wheel: { idx: number; sev: number; freqHz: number; impactG: number };
   rail: { side: 'both' | 'left' | 'right'; sev: number; elevMM: number; lateralMM: number; yawDeg: number };
   ret: { preset: 'head' | 'mid' | 'tail' | 'all'; miss: [boolean, boolean, boolean]; spanM: number; sagMM: number; rubbing: boolean };
@@ -340,6 +343,7 @@ export class ShuttleConveyorTwin {
     tail_skew: { dxL: -25, dxR: 25, yawDeg: 0, diffT: 0, guideTxt: '' },
     head_wear: { sev: 80, profile: 'concave', mu: 0.38, slipPct: 0, slipHeatW: 0, temp: 35, rcAlarm: false },
     mis: { dir: 1, sev: 75, trcDeg: 0, edgeN: 0 },
+    skirt_ride: { dir: 1, sev: 80, climbMM: 0, dragN: 0, tempC: 30, spillTph: 0 },
     wheel: { idx: 0, sev: 75, freqHz: 0, impactG: 0 },
     rail: { side: 'both', sev: 75, elevMM: 0, lateralMM: 0, yawDeg: 0 },
     ret: { preset: 'mid', miss: [false, true, false], spanM: 4.2, sagMM: 8, rubbing: false },
@@ -437,6 +441,13 @@ export class ShuttleConveyorTwin {
   private readonly headLagMap: THREE.CanvasTexture;
 
   private readonly mats: ConveyorMaterials;
+  private readonly pbr: ShuttlePBRTextures;
+  private readonly dimensions: ShuttleDimensions;
+  public dimensionsVisible = false;
+  private lastDimsShown = false;
+  private readonly brassMat: THREE.MeshStandardMaterial;
+  private readonly sewNameplateMat: THREE.MeshStandardMaterial;
+  private readonly trcBadgeMat: THREE.MeshStandardMaterial;
   private readonly baseFrameCol: THREE.Color;
   private readonly baseRailCol: THREE.Color;
   private readonly rustCol = new THREE.Color(0x8a421e);
@@ -547,6 +558,102 @@ export class ShuttleConveyorTwin {
     this.headLagMap.anisotropy = 8;
 
     this.mats = createConveyorMaterials(this.beltMap, this.headLagMap);
+    this.pbr = createShuttlePBRTextures();
+
+    // Bind procedural PBR maps (bump, roughness, brushed/cast albedo) to all conveyor materials
+    this.mats.frame.bumpMap = this.pbr.powderCoatBump;
+    this.mats.frame.bumpScale = 0.0024;
+    this.mats.frame.roughnessMap = this.pbr.powderCoatRoughness;
+    this.mats.frame.roughness = 0.46;
+    this.mats.frame.metalness = 0.28;
+
+    this.mats.chuteSteel.bumpMap = this.pbr.powderCoatBump;
+    this.mats.chuteSteel.bumpScale = 0.0026;
+    this.mats.chuteSteel.roughnessMap = this.pbr.powderCoatRoughness;
+    this.mats.chuteSteel.roughness = 0.48;
+
+    this.mats.darkSteel.bumpMap = this.pbr.ar400Bump;
+    this.mats.darkSteel.bumpScale = 0.0032;
+    this.mats.darkSteel.roughnessMap = this.pbr.ar400Roughness;
+    this.mats.darkSteel.roughness = 0.54;
+
+    this.mats.castIron.bumpMap = this.pbr.castIronBump;
+    this.mats.castIron.bumpScale = 0.0075;
+    this.mats.castIron.roughnessMap = this.pbr.castIronRoughness;
+    this.mats.castIron.roughness = 0.62;
+    this.mats.castIron.metalness = 0.68;
+
+    this.mats.sewBlue.bumpMap = this.pbr.sewCastBump;
+    this.mats.sewBlue.bumpScale = 0.0034;
+    this.mats.sewBlue.roughnessMap = this.pbr.sewCastRoughness;
+    this.mats.sewBlue.roughness = 0.4;
+    this.mats.sewBlue.metalness = 0.46;
+
+    this.mats.machined.map = this.pbr.machinedMap;
+    this.mats.machined.bumpMap = this.pbr.machinedBump;
+    this.mats.machined.bumpScale = 0.0022;
+    this.mats.machined.roughnessMap = this.pbr.machinedRoughness;
+    this.mats.machined.roughness = 0.34;
+    this.mats.machined.metalness = 0.88;
+
+    this.mats.roller.map = this.pbr.rollerMap;
+    this.mats.roller.bumpMap = this.pbr.machinedBump;
+    this.mats.roller.bumpScale = 0.0018;
+    this.mats.roller.roughnessMap = this.pbr.rollerRoughness;
+    this.mats.roller.roughness = 0.38;
+    this.mats.roller.metalness = 0.64;
+
+    this.mats.tailPlain.map = this.pbr.tailPulleyMap;
+    this.mats.tailPlain.bumpMap = this.pbr.machinedBump;
+    this.mats.tailPlain.bumpScale = 0.002;
+    this.mats.tailPlain.roughnessMap = this.pbr.rollerRoughness;
+    this.mats.tailPlain.roughness = 0.34;
+    this.mats.tailPlain.metalness = 0.78;
+
+    this.mats.headLag.bumpMap = this.pbr.diamondLagBump;
+    this.mats.headLag.bumpScale = 0.0095;
+    this.mats.headLag.roughnessMap = this.pbr.diamondLagRoughness;
+
+    this.mats.rail.map = this.pbr.railMap;
+    this.mats.rail.bumpMap = this.pbr.machinedBump;
+    this.mats.rail.bumpScale = 0.0025;
+    this.mats.rail.roughnessMap = this.pbr.railRoughness;
+    this.mats.rail.roughness = 0.46;
+    this.mats.rail.metalness = 0.62;
+
+    this.mats.ar400Liner.map = this.pbr.ar400Map;
+    this.mats.ar400Liner.bumpMap = this.pbr.ar400Bump;
+    this.mats.ar400Liner.bumpScale = 0.0045;
+    this.mats.ar400Liner.roughnessMap = this.pbr.ar400Roughness;
+    this.mats.ar400Liner.roughness = 0.52;
+    this.mats.ar400Liner.metalness = 0.72;
+
+    this.mats.skirtRubber.bumpMap = this.pbr.rubberBump;
+    this.mats.skirtRubber.bumpScale = 0.0035;
+    this.mats.skirtRubber.roughness = 0.88;
+
+    this.mats.belt.bumpMap = this.pbr.beltBump;
+    this.mats.belt.bumpScale = 0.0042;
+    this.mats.belt.roughnessMap = this.pbr.beltRoughness;
+
+    this.brassMat = new THREE.MeshStandardMaterial({
+      color: 0xd4a438,
+      metalness: 0.86,
+      roughness: 0.28,
+      bumpMap: this.pbr.machinedBump,
+      bumpScale: 0.0012
+    });
+    this.sewNameplateMat = new THREE.MeshStandardMaterial({
+      map: this.pbr.sewNameplateMap,
+      metalness: 0.62,
+      roughness: 0.34
+    });
+    this.trcBadgeMat = new THREE.MeshStandardMaterial({
+      map: this.pbr.trcBadgeMap,
+      metalness: 0.54,
+      roughness: 0.38
+    });
+
     this.headPedestalMat = this.mats.castIron.clone();
     this.tailPedestalMat = this.mats.castIron.clone();
     this.baseFrameCol = this.mats.frame.color.clone();
@@ -576,6 +683,9 @@ export class ShuttleConveyorTwin {
     freshLagMap.colorSpace = THREE.SRGBColorSpace;
     const freshLagMat = new THREE.MeshStandardMaterial({
       map: freshLagMap,
+      bumpMap: this.pbr.diamondLagBump,
+      bumpScale: 0.009,
+      roughnessMap: this.pbr.diamondLagRoughness,
       roughness: 0.72,
       metalness: 0.08
     });
@@ -610,6 +720,8 @@ export class ShuttleConveyorTwin {
     wornLagMap.colorSpace = THREE.SRGBColorSpace;
     const wornLagMat = new THREE.MeshStandardMaterial({
       map: wornLagMap,
+      bumpMap: this.pbr.diamondLagBump,
+      bumpScale: 0.004,
       roughness: 0.34,
       metalness: 0.56
     });
@@ -646,7 +758,7 @@ export class ShuttleConveyorTwin {
       this.mats.tailPlain,
       this.wornTailMat
     );
-    this.conveyor.add(this.sop.props.root);
+    this.root.add(this.sop.props.root);
     this.sop.onCompletedRestore = () => {
       if (this.sopRestoreApplied) return;
       this.sopRestoreApplied = true;
@@ -712,6 +824,12 @@ export class ShuttleConveyorTwin {
     this.buildMotors();
     this.buildGuidesAndTrc();
     this.buildChute();
+
+    // CAD Dimension overlay matching SP81515010 AS BUILT drawing (hidden by default)
+    this.dimensions = new ShuttleDimensions();
+    this.conveyor.add(this.dimensions.conveyorGroup);
+    this.root.add(this.dimensions.worldGroup);
+    this.dimensions.setVisible(false);
 
     // Smooth calm fine-sand parabolic stream (belt + seamless curved CEMA gravity waterfall off active discharge pulley)
     this.streamTex = createFineSandTexture();
@@ -1048,6 +1166,39 @@ export class ShuttleConveyorTwin {
     });
   }
 
+  public setDimensionsVisible(visible: boolean): void {
+    this.dimensionsVisible = visible;
+    this.syncDimensionsVisibility();
+  }
+
+  public setDimensionGroup(group: DimensionGroup): void {
+    this.dimensions.setGroup(group);
+  }
+
+  public getDimensionGroup(): DimensionGroup {
+    return this.dimensions.getGroup();
+  }
+
+  public setDimensionLevel(level: DimensionLevel): void {
+    this.dimensions.setLevel(level);
+  }
+
+  public getDimensionLevel(): DimensionLevel {
+    return this.dimensions.getLevel();
+  }
+
+  public isDimensionsCurrentlyShown(): boolean {
+    return this.lastDimsShown;
+  }
+
+  private syncDimensionsVisibility(): void {
+    const show = this.dimensionsVisible && !this.sop.active && this.explodeRatio <= 0.05;
+    if (show !== this.lastDimsShown) {
+      this.lastDimsShown = show;
+      this.dimensions.setVisible(show);
+    }
+  }
+
   public getFaultCameraPose(): { pos: [number, number, number]; tgt: [number, number, number] } {
     const cx = this.conveyor.position.x;
     let pos: [number, number, number] = [-5.6, 3.1, 5.8];
@@ -1088,6 +1239,10 @@ export class ShuttleConveyorTwin {
     } else if (f === 'mis' || f === 'guide') {
       tgt = [cx + TRC_X, 0.98, 0.5];
       pos = [cx + TRC_X + 0.95, 1.18, 1.45];
+    } else if (f === 'skirt_ride') {
+      const dir = this.faults.skirt_ride.dir;
+      tgt = [cx - 0.25, 1.08, dir * 0.34];
+      pos = [cx - 1.65, 1.52, dir * 1.48];
     }
     return { pos, tgt };
   }
@@ -1360,9 +1515,22 @@ export class ShuttleConveyorTwin {
     const w = 512;
     const h = 256;
     const ctx = this.headLagCtx;
-    ctx.fillStyle = '#1e2228';
+    ctx.fillStyle = '#1d2127';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#0d1014';
+    // Subtle diamond-pad bevel highlight before cutting deep dark V-grooves
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 6.5;
+    for (let x = -h; x < w + h; x += 28) {
+      ctx.beginPath();
+      ctx.moveTo(x - 1, 0);
+      ctx.lineTo(x + h - 1, h);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x + h - 1, 0);
+      ctx.lineTo(x - 1, h);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#090b0f';
     ctx.lineWidth = 4;
     for (let x = -h; x < w + h; x += 28) {
       ctx.beginPath();
@@ -1438,6 +1606,22 @@ export class ShuttleConveyorTwin {
     const wet = Math.max(0, Math.min(1, moistPct / 20));
     const wear = Math.max(0, Math.min(1, wearPct / 100));
     d.fillStyle = `rgb(${Math.round(21 + heat * 34 + wear * 18 - wet * 10)},${Math.round(24 + heat * 16 + wear * 15 - wet * 10)},${Math.round(29 + heat * 4 + wear * 11 - wet * 8)})`;
+    d.fillRect(0, 0, w, h);
+    // Subtle vulcanized rubber fabric-weave texture & matte silica dust carry-zone patina
+    d.fillStyle = 'rgba(255,255,255,0.022)';
+    for (let gx = 0; gx < w; gx += 8) {
+      d.fillRect(gx, 0, 2, h);
+    }
+    for (let gy = 0; gy < h; gy += 8) {
+      d.fillRect(0, gy, w, 2);
+    }
+    const dustGrad = d.createLinearGradient(0, 0, w, 0);
+    dustGrad.addColorStop(0, 'rgba(186,174,152,0)');
+    dustGrad.addColorStop(0.22, 'rgba(186,174,152,0.06)');
+    dustGrad.addColorStop(0.5, 'rgba(196,184,162,0.11)');
+    dustGrad.addColorStop(0.78, 'rgba(186,174,152,0.06)');
+    dustGrad.addColorStop(1, 'rgba(186,174,152,0)');
+    d.fillStyle = dustGrad;
     d.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 128) {
       d.fillStyle = 'rgba(255,255,255,0.06)';
@@ -1542,8 +1726,14 @@ export class ShuttleConveyorTwin {
 
     this.railWearLeft.visible = false;
     this.railWearRight.visible = false;
-    const tieGeo = new THREE.BoxGeometry(0.16, 0.012, 0.16);
-    const clipGeo = new THREE.BoxGeometry(0.045, 0.022, 0.032);
+    const tieGeo = new THREE.BoxGeometry(0.16, 0.012, 0.176);
+    const padGeo = new THREE.BoxGeometry(0.135, 0.006, 0.088);
+    const clipGeo = new THREE.BoxGeometry(0.048, 0.018, 0.036);
+    const clipLipGeo = new THREE.BoxGeometry(0.036, 0.008, 0.018);
+    const anchorWasherGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.003, 12);
+    const anchorBoltGeo = new THREE.CylinderGeometry(0.0085, 0.0085, 0.014, 6);
+    const fishplateGeo = new THREE.BoxGeometry(0.28, 0.038, 0.012);
+    const fishBoltGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.042, 6);
     const wearGougeMat = new THREE.MeshStandardMaterial({
       color: 0x3f1d0e,
       roughness: 0.86,
@@ -1618,10 +1808,34 @@ export class ShuttleConveyorTwin {
         p.position.set(x, 0.006, z);
         p.receiveShadow = true;
         dst.add(p);
-        [-0.048, 0.048].forEach((dz) => {
-          const cl = new THREE.Mesh(clipGeo, this.mats.machined);
-          cl.position.set(x, 0.018, z + dz);
-          dst.add(cl);
+        // Black elastomer rail pad under Vignoles rail foot
+        const pad = new THREE.Mesh(padGeo, this.mats.skirtRubber);
+        pad.position.set(x, 0.012, z);
+        dst.add(pad);
+        [-0.052, 0.052].forEach((dz) => {
+          const cl = new THREE.Mesh(clipGeo, this.mats.castIron);
+          cl.position.set(x, 0.019, z + dz);
+          const lip = new THREE.Mesh(clipLipGeo, this.mats.castIron);
+          lip.position.set(x, 0.022, z + dz - Math.sign(dz) * 0.016);
+          const aw = new THREE.Mesh(anchorWasherGeo, this.mats.darkSteel);
+          aw.position.set(x, 0.029, z + dz + Math.sign(dz) * 0.004);
+          const ab = new THREE.Mesh(anchorBoltGeo, this.mats.machined);
+          ab.position.set(x, 0.036, z + dz + Math.sign(dz) * 0.004);
+          dst.add(cl, lip, aw, ab);
+        });
+      }
+      // Bolted fishplate rail joint splice at x = 2.4 on the right removable rail segment
+      if (rIdx === 1) {
+        [-0.014, 0.014].forEach((fz) => {
+          const fp = new THREE.Mesh(fishplateGeo, this.mats.castIron);
+          fp.position.set(2.4, 0.044, z + fz);
+          this.railSegCarrier.add(fp);
+        });
+        [-0.1, -0.036, 0.036, 0.1].forEach((fx) => {
+          const fb = new THREE.Mesh(fishBoltGeo, this.mats.machined);
+          fb.rotation.x = Math.PI / 2;
+          fb.position.set(2.4 + fx, 0.044, z);
+          this.railSegCarrier.add(fb);
         });
       }
       const targetGrp = rIdx === 0 ? this.railWearLeft : this.railWearRight;
@@ -1672,20 +1886,49 @@ export class ShuttleConveyorTwin {
         wp.position.set(xPos, WHEEL_Y, zW);
         const ws = new THREE.Group();
         ws.rotation.x = Math.PI / 2;
-        const tread = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.068, 24), this.mats.machined);
+        const tread = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.068, 28), this.mats.machined);
         tread.castShadow = true;
         ws.add(tread);
-        [-0.04, 0.04].forEach((fy) => {
-          const fl = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R + 0.022, WHEEL_R + 0.022, 0.012, 24), this.mats.darkSteel);
-          fl.position.y = fy;
+        // Tapered double crane-wheel flanges with beveled inner cheeks
+        [-1, 1].forEach((s) => {
+          const fl = new THREE.Mesh(
+            new THREE.CylinderGeometry(
+              s > 0 ? WHEEL_R + 0.022 : WHEEL_R + 0.016,
+              s > 0 ? WHEEL_R + 0.016 : WHEEL_R + 0.022,
+              0.014,
+              28
+            ),
+            this.mats.darkSteel
+          );
+          fl.position.y = s * 0.041;
+          fl.castShadow = true;
           ws.add(fl);
+          // Recessed machined wheel web face
+          const web = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R - 0.014, WHEEL_R - 0.014, 0.006, 24), this.mats.castIron);
+          web.position.y = s * 0.036;
+          ws.add(web);
         });
         const fs = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.06, 0.02), flatSpotMat);
         fs.position.set(WHEEL_R - 0.004, 0, 0);
         fs.visible = false;
         ws.add(fs);
         this.wheelWearMarkers.push(fs);
-        ws.add(new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.095, 16), this.mats.castIron));
+        // Machined wheel hub boss + bolted retaining end-cap on outboard face
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.098, 20), this.mats.castIron);
+        ws.add(hub);
+        const outSign = Math.sign(zW);
+        const retCap = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.048, 0.012, 20), this.mats.machined);
+        retCap.position.y = outSign * 0.053;
+        ws.add(retCap);
+        const capPlug = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.006, 6), this.brassMat);
+        capPlug.position.y = outSign * 0.061;
+        ws.add(capPlug);
+        for (let b = 0; b < 4; b++) {
+          const ba = (b / 4) * Math.PI * 2 + Math.PI / 4;
+          const capBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.008, 6), this.mats.darkSteel);
+          capBolt.position.set(Math.cos(ba) * 0.032, outSign * 0.06, Math.sin(ba) * 0.032);
+          ws.add(capBolt);
+        }
         wp.add(ws);
         this.spinWheels.push(ws);
         dstW.add(wp);
@@ -1846,11 +2089,19 @@ export class ShuttleConveyorTwin {
       backPlate.receiveShadow = true;
       pivot.add(backPlate);
 
-      // Inner AR400 wear liner facing the discharge pulley
-      const liner = new THREE.Mesh(new THREE.BoxGeometry(0.012, defLen - 0.04, defW - 0.05), this.mats.darkSteel);
+      // Inner AR400 brushed wear liner facing the discharge pulley + countersunk liner bolts
+      const liner = new THREE.Mesh(new THREE.BoxGeometry(0.012, defLen - 0.04, defW - 0.05), this.mats.ar400Liner);
       liner.position.set(-dir * 0.014, 0, 0);
       liner.receiveShadow = true;
       pivot.add(liner);
+      [-0.3, 0, 0.3].forEach((lz) => {
+        [-0.2, 0.2].forEach((ly) => {
+          const lb = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.006, 6), this.mats.machined);
+          lb.rotation.z = Math.PI / 2;
+          lb.position.set(-dir * 0.022, ly, lz);
+          pivot.add(lb);
+        });
+      });
 
       // 3 rear vertical stiffening ribs on outer face
       [-0.31, 0, 0.31].forEach((rz) => {
@@ -2043,44 +2294,82 @@ export class ShuttleConveyorTwin {
       g.add(crownBand);
     }
 
-    // Split-cap SNL horizontal parting flanges + vertical cap bolts (distinctive plummer-block silhouette)
+    // Split-cap SNL horizontal parting flanges + vertical cap bolts + washers (distinctive plummer-block silhouette)
     if (splitCap) {
       [-1, 1].forEach((sx) => {
         const earX = sx * (houseR + 0.011);
-        const capEar = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.018, 0.044), housingMat);
+        const capEar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.018, 0.048), housingMat);
         capEar.position.set(earX, 0.009, 0);
         capEar.castShadow = true;
-        const lowEar = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.018, 0.044), housingMat);
+        const lowEar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.018, 0.048), housingMat);
         lowEar.position.set(earX, -0.009, 0);
-        const seam = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.003, 0.046), this.mats.darkSteel);
+        const seam = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.003, 0.05), this.mats.darkSteel);
         seam.position.set(earX, 0, 0);
         g.add(lowEar, seam);
+        const capWasher = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.003, 12), this.mats.darkSteel);
+        capWasher.position.set(earX, 0.0195, 0);
         const capBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.012, 6), this.mats.machined);
-        capBolt.position.set(earX, 0.024, 0);
-        upperDst.add(capEar, capBolt);
+        capBolt.position.set(earX, 0.027, 0);
+        upperDst.add(capEar, capWasher, capBolt);
       });
     }
 
-    // Bearing insert dark V-ring seals + machined eccentric locking collars + set screw
-    if (!capTarget) {
-      const insert = new THREE.Mesh(new THREE.CylinderGeometry(shaftR + 0.014, shaftR + 0.014, houseW + 0.01, 24), this.mats.darkSteel);
-      insert.rotation.x = Math.PI / 2;
-      g.add(insert);
-      [-1, 1].forEach((sz) => {
+    // Labyrinth end-seal rings on both ±Z housing faces (machined seal carrier + dark Viton double-lip ring)
+    [-1, 1].forEach((sz) => {
+      if (capTarget) {
+        const lowSeal = new THREE.Mesh(
+          new THREE.CylinderGeometry(shaftR + 0.016, shaftR + 0.016, 0.01, 20, 1, false, -Math.PI / 2, Math.PI),
+          this.mats.darkSteel
+        );
+        lowSeal.rotation.x = Math.PI / 2;
+        lowSeal.position.z = sz * (houseW / 2 + 0.004);
+        const upSeal = new THREE.Mesh(
+          new THREE.CylinderGeometry(shaftR + 0.016, shaftR + 0.016, 0.01, 20, 1, false, Math.PI / 2, Math.PI),
+          this.mats.darkSteel
+        );
+        upSeal.rotation.x = Math.PI / 2;
+        upSeal.position.z = sz * (houseW / 2 + 0.004);
+        const lowLip = new THREE.Mesh(
+          new THREE.CylinderGeometry(shaftR + 0.011, shaftR + 0.011, 0.006, 20, 1, false, -Math.PI / 2, Math.PI),
+          this.mats.machined
+        );
+        lowLip.rotation.x = Math.PI / 2;
+        lowLip.position.z = sz * (houseW / 2 + 0.01);
+        const upLip = new THREE.Mesh(
+          new THREE.CylinderGeometry(shaftR + 0.011, shaftR + 0.011, 0.006, 20, 1, false, Math.PI / 2, Math.PI),
+          this.mats.machined
+        );
+        upLip.rotation.x = Math.PI / 2;
+        upLip.position.z = sz * (houseW / 2 + 0.01);
+        g.add(lowSeal, lowLip);
+        upperDst.add(upSeal, upLip);
+      } else {
+        const sealRing = new THREE.Mesh(new THREE.TorusGeometry(shaftR + 0.014, 0.0045, 8, 22), this.mats.skirtRubber);
+        sealRing.position.z = sz * (houseW / 2 + 0.004);
         const collar = new THREE.Mesh(new THREE.CylinderGeometry(shaftR + 0.011, shaftR + 0.011, 0.014, 24), this.mats.machined);
         collar.rotation.x = Math.PI / 2;
         collar.position.z = sz * (houseW / 2 + 0.011);
-        g.add(collar);
-      });
+        g.add(sealRing, collar);
+      }
+    });
+
+    if (!capTarget) {
+      const insert = new THREE.Mesh(new THREE.CylinderGeometry(shaftR + 0.014, shaftR + 0.014, houseW + 0.008, 24), this.mats.darkSteel);
+      insert.rotation.x = Math.PI / 2;
+      g.add(insert);
       const setScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.01, 6), this.mats.darkSteel);
       setScrew.position.set(0, shaftR + 0.014, houseW / 2 + 0.011);
       g.add(setScrew);
     }
 
-    // Brass grease nipple on housing crown
-    const nip = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.0055, 0.015, 8), this.mats.yellow);
-    nip.position.set(0, houseR + 0.008, 0);
-    upperDst.add(nip);
+    // Two-part brass grease zerk nipple (hex base + conical tip + red dust cap collar) on housing crown
+    const nipBase = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.006, 6), this.brassMat);
+    nipBase.position.set(0, houseR + 0.005, 0);
+    const nipTip = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.005, 0.011, 10), this.brassMat);
+    nipTip.position.set(0, houseR + 0.013, 0);
+    const nipCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0046, 0.0046, 0.004, 10), this.mats.red);
+    nipCap.position.set(0, houseR + 0.018, 0);
+    upperDst.add(nipBase, nipTip, nipCap);
     return g;
   }
 
@@ -2093,10 +2382,42 @@ export class ShuttleConveyorTwin {
     const headShellMesh = new THREE.Mesh(headGeo, this.mats.headLag);
     headShellMesh.castShadow = true;
     this.headSpinGroup.add(headShellMesh);
+    // End-disc weld chamfers, recessed steel end plates, and Ringfeder locking-element hub collars
+    const endChamferGeo = new THREE.CylinderGeometry(DRUM_R - 0.004, DRUM_R - 0.012, 0.014, 32);
+    const endDiscGeo = new THREE.CylinderGeometry(DRUM_R - 0.014, DRUM_R - 0.014, 0.012, 32);
+    const lockHubGeo = new THREE.CylinderGeometry(0.068, 0.072, 0.026, 24);
+    const lockRingGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.032, 24);
+    const lockBoltGeo = new THREE.CylinderGeometry(0.005, 0.005, 0.009, 6);
+    [-1, 1].forEach((s) => {
+      const ch = new THREE.Mesh(endChamferGeo, this.mats.darkSteel);
+      ch.position.y = s * (DRUM_W / 2 - 0.003);
+      if (s < 0) ch.rotation.z = Math.PI;
+      const disc = new THREE.Mesh(endDiscGeo, this.mats.castIron);
+      disc.position.y = s * (DRUM_W / 2 - 0.012);
+      const hub = new THREE.Mesh(lockHubGeo, this.mats.machined);
+      hub.position.y = s * (DRUM_W / 2 + 0.006);
+      const ring = new THREE.Mesh(lockRingGeo, this.mats.darkSteel);
+      ring.position.y = s * (DRUM_W / 2 + 0.014);
+      this.headSpinGroup.add(ch, disc, hub, ring);
+      for (let b = 0; b < 6; b++) {
+        const ba = (b / 6) * Math.PI * 2;
+        const sb = new THREE.Mesh(lockBoltGeo, this.mats.machined);
+        sb.position.set(Math.cos(ba) * 0.047, s * (DRUM_W / 2 + 0.031), Math.sin(ba) * 0.047);
+        this.headSpinGroup.add(sb);
+      }
+    });
     // Drive shaft: non-drive end at +0.615 m, drive end into SEW KA77 hollow-shaft gearbox at -0.89 m
-    const headShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.505, 16), this.mats.machined);
+    const headShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.505, 20), this.mats.machined);
     headShaft.position.y = -0.1375;
     this.headSpinGroup.add(headShaft);
+    // Milled shaft keyway slot + fitted steel parallel key on drive extension (-Y in headSpinGroup -> -Z world)
+    const keywaySlot = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.16, 0.008), this.mats.darkSteel);
+    keywaySlot.position.set(0, -0.71, 0.03);
+    const parallelKey = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.145, 0.009), this.mats.machined);
+    parallelKey.position.set(0, -0.71, 0.033);
+    const endRetCap = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.01, 16), this.mats.darkSteel);
+    endRetCap.position.y = 0.618;
+    this.headSpinGroup.add(keywaySlot, parallelKey, endRetCap);
     this.headDrumCarrier.add(this.headSpinGroup);
     headPulleyGroup.add(this.headDrumCarrier);
     // Split-cap SNL/UCP plummer blocks seated directly ON TOP of the stepped-down 1150 mm stringers
@@ -2119,7 +2440,31 @@ export class ShuttleConveyorTwin {
     this.tailShellMesh = new THREE.Mesh(new THREE.CylinderGeometry(DRUM_R, DRUM_R, DRUM_W, 32), this.mats.tailPlain);
     this.tailShellMesh.castShadow = true;
     this.tailSpinGroup.add(this.tailShellMesh);
-    this.tailSpinGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.26, 16), this.mats.machined));
+    // End-disc weld chamfers, recessed end plates, and Ringfeder locking-element hub collars on tail pulley
+    const tChamferGeo = new THREE.CylinderGeometry(DRUM_R - 0.003, DRUM_R - 0.012, 0.014, 32);
+    const tDiscGeo = new THREE.CylinderGeometry(DRUM_R - 0.013, DRUM_R - 0.013, 0.012, 32);
+    const tHubGeo = new THREE.CylinderGeometry(0.066, 0.07, 0.024, 24);
+    const tRingGeo = new THREE.CylinderGeometry(0.054, 0.054, 0.03, 24);
+    const tBoltGeo = new THREE.CylinderGeometry(0.0048, 0.0048, 0.008, 6);
+    [-1, 1].forEach((s) => {
+      const ch = new THREE.Mesh(tChamferGeo, this.mats.darkSteel);
+      ch.position.y = s * (DRUM_W / 2 - 0.003);
+      if (s < 0) ch.rotation.z = Math.PI;
+      const disc = new THREE.Mesh(tDiscGeo, this.mats.castIron);
+      disc.position.y = s * (DRUM_W / 2 - 0.012);
+      const hub = new THREE.Mesh(tHubGeo, this.mats.machined);
+      hub.position.y = s * (DRUM_W / 2 + 0.006);
+      const ring = new THREE.Mesh(tRingGeo, this.mats.darkSteel);
+      ring.position.y = s * (DRUM_W / 2 + 0.013);
+      this.tailSpinGroup.add(ch, disc, hub, ring);
+      for (let b = 0; b < 6; b++) {
+        const ba = (b / 6) * Math.PI * 2;
+        const sb = new THREE.Mesh(tBoltGeo, this.mats.machined);
+        sb.position.set(Math.cos(ba) * 0.045, s * (DRUM_W / 2 + 0.029), Math.sin(ba) * 0.045);
+        this.tailSpinGroup.add(sb);
+      }
+    });
+    this.tailSpinGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.26, 20), this.mats.machined));
     this.tailDrumCarrier.add(this.tailSpinGroup);
     this.tailDrumPivot.add(this.tailDrumCarrier);
     tailPulleyRoot.add(this.tailDrumPivot);
@@ -2176,14 +2521,20 @@ export class ShuttleConveyorTwin {
       lug.position.set(ANCHOR_DX, -PB_H + 0.036, 0);
       lug.castShadow = true;
       fixed.add(lug);
-      // Primary adjusting hex nut & jam nut seated flush on either side of the anchor lug (glows in tail_skew)
+      // Primary adjusting hex nut, heavy thrust washers & jam locknut seated flush on either side of the anchor lug
+      const wIn = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.005, 16), this.mats.darkSteel);
+      wIn.rotation.z = Math.PI / 2;
+      wIn.position.set(ANCHOR_DX - 0.013, SCREW_Y, 0);
+      const wOut = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.005, 16), this.mats.darkSteel);
+      wOut.rotation.z = Math.PI / 2;
+      wOut.position.set(ANCHOR_DX + 0.013, SCREW_Y, 0);
       const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.024, 6), ringMat);
       nut.rotation.z = Math.PI / 2;
-      nut.position.set(ANCHOR_DX - 0.024, SCREW_Y, 0);
+      nut.position.set(ANCHOR_DX - 0.027, SCREW_Y, 0);
       const jamNut = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.016, 6), ringMat);
       jamNut.rotation.z = Math.PI / 2;
-      jamNut.position.set(ANCHOR_DX + 0.02, SCREW_Y, 0);
-      fixed.add(nut, jamNut);
+      jamNut.position.set(ANCHOR_DX + 0.023, SCREW_Y, 0);
+      fixed.add(wIn, wOut, nut, jamNut);
       tailPulleyRoot.add(fixed);
     });
 
@@ -2204,7 +2555,12 @@ export class ShuttleConveyorTwin {
     const carryGroup = this.carryGroup;
     const baseCarryGeo = new THREE.CylinderGeometry(CARRY_R, CARRY_R, CARRY_LEN, 28, 1);
     const carryPos = Float32Array.from(baseCarryGeo.attributes.position.array);
-    const cShaftGeo = new THREE.CylinderGeometry(0.011, 0.011, CARRY_LEN + 0.05, 10);
+    const cShaftGeo = new THREE.CylinderGeometry(0.011, 0.011, CARRY_LEN + 0.056, 10);
+    const cEndCapGeo = new THREE.CylinderGeometry(CARRY_R - 0.002, CARRY_R - 0.004, 0.008, 20);
+    const cSealGeo = new THREE.CylinderGeometry(0.022, 0.024, 0.01, 16);
+    const cHexFlatGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.016, 6);
+    const cSlotSideGeo = new THREE.BoxGeometry(0.01, 0.028, 0.022);
+    const cRetClipGeo = new THREE.BoxGeometry(0.036, 0.006, 0.022);
     const cosA = Math.cos(TROUGH_A);
     const sinA = Math.sin(TROUGH_A);
     const uMid = U_START + CARRY_LEN * 0.5;
@@ -2217,6 +2573,7 @@ export class ShuttleConveyorTwin {
     const yOut = Y_BASE + uOut * sinA - CARRY_R * cosA;
     const yTransom = Y_FRAME_TOP + 0.0225; // Transom bottom rests flush on top of 0.690 m C-channel flange
     const boltGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.022, 6);
+    const washerGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.003, 12);
 
     for (let i = 0; i < 9; i++) {
       const stX = -2.4 + i * 0.6;
@@ -2225,11 +2582,18 @@ export class ShuttleConveyorTwin {
       const tr = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.045, FRAME_W - 0.01), this.mats.darkSteel);
       tr.position.set(0, yTransom, 0);
       st.add(tr);
-      // Mounting flange hex bolts securing each carrying idler transom onto the C-channel top flange
+      // Mounting flange gusset plates + twin hex bolts & washers securing each carrying idler transom onto C-channel
       [-STR_Z, STR_Z].forEach((zb) => {
-        const hb = new THREE.Mesh(boltGeo, this.mats.machined);
-        hb.position.set(0, yTransom + 0.028, zb);
-        st.add(hb);
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.01, 0.072), this.mats.darkSteel);
+        foot.position.set(0, Y_FRAME_TOP + 0.005, zb);
+        st.add(foot);
+        [-0.028, 0.028].forEach((bx) => {
+          const w = new THREE.Mesh(washerGeo, this.mats.darkSteel);
+          w.position.set(bx, Y_FRAME_TOP + 0.012, zb);
+          const hb = new THREE.Mesh(boltGeo, this.mats.machined);
+          hb.position.set(bx, Y_FRAME_TOP + 0.02, zb);
+          st.add(w, hb);
+        });
       });
       const stArr: CarryRollerRef[] = [];
       const addCR = (zPos: number, yPos: number, axisRotX: number) => {
@@ -2241,6 +2605,16 @@ export class ShuttleConveyorTwin {
         const rMesh = new THREE.Mesh(rGeo, rMat);
         rMesh.castShadow = true;
         aw.add(rMesh, new THREE.Mesh(cShaftGeo, this.mats.machined));
+        // Machined labyrinth end-caps, dust shields, and hex shaft flats on both ends of each carrying roller
+        [-1, 1].forEach((s) => {
+          const cap = new THREE.Mesh(cEndCapGeo, this.mats.castIron);
+          cap.position.y = s * (CARRY_LEN / 2 + 0.002);
+          const seal = new THREE.Mesh(cSealGeo, this.mats.skirtRubber);
+          seal.position.y = s * (CARRY_LEN / 2 + 0.009);
+          const hexFlat = new THREE.Mesh(cHexFlatGeo, this.mats.machined);
+          hexFlat.position.y = s * (CARRY_LEN / 2 + 0.022);
+          aw.add(cap, seal, hexFlat);
+        });
         st.add(aw);
         stArr.push({ mesh: rMesh, geo: rGeo, mat: rMat, flatDepth: 0, localPos: new THREE.Vector3(stX, yPos, zPos) });
       };
@@ -2252,14 +2626,29 @@ export class ShuttleConveyorTwin {
       const inH = Y_BASE - CARRY_R - yTransom;
       const outH = yOut - yTransom;
       [-S_KNUCKLE - 0.012, S_KNUCKLE + 0.012].forEach((zb) => {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(0.032, inH, 0.016), this.mats.darkSteel);
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.034, inH, 0.018), this.mats.darkSteel);
         b.position.set(0, yTransom + inH / 2, zb);
-        st.add(b);
+        // Drop-in slotted U-channel shaft ears + retaining clip
+        [-0.014, 0.014].forEach((dx) => {
+          const ear = new THREE.Mesh(cSlotSideGeo, this.mats.darkSteel);
+          ear.position.set(dx, Y_BASE - CARRY_R + 0.004, zb);
+          st.add(ear);
+        });
+        const clip = new THREE.Mesh(cRetClipGeo, this.mats.machined);
+        clip.position.set(0, Y_BASE - CARRY_R + 0.019, zb);
+        st.add(b, clip);
       });
       [-zOut, zOut].forEach((zb) => {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(0.034, outH, 0.018), this.mats.darkSteel);
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.036, outH, 0.02), this.mats.darkSteel);
         b.position.set(0, yTransom + outH / 2, zb);
-        st.add(b);
+        [-0.015, 0.015].forEach((dx) => {
+          const ear = new THREE.Mesh(cSlotSideGeo, this.mats.darkSteel);
+          ear.position.set(dx, yOut + 0.004, zb);
+          st.add(ear);
+        });
+        const clip = new THREE.Mesh(cRetClipGeo, this.mats.machined);
+        clip.position.set(0, yOut + 0.019, zb);
+        st.add(b, clip);
       });
       carryGroup.add(st);
       if (i === 3) this.carryStationCarrier = st;
@@ -2307,6 +2696,16 @@ export class ShuttleConveyorTwin {
       const crustRing = new THREE.Mesh(crustBandGeo, crustMat);
       crustRing.visible = false;
       a.add(rMesh, crustRing, new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.18, 14), this.mats.machined));
+      // Machined labyrinth end-caps, dust seals, and hex shaft flats on return roller ends
+      [-1, 1].forEach((s) => {
+        const rCap = new THREE.Mesh(new THREE.CylinderGeometry(RET_R - 0.002, RET_R - 0.004, 0.01, 20), this.mats.castIron);
+        rCap.position.y = s * 0.478;
+        const rSeal = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.012, 16), this.mats.skirtRubber);
+        rSeal.position.y = s * 0.487;
+        const rHex = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.018, 6), this.mats.machined);
+        rHex.position.y = s * 0.525;
+        a.add(rCap, rSeal, rHex);
+      });
       g.add(a);
       this.spinReturn.push({ mesh: rMesh, r: RET_R });
       this.spinReturn.push({ mesh: crustRing, r: RET_R });
@@ -2342,12 +2741,20 @@ export class ShuttleConveyorTwin {
           const h = new THREE.Mesh(new THREE.BoxGeometry(0.048, dropH, 0.018), this.mats.darkSteel);
           h.position.set(0, strBotY - cfg.y - dropH / 2 + 0.01, z);
           g.add(h);
-          const foot = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.012, 0.048), this.mats.darkSteel);
+          const foot = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.012, 0.052), this.mats.darkSteel);
           foot.position.set(0, strBotY - cfg.y - 0.006, z);
           g.add(foot);
-          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.044, 0.034), this.mats.castIron);
+          [-0.026, 0.026].forEach((bx) => {
+            const fb = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.018, 6), this.mats.machined);
+            fb.position.set(bx, strBotY - cfg.y - 0.014, z);
+            g.add(fb);
+          });
+          // Drop-in slotted J-bracket cradle with hex retaining bolt
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.044, 0.036), this.mats.castIron);
           cap.position.set(0, 0, z);
-          g.add(cap);
+          const capBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.012, 6), this.mats.machined);
+          capBolt.position.set(0, -0.026, z);
+          g.add(cap, capBolt);
         }
       });
       returnGroup.add(g);
@@ -2483,18 +2890,33 @@ export class ShuttleConveyorTwin {
       arL.position.set(0, -SKIRT_STEEL_LEN / 2, -side * 0.004);
       pv.add(arL);
       const clampY = -SKIRT_STEEL_LEN + 0.048;
-      const clamp = new THREE.Mesh(new THREE.BoxGeometry(SKIRT_LEN, 0.052, 0.026), this.mats.darkSteel);
-      clamp.position.set(0, clampY, side * 0.032);
+      const clamp = new THREE.Mesh(new THREE.BoxGeometry(SKIRT_LEN, 0.052, 0.022), this.mats.darkSteel);
+      clamp.position.set(0, clampY, side * 0.03);
       pv.add(clamp);
+      // Chamfered top lip & quick-release clamp tabs with hex bolts + washers
+      const clampTopLip = new THREE.Mesh(new THREE.BoxGeometry(SKIRT_LEN, 0.01, 0.014), this.mats.castIron);
+      clampTopLip.position.set(0, clampY + 0.028, side * 0.024);
+      pv.add(clampTopLip);
+      const cWasherGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.004, 12);
+      const cTabGeo = new THREE.BoxGeometry(0.042, 0.062, 0.01);
       for (let x = -2.0; x <= 2.01; x += 0.4) {
+        const tab = new THREE.Mesh(cTabGeo, this.mats.castIron);
+        tab.position.set(x, clampY + 0.004, side * 0.042);
+        const cw = new THREE.Mesh(cWasherGeo, this.mats.darkSteel);
+        cw.rotation.x = Math.PI / 2;
+        cw.position.set(x, clampY, side * 0.048);
         const cb = new THREE.Mesh(boltGeo, this.mats.machined);
         cb.rotation.x = Math.PI / 2;
-        cb.position.set(x, clampY, side * 0.048);
-        pv.add(cb);
+        cb.position.set(x, clampY, side * 0.054);
+        pv.add(tab, cw, cb);
       }
+      // Dual-lip black rubber dust-sealing strip (primary vertical seal + angled secondary dust lip)
       const seal = new THREE.Mesh(new THREE.BoxGeometry(SKIRT_LEN, 0.105, 0.012), this.mats.skirtRubber);
       seal.position.set(0, -SKIRT_SLOPE_LEN + 0.0525, side * 0.016);
-      pv.add(seal);
+      const secLip = new THREE.Mesh(new THREE.BoxGeometry(SKIRT_LEN, 0.042, 0.008), this.mats.skirtRubber);
+      secLip.position.set(0, -SKIRT_SLOPE_LEN + 0.016, side * 0.026);
+      secLip.rotation.x = side * 0.38;
+      pv.add(seal, secLip);
       this.skirtboardGroup.add(pv);
     });
     this.conveyor.add(this.skirtboardGroup);
@@ -2578,40 +3000,139 @@ export class ShuttleConveyorTwin {
   }
 
   private buildMotors(): void {
+    const mBoltGeo = new THREE.CylinderGeometry(0.0065, 0.0065, 0.012, 6);
+    const fanMeshMat = new THREE.MeshStandardMaterial({
+      color: 0x161a20,
+      metalness: 0.55,
+      roughness: 0.72,
+      bumpMap: this.pbr.beltBump,
+      bumpScale: 0.006
+    });
+
     const beltMotorGroup = new THREE.Group();
     {
       const m = new THREE.Group();
       m.position.set(X_HEAD, Y_DRUM, -0.76);
-      m.add(new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.22), this.mats.sewBlue));
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.42, 20), this.mats.sewBlue);
+
+      // SEW KA77 helical-bevel cast gearbox casing + cooling ribs + bolted inspection cover
+      const gbBody = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.22), this.mats.sewBlue);
+      gbBody.castShadow = true;
+      m.add(gbBody);
+      [-0.08, 0, 0.08].forEach((ry) => {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.292, 0.014, 0.232), this.mats.sewBlue);
+        rib.position.set(0, ry, 0);
+        m.add(rib);
+      });
+      // Outboard bolted gearbox inspection cover + 6 perimeter hex flange bolts
+      const gbCover = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.018, 22), this.mats.sewBlue);
+      gbCover.rotation.x = Math.PI / 2;
+      gbCover.position.set(0, 0, -0.114);
+      m.add(gbCover);
+      for (let b = 0; b < 6; b++) {
+        const ba = (b / 6) * Math.PI * 2;
+        const fb = new THREE.Mesh(mBoltGeo, this.mats.machined);
+        fb.rotation.x = Math.PI / 2;
+        fb.position.set(Math.cos(ba) * 0.095, Math.sin(ba) * 0.095, -0.125);
+        m.add(fb);
+      }
+      // Hollow-shaft shrink-disc collar on inboard gearbox face (+Z) & brass breather/oil sight-glass
+      const shrinkDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.036, 20), this.mats.darkSteel);
+      shrinkDisc.rotation.x = Math.PI / 2;
+      shrinkDisc.position.set(0, 0, 0.12);
+      const breather = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.022, 6), this.brassMat);
+      breather.position.set(-0.06, 0.16, -0.02);
+      const sightGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.01, 14), this.brassMat);
+      sightGlass.rotation.x = Math.PI / 2;
+      sightGlass.position.set(0.08, -0.08, -0.114);
+      m.add(shrinkDisc, breather, sightGlass);
+
+      // Motor adapter flange + cast DE & NDE end-shields + 16 radial cooling fins around stator barrel
+      const adapterFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.132, 0.024, 24), this.mats.sewBlue);
+      adapterFlange.rotation.z = Math.PI / 2;
+      adapterFlange.position.set(0.15, 0.03, -0.02);
+      m.add(adapterFlange);
+      for (let b = 0; b < 6; b++) {
+        const ba = (b / 6) * Math.PI * 2 + Math.PI / 6;
+        const ab = new THREE.Mesh(mBoltGeo, this.mats.machined);
+        ab.rotation.z = Math.PI / 2;
+        ab.position.set(0.164, 0.03 + Math.sin(ba) * 0.116, -0.02 + Math.cos(ba) * 0.116);
+        m.add(ab);
+      }
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.112, 0.4, 24), this.mats.sewBlue);
       body.rotation.z = Math.PI / 2;
       body.position.set(0.35, 0.03, -0.02);
       body.castShadow = true;
       m.add(body);
-      // Cooling fins along the 4.0 kW SEW motor barrel (per SP81515010 elevation)
-      for (let f = 0; f < 8; f++) {
-        const a = (f / 8) * Math.PI * 2;
-        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.012, 0.022), this.mats.sewBlue);
-        fin.position.set(0.35, 0.03 + Math.sin(a) * 0.118, -0.02 + Math.cos(a) * 0.118);
+      // 16 dense radial cooling fins along the 4.0 kW SEW stator barrel
+      const finGeo = new THREE.BoxGeometry(0.355, 0.008, 0.024);
+      for (let f = 0; f < 16; f++) {
+        const a = (f / 16) * Math.PI * 2;
+        const fin = new THREE.Mesh(finGeo, this.mats.sewBlue);
+        fin.position.set(0.35, 0.03 + Math.sin(a) * 0.116, -0.02 + Math.cos(a) * 0.116);
         fin.rotation.x = -a;
         m.add(fin);
       }
-      const tbox = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.12), this.mats.sewBlue);
-      tbox.position.set(0.28, 0.16, -0.02);
-      m.add(tbox);
-      const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.114, 0.1, 18), this.mats.darkSteel);
+      // Metallic SEW-EURODRIVE nameplate badge on outboard stator side
+      const npBacking = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.056, 0.004), this.mats.machined);
+      npBacking.position.set(0.34, 0.03, -0.148);
+      const npFace = new THREE.Mesh(new THREE.PlaneGeometry(0.098, 0.049), this.sewNameplateMat);
+      npFace.position.set(0.34, 0.03, -0.151);
+      npFace.rotation.y = Math.PI;
+      m.add(npBacking, npFace);
+
+      // Stepped top terminal junction box with bolted lid, corner screws & brass M25 cable gland
+      const tboxBase = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.068, 0.125), this.mats.sewBlue);
+      tboxBase.position.set(0.28, 0.156, -0.02);
+      const tboxLid = new THREE.Mesh(new THREE.BoxGeometry(0.134, 0.014, 0.134), this.mats.sewBlue);
+      tboxLid.position.set(0.28, 0.197, -0.02);
+      m.add(tboxBase, tboxLid);
+      [-0.052, 0.052].forEach((tx) => {
+        [-0.052, 0.052].forEach((tz) => {
+          const ts = new THREE.Mesh(mBoltGeo, this.mats.machined);
+          ts.position.set(0.28 + tx, 0.206, -0.02 + tz);
+          m.add(ts);
+        });
+      });
+      const gland = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.015, 0.032, 6), this.brassMat);
+      gland.rotation.z = Math.PI / 2;
+      gland.position.set(0.356, 0.156, -0.02);
+      const cableStub = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.065, 10), this.mats.skirtRubber);
+      cableStub.rotation.z = Math.PI / 2;
+      cableStub.position.set(0.398, 0.156, -0.02);
+      m.add(gland, cableStub);
+
+      // Rear fan cowl with stepped shroud, louvered rim & dark perforated intake mesh cap
+      const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.114, 0.122, 0.105, 22), this.mats.darkSteel);
       cowl.rotation.z = Math.PI / 2;
-      cowl.position.set(0.61, 0.03, -0.02);
-      m.add(cowl);
-      // Torque arm: gearbox bottom lug -> rubber-bushed link -> strut bolted to head side-frame web (-0.575)
-      const taLink = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.03), this.mats.darkSteel);
+      cowl.position.set(0.602, 0.03, -0.02);
+      const cowlRing = new THREE.Mesh(new THREE.TorusGeometry(0.106, 0.008, 8, 24), this.mats.darkSteel);
+      cowlRing.rotation.y = Math.PI / 2;
+      cowlRing.position.set(0.654, 0.03, -0.02);
+      const fanMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.104, 0.104, 0.008, 22), fanMeshMat);
+      fanMesh.rotation.z = Math.PI / 2;
+      fanMesh.position.set(0.654, 0.03, -0.02);
+      m.add(cowl, cowlRing, fanMesh);
+
+      // Torque arm: gearbox bottom lug -> rubber-bushed clevis + hex pivot bolt -> bolted frame anchor plate
+      const taLink = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.064, 0.034), this.mats.darkSteel);
       taLink.position.set(X_HEAD + 0.08, Y_DRUM - 0.165, -0.76);
-      const taBush = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.036, 14), this.mats.skirtRubber);
+      const taBush = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.04, 14), this.mats.skirtRubber);
       taBush.rotation.x = Math.PI / 2;
       taBush.position.set(X_HEAD + 0.08, Y_DRUM - 0.175, -0.76);
-      const taStrut = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.032, 0.2), this.mats.darkSteel);
+      const taBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.052, 6), this.mats.machined);
+      taBolt.rotation.x = Math.PI / 2;
+      taBolt.position.set(X_HEAD + 0.08, Y_DRUM - 0.175, -0.76);
+      const taStrut = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.034, 0.2), this.mats.darkSteel);
       taStrut.position.set(X_HEAD + 0.08, Y_DRUM - 0.175, -0.67);
-      beltMotorGroup.add(m, taLink, taBush, taStrut);
+      const taAnchor = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.085, 0.012), this.mats.darkSteel);
+      taAnchor.position.set(X_HEAD + 0.08, Y_DRUM - 0.175, -0.578);
+      beltMotorGroup.add(m, taLink, taBush, taBolt, taStrut, taAnchor);
+      [-0.026, 0.026].forEach((bx) => {
+        const fb = new THREE.Mesh(mBoltGeo, this.mats.machined);
+        fb.rotation.x = Math.PI / 2;
+        fb.position.set(X_HEAD + 0.08 + bx, Y_DRUM - 0.175, -0.586);
+        beltMotorGroup.add(fb);
+      });
     }
     this.beltMotorSlideGroup.add(beltMotorGroup);
     this.conveyor.add(this.beltMotorSlideGroup);
@@ -2622,32 +3143,70 @@ export class ShuttleConveyorTwin {
       const s = 0.84;
       const m = new THREE.Group();
       m.position.set(-WHEELBASE / 2, WHEEL_Y, -0.92);
-      m.add(new THREE.Mesh(new THREE.BoxGeometry(0.22 * s, 0.24 * s, 0.18 * s), this.mats.sewBlue));
+      // Cast gearbox casing + cooling ribs + bolted cover + flange bolts
+      const tGb = new THREE.Mesh(new THREE.BoxGeometry(0.22 * s, 0.24 * s, 0.18 * s), this.mats.sewBlue);
+      tGb.castShadow = true;
+      m.add(tGb);
+      const tCover = new THREE.Mesh(new THREE.CylinderGeometry(0.086 * s, 0.086 * s, 0.016 * s, 20), this.mats.sewBlue);
+      tCover.rotation.x = Math.PI / 2;
+      tCover.position.set(0, 0, -0.094 * s);
+      m.add(tCover);
+      for (let b = 0; b < 6; b++) {
+        const ba = (b / 6) * Math.PI * 2;
+        const fb = new THREE.Mesh(mBoltGeo, this.mats.machined);
+        fb.rotation.x = Math.PI / 2;
+        fb.position.set(Math.cos(ba) * 0.072 * s, Math.sin(ba) * 0.072 * s, -0.104 * s);
+        m.add(fb);
+      }
       const bodyH = 0.4 * s;
       const bodyY = 0.14 * s + bodyH / 2;
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.105 * s, 0.105 * s, bodyH, 20), this.mats.sewBlue);
+      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.122 * s, 0.122 * s, 0.022 * s, 22), this.mats.sewBlue);
+      flange.position.set(0, 0.13 * s, 0);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.104 * s, 0.104 * s, bodyH, 24), this.mats.sewBlue);
       body.position.set(0, bodyY, 0);
       body.castShadow = true;
-      m.add(body);
-      for (let f = 0; f < 8; f++) {
-        const a = (f / 8) * Math.PI * 2;
-        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.012 * s, bodyH * 0.85, 0.022 * s), this.mats.sewBlue);
-        fin.position.set(Math.sin(a) * 0.11 * s, bodyY, Math.cos(a) * 0.11 * s);
+      m.add(flange, body);
+      // 16 radial cooling fins around vertical travel motor stator
+      const vFinGeo = new THREE.BoxGeometry(0.008 * s, bodyH * 0.86, 0.022 * s);
+      for (let f = 0; f < 16; f++) {
+        const a = (f / 16) * Math.PI * 2;
+        const fin = new THREE.Mesh(vFinGeo, this.mats.sewBlue);
+        fin.position.set(Math.sin(a) * 0.108 * s, bodyY, Math.cos(a) * 0.108 * s);
         fin.rotation.y = a;
         m.add(fin);
       }
+      // Metallic SEW nameplate badge on side of vertical travel motor
+      const tNp = new THREE.Mesh(new THREE.PlaneGeometry(0.08 * s, 0.042 * s), this.sewNameplateMat);
+      tNp.position.set(0.118 * s, bodyY, 0);
+      tNp.rotation.y = Math.PI / 2;
+      m.add(tNp);
+      // Stepped terminal junction box + brass cable gland
       const tbox = new THREE.Mesh(new THREE.BoxGeometry(0.11 * s, 0.12 * s, 0.08 * s), this.mats.sewBlue);
       tbox.position.set(0, bodyY + 0.02, -0.12 * s);
-      m.add(tbox);
-      const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.102 * s, 0.106 * s, 0.09 * s, 18), this.mats.darkSteel);
-      cowl.position.set(0, bodyY + bodyH / 2 + 0.045 * s, 0);
-      m.add(cowl);
-      // Torque-arm reaction bracket anchoring travel gearbox cleanly to the -Z main C-channel web
-      const tArm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.028, 0.35), this.mats.darkSteel);
+      const tLid = new THREE.Mesh(new THREE.BoxGeometry(0.118 * s, 0.128 * s, 0.012 * s), this.mats.sewBlue);
+      tLid.position.set(0, bodyY + 0.02, -0.164 * s);
+      const tGland = new THREE.Mesh(new THREE.CylinderGeometry(0.012 * s, 0.013 * s, 0.026 * s, 6), this.brassMat);
+      tGland.position.set(0, bodyY - 0.055 * s, -0.12 * s);
+      m.add(tbox, tLid, tGland);
+      // Top fan cowl with louvered rim + dark perforated mesh disc
+      const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.102 * s, 0.108 * s, 0.095 * s, 22), this.mats.darkSteel);
+      cowl.position.set(0, bodyY + bodyH / 2 + 0.048 * s, 0);
+      const tFanMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.094 * s, 0.094 * s, 0.008 * s, 20), fanMeshMat);
+      tFanMesh.position.set(0, bodyY + bodyH / 2 + 0.096 * s, 0);
+      m.add(cowl, tFanMesh);
+
+      // Torque-arm reaction bracket anchoring travel gearbox cleanly to the -Z main C-channel web with flange bolts
+      const tArm = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.03, 0.35), this.mats.darkSteel);
       tArm.position.set(-WHEELBASE / 2 + 0.06, 0.56, -0.75);
-      const tDrop = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.27, 0.024), this.mats.darkSteel);
+      const tDrop = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.27, 0.026), this.mats.darkSteel);
       tDrop.position.set(-WHEELBASE / 2 + 0.06, 0.425, -0.92);
-      travelMotorGroup.add(m, tArm, tDrop);
+      const tBush = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.038, 12), this.mats.skirtRubber);
+      tBush.rotation.x = Math.PI / 2;
+      tBush.position.set(-WHEELBASE / 2 + 0.06, 0.31, -0.92);
+      const tPivotBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.048, 6), this.mats.machined);
+      tPivotBolt.rotation.x = Math.PI / 2;
+      tPivotBolt.position.set(-WHEELBASE / 2 + 0.06, 0.31, -0.92);
+      travelMotorGroup.add(m, tArm, tDrop, tBush, tPivotBolt);
     }
     this.travelMotorCarrier.add(travelMotorGroup);
     this.conveyor.add(this.travelMotorCarrier);
@@ -2656,10 +3215,36 @@ export class ShuttleConveyorTwin {
 
   private buildGuidesAndTrc(): void {
     const guidesTrcGroup = new THREE.Group();
-    const trcHousingMat = new THREE.MeshStandardMaterial({ color: 0x2c333c, metalness: 0.45, roughness: 0.52 });
-    const trcCoverMat = new THREE.MeshStandardMaterial({ color: 0x3b444f, metalness: 0.52, roughness: 0.48 });
-    const trcRollerMat = new THREE.MeshStandardMaterial({ map: makeRollerTexture('#c2cbd4', '#9aa3ae', 3), metalness: 0.88, roughness: 0.24 });
-    const trcBootMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, metalness: 0.05, roughness: 0.9 });
+    const trcHousingMat = new THREE.MeshStandardMaterial({
+      color: 0x2c333c,
+      metalness: 0.52,
+      roughness: 0.56,
+      bumpMap: this.pbr.castIronBump,
+      bumpScale: 0.0055,
+      roughnessMap: this.pbr.castIronRoughness
+    });
+    const trcCoverMat = new THREE.MeshStandardMaterial({
+      color: 0x3b444f,
+      metalness: 0.56,
+      roughness: 0.48,
+      bumpMap: this.pbr.castIronBump,
+      bumpScale: 0.004
+    });
+    const trcRollerMat = new THREE.MeshStandardMaterial({
+      map: this.pbr.machinedMap,
+      bumpMap: this.pbr.machinedBump,
+      bumpScale: 0.002,
+      roughnessMap: this.pbr.machinedRoughness,
+      metalness: 0.88,
+      roughness: 0.24
+    });
+    const trcBootMat = new THREE.MeshStandardMaterial({
+      color: 0x181a1f,
+      metalness: 0.05,
+      roughness: 0.9,
+      bumpMap: this.pbr.rubberBump,
+      bumpScale: 0.003
+    });
     const boltGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.024, 6);
 
     [-2.55, 2.48].forEach((x) => {
@@ -2758,18 +3343,30 @@ export class ShuttleConveyorTwin {
         swRoot.add(sc);
       });
 
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.003), this.mats.machined);
-      plate.position.set(0, 0.1, side * 0.048);
-      swRoot.add(plate);
+      // Cast gasket seam + aluminum spec/dial nameplate on switch cover
+      const gasket = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.138, 0.004), trcBootMat);
+      gasket.position.set(0, 0.086, side * 0.034);
+      swRoot.add(gasket);
 
-      const gland = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, 0.028, 12), this.mats.machined);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.032, 0.003), this.mats.machined);
+      plate.position.set(0, 0.098, side * 0.047);
+      const plateFace = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.028), this.trcBadgeMat);
+      plateFace.position.set(0, 0.098, side * 0.0492);
+      if (side < 0) plateFace.rotation.y = Math.PI;
+      swRoot.add(plate, plateFace);
+
+      // Brass M20 cable conduit gland + hex locknut + armored flexible conduit drop
+      const glandNut = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.008, 6), this.brassMat);
+      glandNut.rotation.z = Math.PI / 2;
+      glandNut.position.set(0.058, 0.045, 0);
+      const gland = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, 0.028, 6), this.brassMat);
       gland.rotation.z = Math.PI / 2;
-      gland.position.set(0.068, 0.045, 0);
-      swRoot.add(gland);
+      gland.position.set(0.074, 0.045, 0);
+      swRoot.add(glandNut, gland);
 
-      const conduit = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.05, 10), trcBootMat);
+      const conduit = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.055, 10), trcBootMat);
       conduit.rotation.z = Math.PI / 2;
-      conduit.position.set(0.104, 0.045, 0);
+      conduit.position.set(0.11, 0.045, 0);
       swRoot.add(conduit);
 
       const beaconMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x052e16, roughness: 0.25 });
@@ -2801,9 +3398,12 @@ export class ShuttleConveyorTwin {
       pointer.position.set(0, -0.02, side * 0.018);
       pv.add(pointer);
 
-      const armHub = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.028, 16), this.mats.darkSteel);
+      const armHub = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.028, 16), this.mats.darkSteel);
       armHub.position.set(0, 0.014, 0);
-      pv.add(armHub);
+      const clampBolt = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.032, 6), this.mats.machined);
+      clampBolt.rotation.z = Math.PI / 2;
+      clampBolt.position.set(0, 0.014, side * 0.016);
+      pv.add(armHub, clampBolt);
 
       // Diagonal arm from hub (0, 0.015, 0) up & inward to roller base (0, 0.09, -side * 0.115)
       const armDz = 0.115;
@@ -2866,15 +3466,64 @@ export class ShuttleConveyorTwin {
     this.chuteGroup.add(new THREE.Mesh(makeHopper(0.96, 0.86, 0.58, 0.46, 2.05, 1.48), this.mats.chuteSteel));
     this.chuteGroup.add(new THREE.Mesh(makeHopper(0.93, 0.83, 0.555, 0.435, 2.03, 1.49), this.mats.ar400Liner));
     this.chuteGroup.add(new THREE.Mesh(makeHopper(0.58, 0.46, 0.58, 0.46, 1.48, 1.24), this.mats.chuteSteel));
+
+    // Structural bolted mounting flange collars at hopper rim (y=2.05), mid transition (y=1.48), and throat (y=1.24)
+    const fBoltGeo = new THREE.CylinderGeometry(0.0085, 0.0085, 0.026, 6);
+    const addChuteFlange = (wX: number, wZ: number, y: number, rim: number, thick: number, withBolts: boolean) => {
+      const fFront = new THREE.Mesh(new THREE.BoxGeometry(wX + rim * 2, thick, rim), this.mats.darkSteel);
+      fFront.position.set(0, y, wZ / 2 + rim / 2);
+      const fBack = new THREE.Mesh(new THREE.BoxGeometry(wX + rim * 2, thick, rim), this.mats.darkSteel);
+      fBack.position.set(0, y, -(wZ / 2 + rim / 2));
+      const fLeft = new THREE.Mesh(new THREE.BoxGeometry(rim, thick, wZ), this.mats.darkSteel);
+      fLeft.position.set(-(wX / 2 + rim / 2), y, 0);
+      const fRight = new THREE.Mesh(new THREE.BoxGeometry(rim, thick, wZ), this.mats.darkSteel);
+      fRight.position.set(wX / 2 + rim / 2, y, 0);
+      this.chuteGroup.add(fFront, fBack, fLeft, fRight);
+      if (withBolts) {
+        const nX = Math.max(3, Math.round(wX / 0.18));
+        for (let i = 0; i <= nX; i++) {
+          const bx = -wX / 2 + (wX * i) / nX;
+          [-1, 1].forEach((sz) => {
+            const b = new THREE.Mesh(fBoltGeo, this.mats.machined);
+            b.position.set(bx, y + thick * 0.55, sz * (wZ / 2 + rim * 0.55));
+            this.chuteGroup.add(b);
+          });
+        }
+        const nZ = Math.max(2, Math.round(wZ / 0.18));
+        for (let i = 1; i < nZ; i++) {
+          const bz = -wZ / 2 + (wZ * i) / nZ;
+          [-1, 1].forEach((sx) => {
+            const b = new THREE.Mesh(fBoltGeo, this.mats.machined);
+            b.position.set(sx * (wX / 2 + rim * 0.55), y + thick * 0.55, bz);
+            this.chuteGroup.add(b);
+          });
+        }
+      }
+    };
+    addChuteFlange(0.96, 0.86, 2.045, 0.055, 0.018, true);
+    addChuteFlange(0.58, 0.46, 1.48, 0.048, 0.022, true);
+    addChuteFlange(0.58, 0.46, 1.245, 0.036, 0.014, false);
+
+    // Rubber dust-curtain strips with bolted steel retainer bars around chute throat exit
     [-0.232, 0.232].forEach((zs) => {
       const c = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.055, 0.008), this.mats.skirtRubber);
       c.position.set(0, 1.215, zs);
-      this.chuteGroup.add(c);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.02, 0.008), this.mats.darkSteel);
+      bar.position.set(0, 1.23, zs + Math.sign(zs) * 0.007);
+      this.chuteGroup.add(c, bar);
+      [-0.22, 0, 0.22].forEach((bx) => {
+        const b = new THREE.Mesh(fBoltGeo, this.mats.machined);
+        b.rotation.x = Math.PI / 2;
+        b.position.set(bx, 1.23, zs + Math.sign(zs) * 0.012);
+        this.chuteGroup.add(b);
+      });
     });
     [-0.292, 0.292].forEach((xs) => {
       const c = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.055, 0.46), this.mats.skirtRubber);
       c.position.set(xs, 1.215, 0);
-      this.chuteGroup.add(c);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.02, 0.46), this.mats.darkSteel);
+      bar.position.set(xs + Math.sign(xs) * 0.007, 1.23, 0);
+      this.chuteGroup.add(c, bar);
     });
     this.root.add(this.chuteGroup);
     this.tagPart(this.chuteGroup, 'skirtboard');
@@ -3312,12 +3961,17 @@ export class ShuttleConveyorTwin {
       const maxShift = (this.faults.mis.sev / 100) * 0.072 * this.faults.mis.dir;
       const bow = Math.cos(Math.min(1, Math.abs(x) / 3.0) * (Math.PI / 2));
       s = maxShift * (0.19 + 0.81 * bow);
+    } else if (this.faults.active === 'skirt_ride') {
+      const maxShift = (this.faults.skirt_ride.sev / 100) * 0.088 * this.faults.skirt_ride.dir;
+      const bow = Math.cos(Math.min(1, Math.abs(x) / 3.0) * (Math.PI / 2));
+      s = maxShift * (0.18 + 0.82 * bow);
     } else if (this.faults.active === 'guide') {
       const vAbs = Math.abs(this.env.beltSpeed);
       const amp = (this.faults.guide.front && this.faults.guide.back ? 0.07 : 0.048) * Math.min(1, 0.35 + vAbs / 1.25);
       s = Math.sin(elapsed * 1.15 - x * 0.35) * amp;
     }
-    return Math.max(-0.072, Math.min(0.072, s));
+    const maxAbs = this.faults.active === 'skirt_ride' ? 0.088 : 0.072;
+    return Math.max(-maxAbs, Math.min(maxAbs, s));
   }
 
   private getDeflectorInnerAbsX(y: number): number {
@@ -3398,6 +4052,7 @@ export class ShuttleConveyorTwin {
     const sopTailSlack = this.sop.active && sopOut ? sopOut.tailSlackM : 0;
     const isDynamic =
       f === 'mis' ||
+      f === 'skirt_ride' ||
       f === 'guide' ||
       (f === 'head_wear' && this.faults.head_wear.profile === 'concave') ||
       (f === 'ret' && Math.abs(this.env.beltSpeed) > 0.05);
@@ -3485,6 +4140,40 @@ export class ShuttleConveyorTwin {
           yIn = tp.y + tp.ny * BELT_CLEAR + headClear + tailClear + carryClear + bridgeLift;
           zOut = tp.z + tp.nz * (BELT_CLEAR + BELT_THICK);
           yOut = tp.y + tp.ny * (BELT_CLEAR + BELT_THICK) + headClear + tailClear + carryClear + bridgeLift;
+          if (f === 'skirt_ride' && sopSpliceBridge <= 0.001) {
+            const srDir = this.faults.skirt_ride.dir;
+            const srSev = this.faults.skirt_ride.sev / 100;
+            const xEnv = smoothstep(SKIRT_LEN * 0.5 + 0.55, SKIRT_LEN * 0.5 - 0.12, Math.abs(r.x));
+            const uWing = smoothstep(0.14, BELT_HALF_W, sOrig * srDir);
+            const climbFrac = smoothstep(0.15, 1.0, srSev);
+            const wClimb = xEnv * uWing * climbFrac;
+            if (wClimb > 1e-4) {
+              const flutter = Math.abs(this.env.beltSpeed) > 0.05 ? 0.006 * Math.sin(elapsed * 9.5 - r.x * 2.4) : 0;
+              const targetY = SKIRT_Y_TOP + 0.022 + flutter;
+              const lift = Math.max(0, (targetY - yIn) * Math.pow(uWing, 0.72) * xEnv * climbFrac);
+              yIn += lift;
+              yOut += lift;
+              const skirtOuterZ = SKIRT_Z_SEAL + Math.max(0, yIn - SKIRT_Y_SEAL) * Math.tan(SKIRT_ANGLE) + 0.018;
+              const curZInAbs = zIn * srDir;
+              if (yIn <= SKIRT_Y_TOP + 0.006) {
+                if (curZInAbs < skirtOuterZ) {
+                  const push = (skirtOuterZ - curZInAbs) * srDir;
+                  zIn += push;
+                  zOut += push;
+                }
+              } else {
+                const curlT = smoothstep(0.82, 1.0, uWing) * xEnv * climbFrac;
+                const lipTargetZ = srDir * (SKIRT_Z_TOP - 0.008);
+                const overClearZ = srDir * (SKIRT_Z_TOP + 0.018);
+                const goalZ = overClearZ * (1 - curlT) + lipTargetZ * curlT;
+                const blendZ = zIn + (goalZ - zIn) * Math.min(1, uWing * 1.15) * xEnv * climbFrac;
+                const dzShift = blendZ - zIn;
+                zIn += dzShift;
+                zOut = zIn + srDir * BELT_THICK * 0.45;
+                yOut = yIn + BELT_THICK * 0.9;
+              }
+            }
+          }
         } else if (r.zone === 'bottom') {
           const zFlat = Math.max(-0.468, Math.min(0.468, sOrig + sShift * 0.72));
           const uT = smoothstep(0, 1, (r.x - (X_TAIL - 0.65)) / 0.65);
@@ -3666,10 +4355,17 @@ export class ShuttleConveyorTwin {
               if (Math.abs(this.pz[i]) > wZ) {
                 const lowSideLeak =
                   Math.abs(sShift) > 0.045 && Math.sign(this.pz[i]) === -Math.sign(sShift) && Math.random() < 0.08;
+                const srLeak =
+                  this.faults.active === 'skirt_ride' &&
+                  this.faults.skirt_ride.sev >= 35 &&
+                  Math.sign(this.pz[i]) === this.faults.skirt_ride.dir &&
+                  Math.random() < 0.14 * (this.faults.skirt_ride.sev / 100);
                 const wearLeak = skirtWear > 80 && !isC && Math.random() < 0.025;
-                if (!lowSideLeak && !wearLeak) {
+                if (!lowSideLeak && !srLeak && !wearLeak) {
                   this.pz[i] = Math.sign(this.pz[i]) * wZ;
                   this.vz[i] = 0;
+                } else if (srLeak) {
+                  this.vz[i] = this.faults.skirt_ride.dir * (0.28 + Math.random() * 0.26);
                 }
               }
             }
@@ -4008,8 +4704,15 @@ export class ShuttleConveyorTwin {
       this.travelMotorCarrier.visible = true;
       this.mastCarrier.position.set(0, 0, 0);
       this.mastCarrier.visible = true;
-      this.headDeflectorGroup.visible = !(this.sop.active && (this.sop.partId === 'head_pulley' || this.sop.partId === 'belt'));
-      this.tailDeflectorGroup.visible = !(this.sop.active && this.sop.partId === 'tail_pulley');
+      const sopExt = sopOut as SopEvaluationOutput & {
+        assetPhase?: string;
+        headDeflectorVisible?: boolean;
+        tailDeflectorVisible?: boolean;
+      };
+      this.headDeflectorGroup.visible =
+        sopExt.headDeflectorVisible ?? !(this.sop.active && (this.sop.partId === 'head_pulley' || this.sop.partId === 'belt'));
+      this.tailDeflectorGroup.visible =
+        sopExt.tailDeflectorVisible ?? !(this.sop.active && this.sop.partId === 'tail_pulley');
       this.skirtLeftCarrier.position.set(0, SKIRT_Y_TOP, -SKIRT_Z_TOP);
       this.skirtLeftCarrier.visible = true;
       this.skirtReplaceCarrier.position.set(0, SKIRT_Y_TOP, SKIRT_Z_TOP);
@@ -4103,6 +4806,28 @@ export class ShuttleConveyorTwin {
         this.tailPedestalMat.emissive.setHex(0x000000);
         this.tailRcGroup.position.set(0, 0, 0);
 
+        if (sopOut.newPartInConveyor) {
+          if (!this.sopRestoreApplied) {
+            this.sopRestoreApplied = true;
+            this.partState[pId].wear = 0;
+            this.partState[pId].corrosion = 0;
+            this.partState[pId].temp = this.env.roomTemp;
+            this.partState[pId].lifeH = PARTS_SPEC[pId].life;
+            if (
+              (pId === 'carry_idlers' && this.faults.active === 'jam') ||
+              (pId === 'return_rollers' && this.faults.active === 'ret') ||
+              (pId === 'wheels' && this.faults.active === 'wheel') ||
+              (pId === 'rails' && this.faults.active === 'rail') ||
+              (pId === 'guides_trc' && this.faults.active === 'guide') ||
+              (pId === 'belt' && (this.faults.active === 'mis' || this.faults.active === 'hard_batch'))
+            ) {
+              this.setBreakdown('healthy');
+            }
+          }
+        } else if (this.sopRestoreApplied) {
+          this.sopRestoreApplied = false;
+        }
+
         if (pId === 'belt') {
           this.conveyor.position.x = sopOut.shuttleParkX;
           this.beltObj.mesh.visible = sopOut.partVisible;
@@ -4151,9 +4876,16 @@ export class ShuttleConveyorTwin {
           const jackPitch = sopOut.jackRaiseM / 4.0;
           this.conveyor.position.y = sopOut.jackRaiseM * 0.5;
           this.conveyor.rotation.z = jackPitch;
+          const wheelJackSub = sopExt.assetPhase
+            ? sopExt.assetPhase === 'PRE_EXTRACT'
+              ? sopOut.jackRaiseM
+              : 0
+            : sopOut.newPartInConveyor
+              ? 0
+              : sopOut.jackRaiseM;
           this.rearWheelsetCarrier.position.set(
             sopOut.partOffset.x,
-            sopOut.partOffset.y - (sopOut.newPartInConveyor ? 0 : sopOut.jackRaiseM),
+            sopOut.partOffset.y - wheelJackSub,
             sopOut.partOffset.z
           );
           this.rearWheelsetCarrier.visible = sopOut.partVisible;
@@ -4187,8 +4919,8 @@ export class ShuttleConveyorTwin {
       this.travelMotorCarrier.visible = true;
       this.mastCarrier.position.set(0, 0, 0);
       this.mastCarrier.visible = true;
-      this.headDeflectorGroup.visible = !(this.sop.active && (this.sop.partId === 'head_pulley' || this.sop.partId === 'belt'));
-      this.tailDeflectorGroup.visible = !(this.sop.active && this.sop.partId === 'tail_pulley');
+      this.headDeflectorGroup.visible = true;
+      this.tailDeflectorGroup.visible = true;
       this.skirtLeftCarrier.position.set(0, SKIRT_Y_TOP, -SKIRT_Z_TOP);
       this.skirtLeftCarrier.visible = true;
       this.skirtReplaceCarrier.position.set(0, SKIRT_Y_TOP, SKIRT_Z_TOP);
@@ -4214,6 +4946,7 @@ export class ShuttleConveyorTwin {
       this.tailRcGroup.position.set(0, 0, 0);
       this.applyExplodeTransforms(Math.max(0, Math.min(1, this.explodeRatio)));
     }
+    this.syncDimensionsVisibility();
 
     for (let r = 0; r < 3; r++) this.returnRollers[r].visible = !(this.faults.active === 'ret' && this.faults.ret.miss[r]);
     for (let g = 0; g < 4; g++) {
@@ -4499,6 +5232,27 @@ export class ShuttleConveyorTwin {
     });
     this.faults.mis.trcDeg = maxTrcDeg;
     this.faults.mis.edgeN = absShiftMM > 60 && vAbs > 0.05 ? (absShiftMM - 60) * 18 : 0;
+    if (this.faults.active === 'skirt_ride') {
+      const sr = this.faults.skirt_ride;
+      const srSevN = sr.sev / 100;
+      sr.climbMM = Math.round(smoothstep(0.15, 1.0, srSevN) * 195);
+      sr.dragN = vAbs > 0.05 ? sr.sev * 6.8 : 0;
+      sr.spillTph = vAbs > 0.05 ? this.env.feedRate * 0.14 * srSevN : 0;
+      sr.tempC = vAbs > 0.05 ? Math.min(128, this.env.roomTemp + 24 + srSevN * 74) : this.env.roomTemp;
+      if (vAbs > 0.05 && sr.sev > 50 && Math.random() < 0.42) {
+        const sx = this.conveyor.position.x + (Math.random() - 0.5) * 3.4;
+        const sz = sr.dir * SKIRT_Z_TOP;
+        this.emitSmoke(sx, SKIRT_Y_TOP + 0.02, sz);
+        if (Math.random() < 0.28) {
+          this.emitSpark(sx, SKIRT_Y_TOP + 0.02, sz, this.env.beltSpeed * 0.35);
+        }
+      }
+    } else {
+      this.faults.skirt_ride.climbMM = 0;
+      this.faults.skirt_ride.dragN = 0;
+      this.faults.skirt_ride.spillTph = 0;
+      this.faults.skirt_ride.tempC = this.env.roomTemp;
+    }
     if (absShiftMM > 60 && vAbs > 0.05 && Math.random() < 0.35) {
       const sgn = Math.sign(this.getBeltArcShift(1.5, elapsed));
       this.emitSmoke(this.conveyor.position.x + (Math.random() - 0.5) * 2.5, Y_BASE + 0.16, sgn * 0.44);
@@ -4613,7 +5367,7 @@ export class ShuttleConveyorTwin {
     this.faults.travelPwrKW = vTAbs > 0.01 ? (0.48 * travelMassMult) + trvExtraKW : 0;
 
     // CEMA Belt Tension + Ambient-Derated SEW Motor Drive Power
-    const Te = Te_req + this.faults.jam.dragN + hb.dragN + this.faults.mis.edgeN + retRubN;
+    const Te = Te_req + this.faults.jam.dragN + hb.dragN + this.faults.mis.edgeN + this.faults.skirt_ride.dragN + retRubN;
     const motorEff = Math.max(0.79, 0.875 - Math.max(0, this.env.roomTemp - 30) * 0.0018);
     const pwrKW = vDrumAbs > 0.01 ? (Te * vDrumAbs) / 1000 / motorEff : 0;
 
@@ -4638,6 +5392,7 @@ export class ShuttleConveyorTwin {
           this.env.roomTemp +
           deltaMatT * (0.32 + 0.62 * Math.min(1.25, fF)) +
           (this.faults.active === 'jam' ? 36 : 0) +
+          (this.faults.active === 'skirt_ride' ? Math.max(0, this.faults.skirt_ride.tempC - this.env.roomTemp) : 0) +
           (hb.contacting ? 24 : 0) +
           (this.faults.head_wear.slipPct > 5 ? 32 : 0) -
           moistFrac * 6;
@@ -4646,7 +5401,7 @@ export class ShuttleConveyorTwin {
         wearMult =
           (1 + culletFrac * 1.45) *
           arrheniusMult *
-          (this.faults.active === 'jam' || hb.contacting || this.faults.ret.rubbing ? 8 : 1);
+          (this.faults.active === 'jam' || this.faults.active === 'skirt_ride' || hb.contacting || this.faults.ret.rubbing ? 8 : 1);
       } else if (id === 'head_pulley') {
         tT = Math.max(
           this.env.roomTemp + deltaMatT * (0.14 + 0.12 * fF) + 10 * rF + this.faults.head_wear.slipHeatW * 0.06,
@@ -4673,8 +5428,14 @@ export class ShuttleConveyorTwin {
         tT = this.env.roomTemp + 4 * rF + (maxTrcDeg > 5 ? maxTrcDeg * 0.9 : 0);
         wearMult = 1 + (maxTrcDeg > 5 ? 4.0 : 0.4) + (this.faults.active === 'guide' ? 3.0 : 0);
       } else if (id === 'skirtboard') {
-        tT = this.env.roomTemp + deltaMatT * (0.48 + 0.25 * Math.min(1.2, fF)) + (absShiftMM > 60 ? 22 : 0);
-        wearMult = (1 + culletFrac * 2.1 + fF * 0.5) * (absShiftMM > 60 ? 3.0 : 1);
+        tT =
+          this.env.roomTemp +
+          deltaMatT * (0.48 + 0.25 * Math.min(1.2, fF)) +
+          (absShiftMM > 60 ? 22 : 0) +
+          (this.faults.active === 'skirt_ride' ? Math.max(0, (this.faults.skirt_ride.tempC - this.env.roomTemp) * 0.85) : 0);
+        wearMult =
+          (1 + culletFrac * 2.1 + fF * 0.5) *
+          (absShiftMM > 60 || this.faults.active === 'skirt_ride' ? 5.5 : 1);
       } else if (id === 'belt_motor') {
         const ambientDerate = 1 + Math.max(0, this.env.roomTemp - 30) * 0.015;
         tT = this.env.roomTemp + (vDrumAbs > 0.01 ? 14 : 2) + pwrKW * 11.5 * ambientDerate;
@@ -4725,9 +5486,16 @@ export class ShuttleConveyorTwin {
       } else if (this.faults.head_wear.rcAlarm) {
         this.faults.plcTripped = true;
         this.faults.tripReason = isId ? 'PLC TRIP: SENSOR RC UNDERSPEED (>15% SLIP)' : 'PLC TRIP: RC UNDERSPEED (>15% SLIP)';
-      } else if (maxTrcDeg > 20) {
+      } else if (maxTrcDeg > 20 || (this.faults.active === 'skirt_ride' && this.faults.skirt_ride.sev >= 75)) {
         this.faults.plcTripped = true;
-        this.faults.tripReason = isId ? 'PLC TRIP: TRC TAHAP-2 MELESET (>20°)' : 'PLC TRIP: TRC STAGE-2 MISALIGN (>20°)';
+        this.faults.tripReason =
+          this.faults.active === 'skirt_ride'
+            ? isId
+              ? 'PLC TRIP: SABUK NAIK KE SKIRTBOARD (PARAH)'
+              : 'PLC TRIP: BELT CLIMBING SKIRTBOARD (SEVERE)'
+            : isId
+              ? 'PLC TRIP: TRC TAHAP-2 MELESET (>20°)'
+              : 'PLC TRIP: TRC STAGE-2 MISALIGN (>20°)';
       } else if (pwrKW > 4.2) {
         this.faults.plcTripped = true;
         this.faults.tripReason = isId ? 'PLC TRIP: BEBAN LEBIH MOTOR 4,0 kW' : 'PLC TRIP: 4.0 kW MOTOR OVERLOAD';
@@ -4759,6 +5527,11 @@ export class ShuttleConveyorTwin {
       alertMsg = isId
         ? `KELURUSAN TRC ${maxTrcDeg > 20 ? 'TRIP TAHAP-2' : 'PERINGATAN TAHAP-1'} (${maxTrcDeg.toFixed(1)}°)`
         : `TRC ALIGNMENT ${maxTrcDeg > 20 ? 'STAGE-2 TRIP' : 'STAGE-1 WARN'} (${maxTrcDeg.toFixed(1)}°)`;
+    } else if (this.faults.active === 'skirt_ride') {
+      const sr = this.faults.skirt_ride;
+      alertMsg = isId
+        ? `SABUK NAIK KE SKIRTBOARD ${sr.dir > 0 ? 'KANAN (+Z)' : 'KIRI (-Z)'} (+${sr.climbMM} mm • TUMPAH ${sr.spillTph.toFixed(1)} t/h)`
+        : `BELT CLIMBING ${sr.dir > 0 ? 'RIGHT (+Z)' : 'LEFT (-Z)'} SKIRTBOARD (+${sr.climbMM} mm • SPILL ${sr.spillTph.toFixed(1)} t/h)`;
     } else if (this.faults.active === 'wheel' && vTAbs > 0.02) {
       alertMsg = isId
         ? `TUMBUKAN RODA FLAT-SPOT (${this.faults.wheel.freqHz.toFixed(2)} Hz • ${this.faults.vibRMS.toFixed(1)} mm/s)`

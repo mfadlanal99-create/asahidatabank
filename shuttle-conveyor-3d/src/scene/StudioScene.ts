@@ -281,13 +281,25 @@ export class StudioScene {
     this.shadowDirty = true;
   }
 
+  private syncLabelRendererVisibility(): void {
+    const show = (this.pinsVisible || this.conveyor.isDimensionsCurrentlyShown()) && !this.embedSelect;
+    this.labelRenderer.domElement.style.display = show ? 'block' : 'none';
+  }
+
+  public refreshLabels(): void {
+    this.syncLabelRendererVisibility();
+    if ((this.pinsVisible || this.conveyor.isDimensionsCurrentlyShown()) && !this.embedSelect) {
+      this.labelRenderer.render(this.scene, this.camera);
+    }
+  }
+
   public setPinsVisible(visible: boolean): void {
     this.pinsVisible = visible;
-    this.labelRenderer.domElement.style.display = visible ? 'block' : 'none';
+    this.syncLabelRendererVisibility();
     this.pinObjects.forEach((p) => {
       p.obj.visible = visible;
     });
-    if (visible && !this.embedSelect) {
+    if ((visible || this.conveyor.isDimensionsCurrentlyShown()) && !this.embedSelect) {
       this.labelRenderer.render(this.scene, this.camera);
     }
   }
@@ -447,7 +459,7 @@ export class StudioScene {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.labelRenderer.setSize(w, h);
-    if (this.pinsVisible && !this.embedSelect) {
+    if ((this.pinsVisible || this.conveyor.isDimensionsCurrentlyShown()) && !this.embedSelect) {
       this.labelRenderer.render(this.scene, this.camera);
     }
   };
@@ -519,7 +531,9 @@ export class StudioScene {
     this.floorGrid.visible = aboveFloor;
     for (const ring of this.floorRings) ring.visible = aboveFloor;
     this.renderer.render(this.scene, this.camera);
-    if (this.pinsVisible && !this.embedSelect) {
+    const showLabels = (this.pinsVisible || this.conveyor.isDimensionsCurrentlyShown()) && !this.embedSelect;
+    this.syncLabelRendererVisibility();
+    if (showLabels) {
       const camMoved =
         controlsMoved ||
         Boolean(this.camAnim?.active) ||
