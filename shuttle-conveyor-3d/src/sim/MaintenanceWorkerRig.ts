@@ -1884,9 +1884,10 @@ export class MaintenanceWorkerRig {
       localArmRelYL = localL.y - (hipY + 0.48);
     }
 
-    const tgtLeanFwd = (p.leanFwd ?? 0) + crouch * 0.25 + walkAmp * 0.042 * fwdRatio + autoReachLean * 0.52;
-    const tgtLeanSide = (p.leanSide ?? 0) - walkAmp * 0.03 * sideRatio;
-    const tgtTwist = (p.torsoTwist ?? 0) + autoReachTwist;
+    const walkFade = 1 - smooth01((walkAmp - 0.35) / 0.35);
+    const tgtLeanFwd = clamp((p.leanFwd ?? 0) + crouch * 0.25 + walkAmp * 0.042 * fwdRatio + autoReachLean * 0.52 * walkFade, -0.18, 0.56);
+    const tgtLeanSide = clamp((p.leanSide ?? 0) - walkAmp * 0.03 * sideRatio, -0.26, 0.26);
+    const tgtTwist = clamp((p.torsoTwist ?? 0) + autoReachTwist * walkFade, -0.72, 0.72);
 
     this.smLeanFwd += (tgtLeanFwd - this.smLeanFwd) * kBody;
     this.smLeanSide += (tgtLeanSide - this.smLeanSide) * kBody;
@@ -2038,6 +2039,7 @@ export class MaintenanceWorkerRig {
       if (this.pushOutOfTorso(localL, 1, true)) {
         this._clampedHandL.copy(localL).applyMatrix4(this._mThorax);
       }
+      this._clampedHandL.y = Math.max(this._clampedHandL.y, 0.05);
     }
     if (hasIkR || this.smIkBlendR > 0.01) {
       const localR = this._v1.copy(this._clampedHandR).applyMatrix4(this._mThoraxInv);
@@ -2054,6 +2056,7 @@ export class MaintenanceWorkerRig {
       if (this.pushOutOfTorso(localR, -1, true)) {
         this._clampedHandR.copy(localR).applyMatrix4(this._mThorax);
       }
+      this._clampedHandR.y = Math.max(this._clampedHandR.y, 0.05);
     }
 
     // Height- & cross-body-adaptive elbow pole vectors:
@@ -2118,6 +2121,33 @@ export class MaintenanceWorkerRig {
     this.smInitialized = true;
   }
 }
+
+/** Verified world/local clearance dimensions for workshop props & humanoid workers (v2.0 spec). */
+export const WORKSHOP_PROP_DIMENSIONS = {
+  workerRadius: 0.26,
+  workerMinSpacing: 0.72,
+  trolleyWidth: 1.56,
+  trolleyDepth: 1.18,
+  trolleyDeckY: 0.74,
+  trolleyDeckTopY: 0.766,
+  trolleyNewSlotX: -0.36,
+  trolleyOldSlotX: 0.36,
+  trolleyDrumSlotY: 0.96,
+  gantryLegZMin: -1.65,
+  gantryLegZMax: 3.58,
+  gantryLegHalfSpanX: 0.70,
+  gantryBeamY: 2.68,
+  gantryBeamBottomY: 2.58,
+  gantryChainBlockBottomY: 2.21,
+  gantryMaxSafeHookY: 2.17,
+  lotoPedestalHalfX: 0.14,
+  lotoPedestalHalfZ: 0.13,
+  spliceCrossBeamBottomY: 1.183,
+  spliceBenchCenterY: 1.238,
+  spliceBenchTopY: 1.252,
+  spliceClampBenchY: 1.266,
+  spliceSeamBaseY: 1.269
+} as const;
 
 export interface MaintenanceWorkshopProps {
   root: THREE.Group;
@@ -2558,35 +2588,36 @@ export function buildMaintenanceWorkshopProps(): MaintenanceWorkshopProps {
   root.add(beltClampsGroup);
 
   // ── 8. Cold Splicing Workbench Bridge + SC2000 Cement/Hardener Kit ──
+  // Raised +0.042 m (v2.0 COL-08) so crossBeam bottom rests flush on skirtFrame top rail (y = 1.183 m)
   const spliceTableGroup = new THREE.Group();
   const benchBoard = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.028, 1.14), woodMat);
-  benchBoard.position.set(0, 1.196, 0);
+  benchBoard.position.set(0, 1.238, 0);
   benchBoard.castShadow = true;
   benchBoard.receiveShadow = true;
   spliceTableGroup.add(benchBoard);
   [-0.44, 0.44].forEach((bx) => {
     const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.042, 1.16), darkSteelMat);
-    crossBeam.position.set(bx, 1.162, 0);
+    crossBeam.position.set(bx, 1.204, 0);
     spliceTableGroup.add(crossBeam);
   });
-  // Tool tray seated cleanly ON TOP of tabletop (benchBoard top = 1.210; zero z-fighting or overhang)
+  // Tool tray seated cleanly ON TOP of tabletop (benchBoard top = 1.252; zero z-fighting or overhang)
   const toolTray = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.014, 0.15), darkSteelMat);
-  toolTray.position.set(0.28, 1.217, 0.485);
+  toolTray.position.set(0.28, 1.259, 0.485);
   const cementTin = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.115, 16), blueFrameMat);
-  cementTin.position.set(0.18, 1.2815, 0.485);
+  cementTin.position.set(0.18, 1.3235, 0.485);
   const cementLabel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 16), craneYellowMat);
-  cementLabel.position.set(0.18, 1.285, 0.485);
+  cementLabel.position.set(0.18, 1.327, 0.485);
   const hardenerBot = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.022, 0.085, 12), craneYellowMat);
-  hardenerBot.position.set(0.29, 1.2665, 0.485);
+  hardenerBot.position.set(0.29, 1.3085, 0.485);
   const solventCan = new THREE.Mesh(
     new THREE.BoxGeometry(0.068, 0.11, 0.052),
     new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35, metalness: 0.45 })
   );
-  solventCan.position.set(0.39, 1.279, 0.485);
+  solventCan.position.set(0.39, 1.321, 0.485);
   const tSquareLong = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.005, 0.032), machinedMat);
-  tSquareLong.position.set(-0.21, 1.213, 0.48);
+  tSquareLong.position.set(-0.21, 1.255, 0.48);
   const tSquareHead = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.009, 0.15), darkSteelMat);
-  tSquareHead.position.set(-0.48, 1.215, 0.48);
+  tSquareHead.position.set(-0.48, 1.257, 0.48);
   spliceTableGroup.add(toolTray, cementTin, cementLabel, hardenerBot, solventCan, tSquareLong, tSquareHead);
   bakeRigidMeshes(spliceTableGroup);
   spliceTableGroup.visible = false;
@@ -2601,7 +2632,7 @@ export function buildMaintenanceWorkshopProps(): MaintenanceWorkshopProps {
   });
   for (let p = 0; p < 4; p++) {
     const stepStrip = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.003 + p * 0.0006, 0.78), spliceSeamMat);
-    stepStrip.position.set(-0.16 + p * 0.105, 1.227 + p * 0.0004, 0);
+    stepStrip.position.set(-0.16 + p * 0.105, 1.269 + p * 0.0004, 0);
     stepStrip.rotation.y = 0.24;
     spliceSeamGroup.add(stepStrip);
   }

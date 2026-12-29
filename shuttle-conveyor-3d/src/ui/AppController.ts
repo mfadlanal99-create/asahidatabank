@@ -59,7 +59,7 @@ export class AppController {
   private dimGroup: DimensionGroup = 'key';
   private dimLevel: DimensionLevel = 'general';
   private pinsBeforeDims = true;
-  private wbCollapsed = false;
+  private wbCollapsed = true;
   private detailOpen = false;
 
   private tooltipEl!: HTMLDivElement;
@@ -93,7 +93,7 @@ export class AppController {
     this.conveyor = conveyor;
     this.studio = studio;
 
-    document.body.classList.remove('wb-collapsed');
+    document.body.classList.add('wb-collapsed');
     this.renderShell();
     this.bindStudioCallbacks();
     this.bindUIEvents();
@@ -103,6 +103,7 @@ export class AppController {
     this.updateDiagnosisCard();
     this.updateImpactCard();
     this.selectPart('head_pulley', false, false);
+    this.setWorkbenchCollapsed(true);
     subscribeLang((nextLang) => {
       this.lang = nextLang;
       this.applyLanguage();
@@ -135,8 +136,24 @@ export class AppController {
       const el = this.root.querySelector(sel);
       if (el) el.textContent = val;
     };
+    const isId = this.lang === 'id';
 
+    setTxt('.brand-title', isId ? 'Monitoring Mesin' : 'Machine Monitoring');
     setTxt('.brand-sub', t.brandSub);
+    setTxt('#lbl-md-title', isId ? 'Detail Mesin' : 'Machine Details');
+    setTxt('#lbl-md-type-k', isId ? 'Tipe Mesin' : 'Machine Type');
+    setTxt('#lbl-md-id-k', isId ? 'ID Mesin' : 'Machine ID');
+    setTxt('#lbl-md-spd-k', isId ? 'Kec. Sabuk' : 'Belt Speed');
+    setTxt('#lbl-dash-proc-title', isId ? 'Monitoring Proses' : 'Process Monitoring');
+    setTxt('#lbl-dash-maint-title', isId ? 'Perawatan Prediktif' : 'Predictive Maintenance');
+    setTxt('#lbl-dash-risk-sub', isId ? 'Risiko Kegagalan' : 'Failure Risk');
+    setTxt('#lbl-dash-est-k', isId ? 'Est. Perawatan' : 'Est. Maintenance');
+    setTxt('#lbl-dash-prob-k', isId ? 'Prob. Gangguan' : 'Failure Probability');
+    setTxt('#lbl-dash-stat-title', 'Status');
+    setTxt('#lbl-dash-temp-k', isId ? 'Suhu Sabuk' : 'Temperature');
+    setTxt('#lbl-dash-te-k', isId ? 'Tegangan' : 'Tension');
+    setTxt('#lbl-dash-pwr-k', isId ? 'Daya Motor' : 'Motor Power');
+    setTxt('#lbl-dash-vib-k', isId ? 'Getaran' : 'Vibration');
     this.root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => {
       const id = b.dataset.preset as CameraPresetId;
       if (t.camPresets[id]) b.textContent = t.camPresets[id];
@@ -269,11 +286,31 @@ export class AppController {
       { id: 'drive_rails', label: t.catPills.drive_rails }
     ];
 
+    const isId = this.lang === 'id';
+    // Build 20-segment SVG arc gauge for Predictive Maintenance card
+    const arcTicks = Array.from({ length: 20 }, (_, i) => {
+      const deg = -180 + (i / 19) * 180;
+      const rad = (deg * Math.PI) / 180;
+      const r1 = 56;
+      const r2 = 70;
+      const x1 = 80 + r1 * Math.cos(rad);
+      const y1 = 78 + r1 * Math.sin(rad);
+      const x2 = 80 + r2 * Math.cos(rad);
+      const y2 = 78 + r2 * Math.sin(rad);
+      return `<line class="arc-tick" data-idx="${i}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="#e5e7eb" stroke-width="5.5" stroke-linecap="round"/>`;
+    }).join('');
+
+    // Build 12-column x 6-row bar matrix for Status card
+    const matrixCols = Array.from({ length: 12 }, (_, c) => {
+      const bars = Array.from({ length: 6 }, (__, r) => `<span class="mx-cell" data-c="${c}" data-r="${5 - r}"></span>`).join('');
+      return `<div class="mx-col">${bars}</div>`;
+    }).join('');
+
     this.root.innerHTML = `
       <div class="hud-shell">
         <header class="app-bar">
           <div class="ab-brand">
-            <span class="brand-title">Shuttle Conveyor</span>
+            <span class="brand-title">${isId ? 'Monitoring Mesin' : 'Machine Monitoring'}</span>
             <span class="ab-divider"></span>
             <span class="brand-sub">${t.brandSub}</span>
           </div>
@@ -304,24 +341,28 @@ export class AppController {
             <button type="button" class="ab-btn active" id="btn-pins-toggle" title="${t.pinsTitle}">
               <span class="ab-btn-pin-dot"></span><span id="lbl-pins-btn">${t.pinsOn}</span>
             </button>
-            <button type="button" class="ab-btn active" id="btn-wb-expand" title="${t.panelTitle}">
+            <button type="button" class="ab-btn" id="btn-wb-expand" title="${t.panelTitle}">
               <span class="ab-btn-icon"></span><span id="lbl-panel-btn">${t.panelBtn}</span>
             </button>
           </div>
         </header>
 
         <div class="stage-zone">
-          <div class="stage-top-stack">
-            <div class="tel-strip">
-              <div class="tel-kv"><span id="lbl-tel-flow" class="tel-k">${t.tel.flow}</span><span id="tel-flow" class="tel-v ok">115 t/h</span></div>
-              <div class="tel-kv"><span id="lbl-tel-beltv" class="tel-k">${t.tel.beltV}</span><span id="tel-spd" class="tel-v cyan">1.25 m/s</span></div>
-              <div class="tel-kv"><span id="lbl-tel-slip" class="tel-k">${t.tel.slip}</span><span id="tel-slip" class="tel-v ok">0.0%</span></div>
-              <div class="tel-kv"><span id="lbl-tel-te" class="tel-k">${t.tel.te}</span><span id="tel-te" class="tel-v cyan">2.18 kN</span></div>
-              <div class="tel-kv"><span id="lbl-tel-pwr" class="tel-k">${t.tel.pwr}</span><span id="tel-pwr" class="tel-v warn">3.16 kW</span></div>
-              <div class="tel-kv"><span id="lbl-tel-vib" class="tel-k">${t.tel.vib}</span><span id="tel-vib" class="tel-v ok">1.2 mm/s</span></div>
-              <div id="tel-fault-pill" class="tel-pill">${t.tel.healthy}</div>
+          <!-- Top-Left Floating Machine Details Card (Reference Style) -->
+          <div id="machine-details-card" class="md-card">
+            <div class="md-head">
+              <span id="md-status-pill" class="status-dot-pill ok"><span class="sd-dot"></span><span id="md-status-txt">${isId ? 'Aktif' : 'Active'}</span></span>
+              <button type="button" id="btn-card-details" class="card-arrow-btn" title="${t.tabs.parts}">↗</button>
             </div>
+            <div id="lbl-md-title" class="md-title">${isId ? 'Detail Mesin' : 'Machine Details'}</div>
+            <div class="md-rows">
+              <div class="md-row"><span id="lbl-md-type-k" class="md-k">${isId ? 'Tipe Mesin' : 'Machine Type'}</span><span class="md-v">Shuttle Conveyor</span></div>
+              <div class="md-row"><span id="lbl-md-id-k" class="md-k">${isId ? 'ID Mesin' : 'Machine ID'}</span><span class="md-v mono">SP81515010</span></div>
+              <div class="md-row"><span id="lbl-md-spd-k" class="md-k">${isId ? 'Kec. Sabuk' : 'Belt Speed'}</span><span id="tel-spd" class="md-v mono">1.25 m/s</span></div>
+            </div>
+          </div>
 
+          <div class="stage-top-stack">
             <div id="alert-banner" class="alert-banner hidden">
               <span class="alert-dot"></span>
               <span id="alert-text"></span>
@@ -351,6 +392,14 @@ export class AppController {
                   .join('')}
               </div>
             </div>
+          </div>
+
+          <!-- Right-Edge Vertical Studio Controls (Reference Style) -->
+          <div id="stage-tools-rail" class="stage-tools-rail">
+            <button type="button" id="btn-rail-reset" class="rail-circle-btn" title="${t.camPresets.iso}">↗</button>
+            <button type="button" id="btn-rail-zoomin" class="rail-circle-btn" title="Zoom In">+</button>
+            <button type="button" id="btn-rail-zoomout" class="rail-circle-btn" title="Zoom Out">−</button>
+            <button type="button" id="btn-rail-explode" class="rail-circle-btn" title="${t.dock.explodedView}">◫</button>
           </div>
 
           <div id="dim-title-block" class="dim-title-block hidden" aria-label="SP81515010 Drawing Title Block">
@@ -383,42 +432,81 @@ export class AppController {
             </div>
           </div>
 
-          <div class="ctrl-bar" id="ctrl-bar">
-            <div class="cb-group">
-              <span id="lbl-cb-drive" class="cb-label">${t.dock.drive}</span>
-              <div class="cb-row">
-                <button type="button" id="dock-btn-run" class="run-btn running">${t.dock.stop}</button>
-                <div class="rpm-readout"><span id="lbl-speed-dock">1.25</span><small>m/s</small></div>
+          <!-- 3-Card Clean Executive Bottom Dashboard (Reference Layout) -->
+          <div class="dash-deck" id="ctrl-bar">
+            <!-- CARD 1: Process Monitoring -->
+            <div class="dash-card">
+              <div class="dc-head">
+                <span id="lbl-dash-proc-title" class="dc-title">${isId ? 'Monitoring Proses' : 'Process Monitoring'}</span>
+                <button type="button" id="btn-card-process" class="card-arrow-btn" title="${t.tabs.display}">↗</button>
               </div>
-            </div>
-
-            <div class="cb-group">
-              <span id="lbl-cb-speed" class="cb-label">${t.dock.beltSpeed}</span>
-              <div class="cb-row">
-                <label class="dock-slider">
-                  <input type="range" id="rng-speed-dock" min="0" max="2.5" step="0.05" value="1.25" />
-                  <strong id="lbl-speed-slider">1.25</strong>
-                </label>
+              <div class="dc-proc-hero">
+                <div class="dc-big-num"><span id="tel-flow">115</span><small>t/h</small></div>
+                <div class="dc-proc-actions">
+                  <button type="button" id="dock-btn-run" class="run-btn running">${t.dock.stop}</button>
+                  <button type="button" id="dock-btn-shuttle" class="dock-chip-btn">${t.dock.shuttleOff}</button>
+                  <button type="button" id="dock-btn-dir" class="dock-chip-btn">${t.dock.fwd}</button>
+                </div>
               </div>
-            </div>
-
-            <div class="cb-group">
-              <span id="lbl-cb-shuttle" class="cb-label">${t.dock.shuttleTravel}</span>
-              <div class="cb-row">
-                <button type="button" id="dock-btn-shuttle" class="dock-chip-btn">${t.dock.shuttleOff}</button>
-                <button type="button" id="dock-btn-dir" class="dock-chip-btn">${t.dock.fwd}</button>
+              <div class="dc-grad-slider-wrap">
+                <div class="dc-slider-meta">
+                  <span><span class="dot-o"></span><span id="lbl-cb-speed">${t.dock.beltSpeed}</span> <strong id="lbl-speed-dock">1.25</strong> m/s</span>
+                  <span><span class="dot-b"></span><span id="lbl-cb-explode">${t.dock.explodedView}</span> <strong id="lbl-explode-dock">0%</strong></span>
+                </div>
+                <div class="dc-dual-sliders">
+                  <input type="range" id="rng-speed-dock" class="grad-range" min="0" max="2.5" step="0.05" value="1.25" title="${t.dock.beltSpeed}" />
+                  <input type="range" id="rng-explode-dock" class="grad-range grad-range-blue" min="0" max="100" value="0" title="${t.dock.explodedView}" />
+                </div>
+                <strong id="lbl-speed-slider" style="display:none">1.25</strong>
+              </div>
+              <div class="dc-insight-pill">
+                <span class="dc-spark">✦</span>
+                <span id="dash-insight-text" class="dc-insight-txt">${isId ? 'Sistem beroperasi normal · Aliran batch stabil' : 'System nominal · Batch flow stable'}</span>
                 <span id="sim-clock" class="clock-readout">${this.lang === 'id' ? '0.0 jam' : '0.0 h'}</span>
               </div>
             </div>
 
-            <div class="cb-group">
-              <span id="lbl-cb-explode" class="cb-label">${t.dock.explodedView}</span>
-              <div class="cb-row">
-                <label class="dock-slider">
-                  <input type="range" id="rng-explode-dock" min="0" max="100" value="0" />
-                  <strong id="lbl-explode-dock">0%</strong>
-                </label>
+            <!-- CARD 2: Predictive Maintenance -->
+            <div class="dash-card dash-card-center">
+              <div class="dc-head">
+                <span id="lbl-dash-maint-title" class="dc-title">${isId ? 'Perawatan Prediktif' : 'Predictive Maintenance'}</span>
+                <button type="button" id="btn-card-maint" class="card-arrow-btn" title="${t.tabs.breakdown}">↗</button>
               </div>
+              <div class="dc-arc-wrap">
+                <svg id="dash-arc-svg" class="dc-arc-svg" viewBox="0 0 160 88" aria-hidden="true">
+                  ${arcTicks}
+                </svg>
+                <div class="dc-arc-center">
+                  <div id="dash-risk-pct" class="dc-arc-val">8%</div>
+                  <div id="lbl-dash-risk-sub" class="dc-arc-sub">${isId ? 'Risiko Kegagalan' : 'Failure Risk'}</div>
+                </div>
+              </div>
+              <div class="dc-maint-foot">
+                <div class="dc-mf-col">
+                  <span id="lbl-dash-est-k" class="dc-mf-k">${isId ? 'Est. Perawatan' : 'Est. Maintenance'}</span>
+                  <strong id="dash-est-maint" class="dc-mf-v">±180 ${isId ? 'hari' : 'days'}</strong>
+                </div>
+                <div class="dc-mf-col">
+                  <span id="lbl-dash-prob-k" class="dc-mf-k">${isId ? 'Prob. Gangguan' : 'Failure Probability'}</span>
+                  <strong id="dash-fail-prob" class="dc-mf-v">8%</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- CARD 3: Status -->
+            <div class="dash-card">
+              <div class="dc-head">
+                <span id="lbl-dash-stat-title" class="dc-title">Status</span>
+                <span id="tel-fault-pill" class="status-dot-pill ok"><span class="sd-dot"></span><span id="tel-fault-txt">${t.tel.healthy}</span></span>
+              </div>
+              <div id="dash-status-matrix" class="dc-matrix">${matrixCols}</div>
+              <div class="dc-stat-rows">
+                <div class="dc-stat-row"><span id="lbl-dash-temp-k" class="dc-sk">${isId ? 'Suhu Sabuk' : 'Temperature'}</span><span id="dash-stat-temp" class="dc-sv">52°C</span></div>
+                <div class="dc-stat-row"><span id="lbl-dash-te-k" class="dc-sk">${isId ? 'Tegangan' : 'Tension'}</span><span id="tel-te" class="dc-sv">0.81 kN</span></div>
+                <div class="dc-stat-row"><span id="lbl-dash-pwr-k" class="dc-sk">${isId ? 'Daya Motor' : 'Motor Power'}</span><span id="tel-pwr" class="dc-sv">1.16 kW</span></div>
+                <div class="dc-stat-row"><span id="lbl-dash-vib-k" class="dc-sk">${isId ? 'Getaran' : 'Vibration'}</span><span id="tel-vib" class="dc-sv">1.7 mm/s</span></div>
+              </div>
+              <span id="tel-slip" style="display:none">0.0%</span>
             </div>
           </div>
 
@@ -508,8 +596,8 @@ export class AppController {
                 <label class="select-row">
                   <span id="lbl-disp-paint">${t.display.paintFinish}</span>
                   <select id="sel-paint">
-                    <option id="opt-paint-grey" value="teka_modern" selected>${t.display.paintGrey}</option>
-                    <option id="opt-paint-orange" value="teka_classic">${t.display.paintOrange}</option>
+                    <option id="opt-paint-orange" value="teka_classic" selected>${t.display.paintOrange}</option>
+                    <option id="opt-paint-grey" value="teka_modern">${t.display.paintGrey}</option>
                     <option id="opt-paint-blue" value="plant_blue">${t.display.paintBlue}</option>
                   </select>
                 </label>
@@ -716,6 +804,41 @@ export class AppController {
 
     this.root.querySelector('#btn-wb-expand')?.addEventListener('click', () => {
       this.setWorkbenchCollapsed(!this.wbCollapsed);
+    });
+
+    // Reference-style Card Arrow & Right-Edge Studio Rail Controls
+    this.root.querySelector('#btn-card-details')?.addEventListener('click', () => {
+      this.setWorkbenchCollapsed(false);
+      this.setWorkbenchTab('parts');
+    });
+    this.root.querySelector('#btn-card-process')?.addEventListener('click', () => {
+      this.setWorkbenchCollapsed(false);
+      this.setWorkbenchTab('display');
+    });
+    this.root.querySelector('#btn-card-maint')?.addEventListener('click', () => {
+      this.setWorkbenchCollapsed(false);
+      this.setWorkbenchTab('breakdown');
+    });
+    this.root.querySelector('#btn-rail-reset')?.addEventListener('click', () => {
+      this.applyCameraPreset('iso');
+    });
+    this.root.querySelector('#btn-rail-zoomin')?.addEventListener('click', () => {
+      this.studio.zoomBy(0.8);
+    });
+    this.root.querySelector('#btn-rail-zoomout')?.addEventListener('click', () => {
+      this.studio.zoomBy(1.25);
+    });
+    this.root.querySelector('#btn-rail-explode')?.addEventListener('click', () => {
+      const next = this.conveyor.explodeRatio > 0.1 ? 0 : 75;
+      this.conveyor.explodeRatio = next / 100;
+      const dEl = this.root.querySelector('#rng-explode-dock') as HTMLInputElement | null;
+      const pEl = this.root.querySelector('#rng-explode') as HTMLInputElement | null;
+      if (dEl) dEl.value = String(next);
+      if (pEl) pEl.value = String(next);
+      const ld = this.root.querySelector('#lbl-explode-dock');
+      const lp = this.root.querySelector('#lbl-explode');
+      if (ld) ld.textContent = `${next}%`;
+      if (lp) lp.textContent = `${next}%`;
     });
 
     this.runBtnEl.addEventListener('click', () => {
@@ -1868,7 +1991,7 @@ export class AppController {
       if (el) el.textContent = val;
     };
 
-    set('tel-flow', `${s.feedRate} t/h`);
+    set('tel-flow', `${s.feedRate}`);
     set('tel-spd', `${s.beltSpeedAbs.toFixed(2)} m/s`);
     this.speedReadoutEl.textContent = s.beltSpeedAbs.toFixed(2);
     const slipEl = document.getElementById('tel-slip');
@@ -1880,18 +2003,96 @@ export class AppController {
     set('tel-pwr', `${s.pwrKW.toFixed(2)} kW`);
     set('tel-vib', `${s.vibRMS.toFixed(1)} mm/s`);
     set('env-dew', `${s.dewPt.toFixed(1)}°C`);
+    set('dash-stat-temp', `${Math.round(this.conveyor.partState.belt.temp)}°C`);
     this.updateSimClockReadout(s.simHours);
 
+    const isNominal = s.activeFault === 'healthy' && !s.plcTripped && s.activeFaultLabel === 'Healthy Operation';
+    const isId = this.lang === 'id';
+
+    // Update Top-Left Machine Details status pill
+    const mdPill = document.getElementById('md-status-pill');
+    const mdTxt = document.getElementById('md-status-txt');
+    if (mdPill && mdTxt) {
+      mdPill.className = s.plcTripped ? 'status-dot-pill crit' : isNominal ? 'status-dot-pill ok' : 'status-dot-pill warn';
+      mdTxt.textContent = s.plcTripped
+        ? 'PLC Trip'
+        : isNominal
+          ? isId
+            ? 'Aktif'
+            : 'Active'
+          : isId
+            ? 'Gangguan'
+            : 'Alert';
+    }
+
+    // Update Card 3 Status Pill
     const fPill = document.getElementById('tel-fault-pill');
-    if (fPill) {
-      const isNominal = s.activeFault === 'healthy' && !s.plcTripped && s.activeFaultLabel === 'Healthy Operation';
-      fPill.textContent = s.plcTripped
+    const fTxt = document.getElementById('tel-fault-txt');
+    if (fPill && fTxt) {
+      fTxt.textContent = s.plcTripped
         ? this.t.tel.plcTripped
         : isNominal
-          ? this.t.tel.healthy
-          : this.getFaultCopy(s.activeFault).label.toUpperCase();
-      fPill.className = isNominal ? 'tel-pill' : 'tel-pill fault';
+          ? isId
+            ? 'Stabil'
+            : 'Stable'
+          : this.getFaultCopy(s.activeFault).label;
+      fPill.className = s.plcTripped ? 'status-dot-pill crit' : isNominal ? 'status-dot-pill ok' : 'status-dot-pill warn';
     }
+
+    // Update Card 1 Insight Pill
+    const insightEl = document.getElementById('dash-insight-text');
+    if (insightEl) {
+      insightEl.textContent = s.alertMsg
+        ? s.alertMsg
+        : isId
+          ? 'Sistem beroperasi normal · Aliran batch stabil'
+          : 'System nominal · Batch flow stable';
+    }
+
+    // Update Card 2 Predictive Maintenance SVG Arc Gauge & Risk %
+    let maxDeg = 0;
+    let minLifeH = 999999;
+    PART_IDS.forEach((pid) => {
+      const st = this.conveyor.partState[pid];
+      const deg = Math.max(st.wear, st.corrosion * 0.85);
+      if (deg > maxDeg) maxDeg = deg;
+      if (st.lifeH < minLifeH) minLifeH = st.lifeH;
+    });
+    const faultBonus = s.plcTripped ? 88 : !isNominal ? 42 + Math.min(36, s.vibRMS * 3.5) : 0;
+    const riskPct = Math.round(Math.max(4, Math.min(98, Math.max(maxDeg, faultBonus + maxDeg * 0.25))));
+    set('dash-risk-pct', `${riskPct}%`);
+    set('dash-fail-prob', `${Math.min(99, Math.round(riskPct * 1.12))}%`);
+    const estDays = Math.max(1, Math.round(minLifeH / 24));
+    set(
+      'dash-est-maint',
+      riskPct >= 75
+        ? isId
+          ? 'Segera (<24 jam)'
+          : 'Immediate (<24h)'
+        : `±${estDays} ${isId ? 'hari' : 'days'}`
+    );
+    const activeTicks = Math.max(1, Math.round((riskPct / 100) * 20));
+    this.root.querySelectorAll<SVGLineElement>('#dash-arc-svg .arc-tick').forEach((line, idx) => {
+      if (idx < activeTicks) {
+        const u = idx / 19;
+        line.setAttribute('stroke', u < 0.45 ? '#f97316' : u < 0.72 ? '#60a5fa' : '#2563eb');
+      } else {
+        line.setAttribute('stroke', '#e5e7eb');
+      }
+    });
+
+    // Update Card 3 Segmented Bar Matrix (reactive to load & vibration)
+    const baseLevel = Math.max(1, Math.min(6, Math.round(1.5 + (s.pwrKW / 3.2) * 3.2 + (s.vibRMS / 8) * 1.6)));
+    const phase = Math.floor(performance.now() / 320);
+    this.root.querySelectorAll<HTMLElement>('#dash-status-matrix .mx-col').forEach((col, c) => {
+      const wave = ((c * 3 + phase) % 5 === 0 ? 1 : 0) - ((c * 2 + phase) % 7 === 0 ? 1 : 0);
+      const colH = Math.max(1, Math.min(6, baseLevel + wave));
+      col.querySelectorAll<HTMLElement>('.mx-cell').forEach((cell) => {
+        const r = Number(cell.dataset.r);
+        cell.classList.toggle('on', r < colH);
+        cell.classList.toggle('crit', !isNominal && r < colH && r >= 4);
+      });
+    });
 
     const banner = document.getElementById('alert-banner');
     const rstBtn = document.getElementById('btn-plc-reset');

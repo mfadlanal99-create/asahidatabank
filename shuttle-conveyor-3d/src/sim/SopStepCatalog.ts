@@ -45,8 +45,8 @@ export interface PartSopConfig {
 
 export const TROLLEY_POS = new THREE.Vector3(-2.90, 0, 2.62);
 export const TAIL_TROLLEY_POS = new THREE.Vector3(2.90, 0, 2.62);
-export const LOTO_POS = new THREE.Vector3(-3.95, 0, -1.25);
-export const TAIL_LOTO_POS = new THREE.Vector3(3.95, 0, -1.25);
+export const LOTO_POS = new THREE.Vector3(-4.15, 0, -1.25);
+export const TAIL_LOTO_POS = new THREE.Vector3(4.15, 0, -1.25);
 
 export const HEAD_PULLEY_SOP_STEPS: SopStepSpec[] = [
   {
@@ -478,23 +478,23 @@ export const PART_SOP_STEPS: Record<SopPartId, SopStepSpec[]> = {
       torqueSpec: '11× M12 Skirt Clamp Bolts',
       safetyCheck: 'Support heavy 4,300 mm AR400 wear plate before removing final end clamp nuts.',
       description:
-        'Lead and Partner work along the +Z skirtboard frame (clamp bolts at y = 1.02 m, z = 0.33 m), backing off M12 clamp bolts to free the grooved AR400 liner and worn seal.',
+        'Lead and Partner work along the +Z skirtboard frame clear of the feed chute, backing off M12 clamp bolts to free the grooved AR400 liner and worn seal.',
       actionLabel: 'Unbolt Worn Liner',
-      cameraPose: { pos: [-2.85, 2.15, 2.95], target: [0.0, 0.92, 0.35] }
+      cameraPose: { pos: [-1.85, 2.15, 3.15], target: [1.15, 0.95, 0.45] }
     },
     {
       stepIndex: 2,
-      title: 'Gantry Hoist Worn Skirt Assembly & Clean Frame',
+      title: 'Slide Clear of Chute, Hoist Liner & Clean Frame',
       shortLabel: 'Lift/Clean',
       phaseTag: 'GANTRY LIFT · 2 CREW',
       durationSec: 7.4,
       tools: ['Overhead A-Frame Gantry', 'Wire Brush', 'Scraper'],
       torqueSpec: '4.3 m Skirt Panel · Sloped 21.4°',
-      safetyCheck: 'Keep hands clear of sharp cullet splinters trapped between old AR400 liner and support gussets.',
+      safetyCheck: 'Slide skirt liner horizontally out to +Z clear of the stationary feed chute before hoisting onto the trolley.',
       description:
-        'Partner hoists the worn AR400 liner + rubber seal assembly onto the trolley while Lead guides it clear and brushes packed silica dust off the gussets.',
+        'Partner slides the worn AR400 liner + rubber seal clear of the feed chute at X = +1.15 m and hoists it onto the trolley while Lead guides it cleanly.',
       actionLabel: 'Lift Skirt & Clean',
-      cameraPose: { pos: [-3.45, 2.55, 3.95], target: [0.0, 1.02, 0.95] }
+      cameraPose: { pos: [-2.45, 2.55, 4.15], target: [1.15, 1.02, 0.95] }
     },
     {
       stepIndex: 3,
@@ -506,9 +506,9 @@ export const PART_SOP_STEPS: Record<SopPartId, SopStepSpec[]> = {
       torqueSpec: 'AR400 Liner + NR/SBR 60A Seal',
       safetyCheck: 'Position bottom rubber edge strip gently onto the troughed EP200 belt wing without binding.',
       description:
-        'Partner lowers the fresh AR400 wear liner and 60 Shore A sealing strip into place while Lead aligns the 21.4° skirt gusset holes.',
+        'Partner lowers the fresh AR400 wear liner and 60 Shore A sealing strip clear of the chute while Lead aligns the 21.4° skirt gusset holes.',
       actionLabel: 'Install Fresh Liner',
-      cameraPose: { pos: [-3.45, 2.55, 3.95], target: [0.0, 1.02, 0.95] }
+      cameraPose: { pos: [-2.45, 2.55, 4.15], target: [1.15, 1.02, 0.95] }
     },
     {
       stepIndex: 4,
@@ -520,9 +520,9 @@ export const PART_SOP_STEPS: Record<SopPartId, SopStepSpec[]> = {
       torqueSpec: 'M12 @ 65 N·m · Zero Skirt Drag',
       safetyCheck: 'Verify zero cullet leakage and light kissing seal pressure along full 4,300 mm before test spin.',
       description:
-        'Crew torques clamp bar bolts to 65 N·m, clears LOTO padlock, and runs a 1.25 m/s leak-free seal check.',
+        'Crew torques clamp bar bolts to 65 N·m, walks around the head end perimeter to clear LOTO, and runs a 1.25 m/s leak-free seal check.',
       actionLabel: 'Torque & Run Test',
-      cameraPose: { pos: [-2.85, 2.15, 3.05], target: [0.0, 0.92, 0.35] }
+      cameraPose: { pos: [-2.15, 2.15, 3.25], target: [1.05, 0.92, 0.45] }
     }
   ],
   carry_idlers: [
@@ -910,9 +910,9 @@ export const PART_SOP_STEPS: Record<SopPartId, SopStepSpec[]> = {
       torqueSpec: 'Shuttle Parked Clear + 0 VAC',
       safetyCheck: 'Park shuttle carriage back at X = -1.25 m so +Z tail rail splice zone (X = +2.4..+5.7 m) is unobstructed.',
       description:
-        'Shuttle parks clear toward the head end, Partner chocks the bogies, and Lead applies LOTO at the MCC pedestal.',
+        'Shuttle parks clear toward the head end, Partner verifies rail clearance, and Lead wraps around the tail end to apply LOTO at the tail pedestal (+5.15 m).',
       actionLabel: 'Park Shuttle & LOTO',
-      cameraPose: { pos: [-4.65, 2.15, -3.15], target: [-2.5, 0.65, -0.35] }
+      cameraPose: { pos: [7.15, 2.35, -3.25], target: [4.25, 0.65, -0.35] }
     },
     {
       stepIndex: 1,
@@ -1040,7 +1040,7 @@ export const PART_SOP_META: Record<SopPartId, PartSopConfig> = {
     gantryVisible: true,
     useJack: false,
     trolleyPos: new THREE.Vector3(-4.55, 0, 2.42),
-    lotoPos: new THREE.Vector3(-4.55, 0, -1.32),
+    lotoPos: new THREE.Vector3(-5.65, 0, -1.32),
     stagedCamera: { pos: [-3.35, 2.85, 5.45], target: [-0.35, 0.85, 0.55] },
     cargoKind: 'belt_roll'
   },
@@ -1083,13 +1083,13 @@ export const PART_SOP_META: Record<SopPartId, PartSopConfig> = {
   skirtboard: {
     partId: 'skirtboard',
     headline: 'AR400 Skirtboard Liner & Seal Replacement',
-    gantryX: 0.0,
+    gantryX: 1.15,
     gantryYaw: 0,
     gantryVisible: true,
     useJack: false,
-    trolleyPos: new THREE.Vector3(0.0, 0, 2.62),
+    trolleyPos: new THREE.Vector3(1.15, 0, 2.62),
     lotoPos: LOTO_POS.clone(),
-    stagedCamera: { pos: [-3.45, 2.55, 4.15], target: [0.0, 1.02, 0.75] },
+    stagedCamera: { pos: [-2.45, 2.55, 4.35], target: [1.15, 1.02, 0.75] },
     cargoKind: 'skirt'
   },
   carry_idlers: {
@@ -1160,7 +1160,7 @@ export const PART_SOP_META: Record<SopPartId, PartSopConfig> = {
     gantryVisible: true,
     useJack: false,
     trolleyPos: new THREE.Vector3(4.05, 0, 2.62),
-    lotoPos: LOTO_POS.clone(),
+    lotoPos: new THREE.Vector3(5.15, 0, -1.25),
     stagedCamera: { pos: [6.65, 2.45, 4.55], target: [3.95, 0.55, 1.05] },
     cargoKind: 'rail_seg'
   },

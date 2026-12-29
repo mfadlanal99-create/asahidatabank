@@ -388,15 +388,15 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
       actionLabel: 'Lepas Liner Aus'
     },
     {
-      title: 'Angkat Rakitan Skirt Aus dengan Gantry & Bersihkan Rangka',
+      title: 'Geser Keluar Bebas Chute, Angkat Liner & Bersihkan Rangka',
       shortLabel: 'Angkat/Cek',
       phaseTag: 'ANGKAT GANTRY · 2 TEKNISI',
       tools: ['Gantry Crane A-Frame', 'Sikat Kawat', 'Scraper'],
       torqueSpec: 'Panel Skirt 4,3 m · Kemiringan 21,4°',
       safetyCheck:
-        'Jauhkan tangan dari serpihan cullet tajam yang terjepit di antara liner AR400 lama dan pelat gusset penopang.',
+        'Geser liner skirt horizontal keluar ke sisi +Z hingga bebas dari chute umpan stasioner sebelum diangkat ke atas troli.',
       description:
-        'Rekan Kerja mengangkat rakitan liner AR400 + seal karet aus ke atas troli, sementara Teknisi Utama memandunya keluar dan menyikat debu silika padat dari gusset.',
+        'Rekan Kerja menggeser rakitan liner AR400 + seal karet aus keluar bebas chute di X = +1,15 m lalu mengangkatnya ke atas troli sementara Teknisi Utama memandu dengan aman.',
       actionLabel: 'Angkat Skirt & Bersihkan'
     },
     {
@@ -762,7 +762,7 @@ export const SOP_STEPS_ID: Record<PartId, SopStepCopy[]> = {
       safetyCheck:
         'Parkir kereta shuttle mundur ke X = -1,25 m agar zona sambungan rel tail +Z (X = +2,4..+5,7 m) sepenuhnya bebas hambatan.',
       description:
-        'Shuttle diparkir bebas ke arah ujung head, Rekan Kerja mengganjal bogie, dan Teknisi Utama menerapkan LOTO pada pedestal MCC.',
+        'Shuttle diparkir bebas ke arah ujung head, Rekan Kerja memastikan jalur rel aman, dan Teknisi Utama memutar ujung tail untuk memasang LOTO pada pedestal tail (+5,15 m).',
       actionLabel: 'Parkir Shuttle & LOTO'
     },
     {

@@ -334,7 +334,7 @@ export class ShuttleConveyorTwin {
   public readonly occluderMeshes: THREE.Mesh[] = [];
 
   public renderMode: RenderMode = 'realistic';
-  public paintTheme: PaintTheme = 'teka_modern';
+  public paintTheme: PaintTheme = 'teka_classic';
   public selectedPart: PartId | null = 'head_pulley';
   public isolatedPart: PartId | null = null;
   public explodeRatio = 0;
@@ -610,55 +610,57 @@ export class ShuttleConveyorTwin {
     this.mats = createConveyorMaterials(this.beltMap, this.headLagMap);
     this.pbr = createShuttlePBRTextures();
 
-    // Bind procedural PBR maps (bump, roughness, brushed/cast albedo) to all conveyor materials
+    // Bind procedural PBR maps (bump, roughness, brushed/cast albedo) tuned for crisp studio reflections
     this.mats.frame.bumpMap = this.pbr.powderCoatBump;
-    this.mats.frame.bumpScale = 0.0024;
+    this.mats.frame.bumpScale = 0.0022;
     this.mats.frame.roughnessMap = this.pbr.powderCoatRoughness;
-    this.mats.frame.roughness = 0.46;
+    this.mats.frame.roughness = 0.34;
     this.mats.frame.metalness = 0.28;
 
     this.mats.chuteSteel.bumpMap = this.pbr.powderCoatBump;
-    this.mats.chuteSteel.bumpScale = 0.0026;
+    this.mats.chuteSteel.bumpScale = 0.0024;
     this.mats.chuteSteel.roughnessMap = this.pbr.powderCoatRoughness;
-    this.mats.chuteSteel.roughness = 0.48;
+    this.mats.chuteSteel.roughness = 0.34;
+    this.mats.chuteSteel.metalness = 0.56;
 
     this.mats.darkSteel.bumpMap = this.pbr.ar400Bump;
-    this.mats.darkSteel.bumpScale = 0.0032;
+    this.mats.darkSteel.bumpScale = 0.003;
     this.mats.darkSteel.roughnessMap = this.pbr.ar400Roughness;
-    this.mats.darkSteel.roughness = 0.54;
+    this.mats.darkSteel.roughness = 0.34;
+    this.mats.darkSteel.metalness = 0.72;
 
     this.mats.castIron.bumpMap = this.pbr.castIronBump;
-    this.mats.castIron.bumpScale = 0.0075;
+    this.mats.castIron.bumpScale = 0.0065;
     this.mats.castIron.roughnessMap = this.pbr.castIronRoughness;
-    this.mats.castIron.roughness = 0.62;
-    this.mats.castIron.metalness = 0.68;
+    this.mats.castIron.roughness = 0.4;
+    this.mats.castIron.metalness = 0.78;
 
     this.mats.sewBlue.bumpMap = this.pbr.sewCastBump;
-    this.mats.sewBlue.bumpScale = 0.0034;
+    this.mats.sewBlue.bumpScale = 0.0032;
     this.mats.sewBlue.roughnessMap = this.pbr.sewCastRoughness;
-    this.mats.sewBlue.roughness = 0.4;
-    this.mats.sewBlue.metalness = 0.46;
+    this.mats.sewBlue.roughness = 0.28;
+    this.mats.sewBlue.metalness = 0.56;
 
     this.mats.machined.map = this.pbr.machinedMap;
     this.mats.machined.bumpMap = this.pbr.machinedBump;
-    this.mats.machined.bumpScale = 0.0022;
+    this.mats.machined.bumpScale = 0.002;
     this.mats.machined.roughnessMap = this.pbr.machinedRoughness;
-    this.mats.machined.roughness = 0.34;
-    this.mats.machined.metalness = 0.88;
+    this.mats.machined.roughness = 0.22;
+    this.mats.machined.metalness = 0.92;
 
     this.mats.roller.map = this.pbr.rollerMap;
     this.mats.roller.bumpMap = this.pbr.machinedBump;
-    this.mats.roller.bumpScale = 0.0018;
+    this.mats.roller.bumpScale = 0.0016;
     this.mats.roller.roughnessMap = this.pbr.rollerRoughness;
-    this.mats.roller.roughness = 0.38;
-    this.mats.roller.metalness = 0.64;
+    this.mats.roller.roughness = 0.24;
+    this.mats.roller.metalness = 0.84;
 
     this.mats.tailPlain.map = this.pbr.tailPulleyMap;
     this.mats.tailPlain.bumpMap = this.pbr.machinedBump;
-    this.mats.tailPlain.bumpScale = 0.002;
+    this.mats.tailPlain.bumpScale = 0.0018;
     this.mats.tailPlain.roughnessMap = this.pbr.rollerRoughness;
-    this.mats.tailPlain.roughness = 0.34;
-    this.mats.tailPlain.metalness = 0.78;
+    this.mats.tailPlain.roughness = 0.22;
+    this.mats.tailPlain.metalness = 0.88;
 
     this.mats.headLag.bumpMap = this.pbr.diamondLagBump;
     this.mats.headLag.bumpScale = 0.0095;
@@ -666,30 +668,31 @@ export class ShuttleConveyorTwin {
 
     this.mats.rail.map = this.pbr.railMap;
     this.mats.rail.bumpMap = this.pbr.machinedBump;
-    this.mats.rail.bumpScale = 0.0025;
+    this.mats.rail.bumpScale = 0.0022;
     this.mats.rail.roughnessMap = this.pbr.railRoughness;
-    this.mats.rail.roughness = 0.46;
-    this.mats.rail.metalness = 0.62;
+    this.mats.rail.roughness = 0.32;
+    this.mats.rail.metalness = 0.78;
 
     this.mats.ar400Liner.map = this.pbr.ar400Map;
     this.mats.ar400Liner.bumpMap = this.pbr.ar400Bump;
-    this.mats.ar400Liner.bumpScale = 0.0045;
+    this.mats.ar400Liner.bumpScale = 0.004;
     this.mats.ar400Liner.roughnessMap = this.pbr.ar400Roughness;
-    this.mats.ar400Liner.roughness = 0.52;
-    this.mats.ar400Liner.metalness = 0.72;
+    this.mats.ar400Liner.roughness = 0.38;
+    this.mats.ar400Liner.metalness = 0.78;
 
     this.mats.skirtRubber.bumpMap = this.pbr.rubberBump;
     this.mats.skirtRubber.bumpScale = 0.0035;
-    this.mats.skirtRubber.roughness = 0.88;
+    this.mats.skirtRubber.roughness = 0.78;
 
     this.mats.belt.bumpMap = this.pbr.beltBump;
     this.mats.belt.bumpScale = 0.0042;
     this.mats.belt.roughnessMap = this.pbr.beltRoughness;
 
     this.brassMat = new THREE.MeshStandardMaterial({
-      color: 0xd4a438,
-      metalness: 0.86,
-      roughness: 0.28,
+      color: 0xc88a4b,
+      metalness: 0.9,
+      roughness: 0.22,
+      envMapIntensity: 1.6,
       bumpMap: this.pbr.machinedBump,
       bumpScale: 0.0012
     });
@@ -1201,6 +1204,7 @@ export class ShuttleConveyorTwin {
     this.travelMotorCarrier.position.set(0, 0, 0);
     this.travelMotorCarrier.visible = true;
     this.mastCarrier.position.set(0, 0, 0);
+    this.mastCarrier.rotation.set(0, 0, 0);
     this.mastCarrier.visible = true;
     this.headDeflectorGroup.visible = true;
     this.tailDeflectorGroup.visible = true;
@@ -4978,7 +4982,24 @@ export class ShuttleConveyorTwin {
           this.travelMotorCarrier.position.copy(sopOut.partOffset);
           this.travelMotorCarrier.visible = sopOut.partVisible;
         } else if (pId === 'frame') {
-          this.mastCarrier.position.copy(sopOut.partOffset);
+          const rotZ = sopOut.partRotZ ?? 0;
+          if (Math.abs(rotZ) > 1e-4) {
+            const px = -1.72;
+            const py = 1.1825;
+            const c = Math.cos(rotZ);
+            const s = Math.sin(rotZ);
+            const rpx = px * c - py * s;
+            const rpy = px * s + py * c;
+            this.mastCarrier.rotation.set(0, 0, rotZ);
+            this.mastCarrier.position.set(
+              px - rpx + sopOut.partOffset.x,
+              py - rpy + sopOut.partOffset.y,
+              sopOut.partOffset.z
+            );
+          } else {
+            this.mastCarrier.rotation.set(0, 0, 0);
+            this.mastCarrier.position.copy(sopOut.partOffset);
+          }
           this.mastCarrier.visible = sopOut.partVisible;
         } else if (pId === 'skirtboard') {
           this.skirtReplaceCarrier.position.set(

@@ -77,15 +77,15 @@ export class StudioScene {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
 
-    const bgHex = 0x6e7e94;
+    const bgHex = 0xe6e9ef;
     this.scene.background = new THREE.Color(bgHex);
-    this.scene.fog = new THREE.Fog(bgHex, 26, 54);
+    this.scene.fog = new THREE.Fog(bgHex, 24, 52);
 
-    this.camera = new THREE.PerspectiveCamera(this.embedSelect ? 36 : 40, w / h, 0.08, 80);
+    this.camera = new THREE.PerspectiveCamera(this.embedSelect ? 36 : 38, w / h, 0.08, 80);
     if (this.embedSelect) {
       this.camera.position.set(-5.1, 2.85, 5.3);
     } else {
-      this.camera.position.set(-6.75, 3.65, 7.65);
+      this.camera.position.set(-5.85, 2.95, 6.85);
     }
 
     this.renderer = new THREE.WebGLRenderer({
@@ -95,11 +95,11 @@ export class StudioScene {
     });
     this.renderer.setSize(w, h);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.04;
     container.appendChild(this.renderer.domElement);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = pmrem.fromScene(this.buildStudioLightbox(), 0.035).texture;
     pmrem.dispose();
 
     this.labelRenderer = new CSS2DRenderer();
@@ -111,7 +111,7 @@ export class StudioScene {
     container.appendChild(this.labelRenderer.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(this.embedSelect ? 0 : 0.55, this.embedSelect ? 0.78 : 1.12, 0);
+    this.controls.target.set(this.embedSelect ? 0 : 0.05, this.embedSelect ? 0.78 : 0.72, 0);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.minDistance = 0.55;
@@ -141,51 +141,111 @@ export class StudioScene {
     this.bindEvents();
   }
 
+  /** High-contrast photographic studio softbox scene for crisp metallic IBL reflections */
+  private buildStudioLightbox(): THREE.Scene {
+    const env = new RoomEnvironment();
+    // Overhead wide key softbox strip
+    const topStrip = new THREE.Mesh(
+      new THREE.PlaneGeometry(16, 4.5),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 4.25, 4.35), side: THREE.DoubleSide })
+    );
+    topStrip.position.set(0, 7.2, 0.6);
+    topStrip.rotation.x = Math.PI / 2;
+    env.add(topStrip);
+
+    // Front-left warm studio softbox
+    const keyPanel = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.5, 4.2),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 3.25, 3.0), side: THREE.DoubleSide })
+    );
+    keyPanel.position.set(-6.5, 4.2, 6.2);
+    keyPanel.lookAt(0, 0.8, 0);
+    env.add(keyPanel);
+
+    // Rear-right cool rim strip for crisp machined edge highlights
+    const rimPanel = new THREE.Mesh(
+      new THREE.PlaneGeometry(10.0, 2.4),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 3.0, 3.6), side: THREE.DoubleSide })
+    );
+    rimPanel.position.set(5.5, 3.4, -6.5);
+    rimPanel.lookAt(0, 0.8, 0);
+    env.add(rimPanel);
+
+    // Dark studio negative-fill cards (creates authentic dark metallic contrast bands!)
+    const negMat = new THREE.MeshBasicMaterial({ color: 0x0b0f16, side: THREE.DoubleSide });
+    const negLeft = new THREE.Mesh(new THREE.PlaneGeometry(8, 3.5), negMat);
+    negLeft.position.set(-8.5, 1.5, -2.5);
+    negLeft.lookAt(0, 0.8, 0);
+    const negRight = new THREE.Mesh(new THREE.PlaneGeometry(8, 3.5), negMat);
+    negRight.position.set(8.5, 1.5, 3.0);
+    negRight.lookAt(0, 0.8, 0);
+    env.add(negLeft, negRight);
+
+    return env;
+  }
+
   private setupLighting(): void {
-    const hemi = new THREE.HemisphereLight(0xf8fafc, 0x64748b, 0.9);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xb8c2d0, 0.82);
     this.scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight(0xfffaf0, 1.95);
-    this.keyLight.position.set(5.5, 8.5, 5.5);
+    this.keyLight = new THREE.DirectionalLight(0xfffcf5, 2.15);
+    this.keyLight.position.set(4.8, 9.2, 5.6);
     this.keyLight.castShadow = true;
-    this.keyLight.shadow.camera.near = 1;
-    this.keyLight.shadow.camera.far = 24;
-    const d = 5.6;
+    this.keyLight.shadow.camera.near = 1.5;
+    this.keyLight.shadow.camera.far = 22;
+    const d = 5.4;
     this.keyLight.shadow.camera.left = -d;
     this.keyLight.shadow.camera.right = d;
     this.keyLight.shadow.camera.top = d;
     this.keyLight.shadow.camera.bottom = -d;
-    this.keyLight.shadow.bias = -0.0005;
+    this.keyLight.shadow.bias = -0.0003;
+    this.keyLight.shadow.normalBias = 0.018;
+    this.keyLight.shadow.radius = 3.2;
     this.scene.add(this.keyLight);
 
-    const fill = new THREE.DirectionalLight(0xbfdbfe, 0.8);
-    fill.position.set(-5.5, 4.0, -4.5);
+    const fill = new THREE.DirectionalLight(0xdbeafe, 0.72);
+    fill.position.set(-6.0, 4.2, -4.5);
     this.scene.add(fill);
 
-    const underFill = new THREE.DirectionalLight(0xe2e8f0, 1.15);
-    underFill.position.set(-1.5, -5.5, 1.5);
-    this.scene.add(underFill);
+    const rim = new THREE.DirectionalLight(0xffffff, 0.95);
+    rim.position.set(-3.2, 3.8, -6.4);
+    this.scene.add(rim);
 
-    const underFillBack = new THREE.DirectionalLight(0xcbd5e1, 0.75);
-    underFillBack.position.set(2.5, -4.5, -2.5);
-    this.scene.add(underFillBack);
+    const underFill = new THREE.DirectionalLight(0xeef2f7, 0.65);
+    underFill.position.set(0, -4.5, 1.8);
+    this.scene.add(underFill);
   }
 
   private setupFloor(): void {
-    // Identical TEKA THZ 4500 A bright iOS 27 studio circular floor + orthogonal CAD grid lines
-    const floorGeo = new THREE.CircleGeometry(18, 48);
+    // Darker matte industrial slate-concrete work floor sized to match the 18x18m grid
+    const floorGeo = new THREE.PlaneGeometry(18, 18);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x384354,
+      color: 0x454e5b,
       roughness: 0.92,
-      metalness: 0.06
+      metalness: 0.04
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
+    floor.position.y = -0.002;
     this.scene.add(floor);
 
-    const grid = new THREE.GridHelper(18, 36, 0x26303f, 0x303b4d);
-    grid.position.y = 0.002;
+    const shadowCatcher = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 18),
+      new THREE.ShadowMaterial({ opacity: 0.42, color: 0x0b111c })
+    );
+    shadowCatcher.rotation.x = -Math.PI / 2;
+    shadowCatcher.position.y = 0.0;
+    shadowCatcher.receiveShadow = true;
+    this.scene.add(shadowCatcher);
+
+    // Subtle architectural drafting hairlines tuned for the darker work floor
+    const grid = new THREE.GridHelper(18, 36, 0x677284, 0x596374);
+    grid.position.y = 0.001;
+    const gridMats = Array.isArray(grid.material) ? grid.material : [grid.material];
+    gridMats.forEach((m) => {
+      m.transparent = true;
+      m.opacity = 0.42;
+    });
     this.floorGrid = grid;
     this.scene.add(grid);
 
@@ -251,13 +311,13 @@ export class StudioScene {
       this.renderer.shadowMap.enabled = false;
       this.keyLight.castShadow = false;
     } else if (preset === 'balanced') {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       this.renderer.shadowMap.enabled = true;
-      this.renderer.shadowMap.type = THREE.PCFShadowMap;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.shadowMap.autoUpdate = false;
       this.keyLight.castShadow = true;
-      if (this.keyLight.shadow.mapSize.x !== 1024) {
-        this.keyLight.shadow.mapSize.set(1024, 1024);
+      if (this.keyLight.shadow.mapSize.x !== 2048) {
+        this.keyLight.shadow.mapSize.set(2048, 2048);
         this.keyLight.shadow.map?.dispose();
         this.keyLight.shadow.map = null;
       }
@@ -309,6 +369,20 @@ export class StudioScene {
     this.pinObjects.forEach(({ el }, pid) => {
       el.classList.toggle('active', pid === id);
     });
+  }
+
+  public zoomBy(factor: number): void {
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    const nextLen = Math.max(this.controls.minDistance, Math.min(this.controls.maxDistance, offset.length() * factor));
+    offset.setLength(nextLen);
+    this.camAnim = {
+      active: true,
+      fromPos: this.camera.position.clone(),
+      toPos: this.controls.target.clone().add(offset),
+      fromTarget: this.controls.target.clone(),
+      toTarget: this.controls.target.clone(),
+      t: 0
+    };
   }
 
   public flyTo(pos: [number, number, number], target: [number, number, number]): void {

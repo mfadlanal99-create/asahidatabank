@@ -1,280 +1,311 @@
-# SOP REPLACEMENT MANUAL — SHUTTLE CONVEYOR 3D DIGITAL TWIN
-**Dokumen Acuan Resmi (Single Source of Truth) untuk Animasi & State-Machine Penggantian 12 Komponen**
+# SOP REPLACEMENT MANUAL v2.0 — SHUTTLE CONVEYOR 3D DIGITAL TWIN
+**Collision-Free Spatial, Geometric & Animation Specification (Single Source of Truth)**
 **Referensi Unit:** Shuttle Belt Conveyor `SP81515010` (EP 200 × 800 mm, 6.0 m C-to-C, Gauge Rel 1.480 mm)
-**Target Implementasi:** `src/sim/HeadPulleyReplacementSOP.ts`, `src/sim/ShuttleConveyorTwin.ts`, `src/sim/SopStepCatalog.ts`, `src/i18nSop.ts`
+**Target Implementasi:**
+- `@rig-props-fixer`: `src/sim/MaintenanceWorkerRig.ts`, `src/sim/SopStepCatalog.ts`
+- `@sop-animator`: `src/sim/HeadPulleyReplacementSOP.ts`, `src/sim/ShuttleConveyorTwin.ts`
+
+> **Status Revisi:** **v2.0 (Collision-Free Spatial & Animation Spec)** — Mempertahankan seluruh invarian *5-State Lifecycle* (`SopAssetPhase`) dari v1.0 dan menambahkan audit tabrakan 3D menyeluruh (AABB, jalur jalan kaki, gantry, troli, LOTO, lintasan cargo, dan IK tangan/alat) untuk **seluruh 12 SOP**.
 
 ---
 
-## 1. AUDIT FORENSIK BUG (ROOT-CAUSE ANALYSIS)
+## SECTION A — MASTER WORLD-SPACE AABB & SAFE CORRIDOR MAP
 
-Sebelum implementasi animasi diperbaiki, berikut adalah seluruh cacat logika, fisika, dan *state-machine* yang ditemukan pada kode saat ini (`HeadPulleyReplacementSOP.ts`, `ShuttleConveyorTwin.ts`, `SopStepCatalog.ts`):
+Seluruh koordinat di bawah ini adalah **World-Space (`this.root`, meter, Y-up)** pada posisi nominal `shuttleParkX = 0.00 m`. Ketika `shuttleParkX ≠ 0`, seluruh AABB *Moving Conveyor* bergeser `X + shuttleParkX`, sedangkan **Rails, Feed Chute, Gantry, Service Trolley, LOTO Pedestal, Hydraulic Jack, Belt Stand, dan Workers** tetap stasioner di lantai beton (`this.root`).
 
-| Kode Bug | Tingkat | SOP Terdampak | Lokasi Kode | Gejala & Akar Masalah | Solusi Wajib |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **BUG-01** *(Laporan User)* | **KRITIS** | `belt_motor` (Step 4), `frame` (Step 4) | `HeadPulleyReplacementSOP.ts` (`syncAltCargoTrajectories` L2464–2472 & `evaluateSideGantrySOP` L3315–3325) | **Motor lama / tiang lama muncul kembali ke head pulley setelah ditaruh di troli!** Saat berada di `prepIdx` (`s = 3`, antara `extractIdx = 2` dan `installIdx = 4`), `extractPhase = null`, `installPhase = null`, dan `installedAfter = false`. Fungsi jatuh ke cabang pra-ekstraksi (`out.partOffset = (0,0,0)`, `out.partVisible = true`, `oldAltCargoGroup.visible = false`), sehingga part lama teleportasi kembali ke mesin lalu menghilang lagi di Step 5. | Ganti parameter boolean ambigu dengan **5-State Lifecycle Enum** eksplisit: `PRE_EXTRACT`, `EXTRACTING`, `EXTRACTED_WAITING`, `INSTALLING`, `INSTALLED_NEW`. Pada `EXTRACTED_WAITING`, `installedPart` WAJIB `HIDDEN` dan `oldCargo` WAJIB tetap `ON_TROLLEY_OLD_SLOT`. |
-| **BUG-02** | **KRITIS** | `rails`, `wheels`, `belt` | `ShuttleConveyorTwin.ts` L649 (`this.conveyor.add(this.sop.props.root)`) | **Seluruh lantai kerja (Gantry, Troli, LOTO, Dongkrak, & 2 Teknisi) ikut bergeser/miring bersama rangka konveyor!** Di `rails`, saat shuttle parkir `-1.25 m`, gantry & troli ikut geser `-1.25 m` menjauhi segmen rel stasioner. Di `wheels`, saat dongkrak mengangkat bogie, dongkrak & teknisi ikut miring melayang. Di `belt`, area kerja tetap `X = -4.55` ikut meluncur `+0.65 m` di atas lantai beton. | Pindahkan parenting `this.sop.props.root` dari `this.conveyor` ke `this.root` (koordinat dunia/lantai stasioner). Semua posisi mesin yang bergerak (`shuttleParkX`, `jackRaiseM`) dihitung relatif terhadap dunia. |
-| **BUG-03** | **TINGGI** | `belt_motor`, `travel_motor`, `frame`, `skirtboard`, `carry_idlers`, `return_rollers`, `wheels`, `rails`, `guides_trc` | `ShuttleConveyorTwin.ts` L4124–4172, L4156 & `onCompletedRestore` L650; `HeadPulleyReplacementSOP.ts` L3304 | 1) **Part baru masih terlihat aus/rusak sepanjang langkah terakhir (Test Run)** karena restore baru jalan di `t=1.0`. 2) **Mesh-pop & perubahan ukuran/orientasi di troli** saat transisi `extractIdx → installIdx` (`frame` vertikal 1.945m vs proxy horizontal 1.18m, `skirtboard` 4.3m vs 1.24m, `rails` 3.3m vs 1.26m). 3) Di `wheels` (Twin L4156), pengurangan `-sopOut.jackRaiseM` (`0.052 m`) tetap berlaku saat wheelset lama sudah di troli sehingga **tenggelam 52 mm ke dek troli** di akhir Step 3 lalu melompat naik di Step 4. 4) `boltBackoutM` di `evaluateSideGantrySOP` (L3304) langsung snap kembali ke `0` di `s=2,3,4` padahal baut belum dipasang sampai `testIdx`. | 1) Begitu `newPartInConveyor === true`, langsung pulihkan material/fault ke kondisi **NEW (OEM)**. 2) Samakan orientasi/skala proxy atau pertahankan konsistensi visual di troli. 3) Di `wheels`, kompensasi `-jackRaiseM` HANYA diterapkan saat `phase === 'PRE_EXTRACT'` (selama roda masih menapak rel di bawah rangka). 4) Pertahankan `boltBackoutM = 0.032` selama `s = 2..installIdx` hingga dikencangkan di `testIdx`. |
-| **BUG-04** | **TINGGI** | `belt` (Step 4 & Step 6) | `HeadPulleyReplacementSOP.ts` L2570–2576 & L2620–2665 | Pada Step 4 (`s=3`), sabuk lama hilang mendadak di `t=0.18` sementara gulungan scrap muncul di `t=0.14` (overlap 4% dobel). Pada Step 6 (`s=5`), seluruh sabuk baru langsung muncul penuh di `t=0.04` padahal gulungan baru masih berputar di *roller stand* sampai `t=1.0`. | Sinkronkan transisi: Step 4 gulungan scrap muncul saat sabuk mulai ditarik (`t=0.14`) & sabuk mesin disembunyikan tepat di titik serah terima (`t=0.14`, nol overlap). Step 6 gulungan baru menyusut/berhenti saat *threading* selesai (`t >= 0.90`) dan `beltFeedStrapMesh` terhubung mulus. |
-| **BUG-05** | **MENENGAH** | `head_pulley`, `tail_pulley`, `rails`, `wheels`, `frame`, `travel_motor` | `ShuttleConveyorTwin.ts` L4011–4012; `HeadPulleyReplacementSOP.ts` L3294–3304, L4165 | 1) Deflektor Head/Tail hilang sejak Step 1 (LOTO) hingga selesai Step 7, seharusnya dilepas di Step 3 (Bongkar) dan dipasang kembali di Step 7 (Komisioning). 2) Ganjal roda (`wheelChocksGroup`) pada `frame`, `travel_motor`, `wheels` sudah muncul sejak `t=0` sebelum teknisi memasangnya, dan pada `rails` tidak pernah dilepas sebelum uji jalan (roda melindas ganjal!). 3) Di `wheels` Step 1, Partner malah berlutut di dongkrak belakang padahal teks SOP meminta ganjal bogie depan (`X = -2.0`). | 1) Tampilkan deflektor di Step 1–2 dan pasang kembali di Step 7 (`t >= 0.22`). 2) `wheelChocksGroup` hanya `visible` setelah teknisi selesai memasangnya di Step 1 dan `hidden` sebelum uji jalan di langkah terakhir. 3) Di `wheels` Step 1, Partner wajib memasang ganjal di bogie depan (`X = -2.0`). |
-| **BUG-06** | **MENENGAH** | `carry_idlers`, `return_rollers`, `guides_trc`, `wheels` | `HeadPulleyReplacementSOP.ts` L3755–3850, L4005–4065, L4275–4340 | **Objek melayang sendiri sebelum teknisi tiba / teknisi mengencangkan udara kosong:** 1) Di `carry_idlers` & `return_rollers`, ekstraksi part dimulai di `t=0.24` padahal Lead baru tiba di sisi `+Z` pada `t=0.34–0.36`. 2) Di `guides_trc` Step 2 & 3, kedua teknisi diam di samping mesin sementara unit TRC terbang sendiri ke troli. 3) Di `wheels` Step 3, Lead tetap memutar kunci di `-Z` hingga `t=1.0` padahal roda sudah ditarik keluar di `t=0.52`. | **Aturan Arrival-Before-Motion:** Gerakan part (`extractPhase` / `installPhase`) DILARANG dimulai sebelum kedua teknisi tiba di posisi pegang. Di `guides_trc`, Lead membawa unit TRC berjalan ke/dari troli. Di `wheels` Step 3, Lead selesai melepas baut di `t=0.50` sebelum roda ditarik keluar (`t=0.52..0.96`). |
+### A.1. Master Static & Conveyor Obstacle AABBs (No-Go Zones)
 
----
+| Komponen / Rintangan | Parent | X Bounds (m) | Y Bounds (m) | Z Bounds (m) | Catatan Spasial & Bahaya Kliping |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **Vignoles Steel Rails (×2)** | `this.root` (stasioner) | `[-5.70, +5.70]` | `[0.000, 0.090]` | `[-0.80, -0.68]` & `[+0.68, +0.80]` | Buffer stops di `X = ±5.58`. Dilarang berdiri pada `\|Z\| ∈ [0.64, 1.06]` (sepatu menembus rel!). |
+| **Main C-Channel Frame** | `this.conveyor` | `[-3.36, +3.36]` | `[0.300, 0.690]` | `[-0.575, +0.575]` | `FRAME_W = 1.15 m`, `STR_Z = ±0.5375 m`, lower chord `Y = 0.300..0.365`. |
+| **Head & Tail Deflectors** | `this.conveyor` | `[-3.54, -3.34]` & `[+3.34, +3.54]` | `[0.300, 0.890]` | `[-0.560, +0.560]` | Ujung fisik terluar konveyor = **`X = ±3.54 m`**. |
+| **Rail Wheelsets (Front/Rear)** | `this.conveyor` | `-2.00 ± 0.12` & `+2.00 ± 0.12` | `[0.090, 0.330]` | `[-0.790, +0.790]` | Gauge 1.48 m (`Z = ±0.74`). Poros wheelset menonjol ke `±0.79 m`. |
+| **Belt Drive Motor (SEW 4.0 kW)** | `this.conveyor` | `[-3.15, -2.34]` | `[0.515, 0.895]` | **`[-0.915, -0.575]`** | Menonjol ke `-0.915 m` (dan **`-1.195 m`** saat `motorSlideZ = -0.28` di `head_pulley`!). |
+| **Travel Drive Motor (SEW 1.5 kW)** | `this.conveyor` | `[-2.12, -1.88]` | `[0.110, 0.780]` | **`[-1.070, -0.760]`** | **Tonjolan `-Z` terdalam!** Memaksa koridor `-Z` pada `X ∈ [-2.55, -1.45]` wajib `Z <= -1.38 m`. |
+| **Cable Festoon Mast (`frame`)** | `this.conveyor` | `[-1.75, -1.69]` | `[0.420, 1.945]` | `[-0.863, -0.575]` | Tinggi **1.945 m**, lengan atas menjorok ke `Z = -0.863` pada `Y = 1.92 m`. |
+| **Skirtboard & Posts** | `this.conveyor` | `[-2.15, +2.15]` | `[0.690, 1.183]` | `[-0.575, +0.575]` | Top rail baja `Y = 1.1705..1.183` di `Z = ±0.5375`; pelat liner di `Z = ±0.345`. |
+| **Feed Chute (Hopper & Throat)** | `this.root` (stasioner!) | **`[-0.535, +0.535]`** | **`[1.190, 2.060]`** | **`[-0.485, +0.485]`** | **No-Fly Zone untuk Gantry & Hoist!** Gantry `skirtboard` DILARANG berada di `X ∈ [-0.75, +0.75]`. |
+| **Belt Loop (Carry & Return)** | `this.conveyor` | `[-3.215, +3.215]` | `[0.475, 0.905]` | `[-0.400, +0.400]` | Carry top `Y = 0.905` (+0.068 saat lifted), Return bottom `Y = 0.475`. |
+| **TRC Switch & Guide Roller** | `this.conveyor` | `[-2.40, -2.14]` | `[0.690, 0.920]` | `[+0.480, +0.620]` | Terpasang di flens atas stringer `+Z` (`X = -2.26, Z = +0.5375`). |
 
-## 2. INVARIAN KAUSALITAS & KONTRAK STATE-MACHINE GLOBAL
+### A.2. Workshop Props & Humanoid Worker Envelopes
 
-Seluruh 12 SOP WAJIB mematuhi 6 hukum kausalitas fisik berikut tanpa pengecualian:
+| Prop / Entitas | Dimensi / Radius | Local / World Bounds | Aturan Clearance Wajib |
+| :--- | :--- | :--- | :--- |
+| **Worker Humanoid (`MaintenanceWorkerRig`)** | Radius tubuh `R = 0.26 m`, tinggi `1.74 m`, sepatu `±0.14 m` | Cylinder `R = 0.26 m` | 1) **Worker-to-Worker:** jarak pusat `>= 0.72 m` (selalu).<br>2) **Worker-to-Conveyor (`+Z`):** `Z >= +1.12 m` (bebas rel `+0.80` + `0.32 m`).<br>3) **Worker-to-Conveyor (`-Z`):** `Z <= -1.16 m` umum, **`Z <= -1.38 m`** saat melintas `X ∈ [-3.30, -1.45]` (hindari `belt_motor` `-0.915` & `travel_motor` `-1.07`!), **`Z <= -1.48 m`** saat `motorSlideZ = -0.28` (`head_pulley`).<br>4) **Worker-to-Trolley:** jarak dari tepi troli `>= 0.28 m` (`\|Z\| <= 1.72 m` untuk troli di `Z = ±2.62`; `\|Z\| <= 1.54 m` untuk troli di `Z = +2.42`). |
+| **Service Trolley (`trolleyGroup`)** | `cW = 1.56 m` (`±0.78`), `cD = 1.18 m` (`±0.59`), `deckTop = 0.766 m` | `X ∈ [tx-0.78, tx+0.78]`, `Y ∈ [0, 0.98]`, `Z ∈ [tz-0.59, tz+0.59]` | Handle dorong di `X = +0.73, Y = 0.98`. Semua cargo WAJIB diangkat ke **`liftY >= 1.12 m`** sebelum bergerak ke atas dek troli (mencegah menembus dinding troli!). |
+| **Overhead A-Frame Gantry (`gantryGroup`)** | `beamY = 2.68 m` (bawah `2.58 m`), `zMin = -1.65`, `zMax = +3.58` (`yaw=0`) | **Kaki A-Frame:** `X ∈ [gx-0.70, gx+0.70]`, `Z = zMin ± 0.06` & `zMax ± 0.06` | `hookY` maks aman = `2.20 m` (spreader bar di `hookY - 0.055`, sling rings di `hookY - 0.39`). **Worker & LOTO DILARANG berada dalam radius `0.32 m` dari kaki A-frame (`Z = ±1.65` atau `±3.58`, `X ∈ [gx-0.70, gx+0.70]`)!** |
+| **LOTO Isolator Pedestal (`lotoPedestalGroup`)** | Base `0.26 × 0.26 m`, box `Y = 0.89..1.27 m` | `X ∈ [lx-0.14, lx+0.14]`, `Z ∈ [lz-0.13, lz+0.13]` | Teknisi berdiri di `Z = lz - 0.56 m` menghadap `+Z` (`yaw = 0`). **LOTO WAJIB berjarak `>= 0.45 m` dari kaki Gantry & `>= 0.55 m` dari konveyor yang parkir!** |
+| **Belt Roller Stand (`beltStandGroup`)** | `0.76 × 0.57 × 1.02 m` | `X ∈ [bx-0.38, bx+0.38]`, `Y ∈ [0, 0.57]`, `Z ∈ [-0.51, +0.51]` | Hanya aktif di SOP `belt` pada `X = -4.55, Z = 0`. |
+| **Cold Splice Workbench (`spliceTableGroup`)** | `1.06 × 0.028 × 1.14 m`, `crossBeam` bawah | **FIX v2.0:** `crossBeam` di `Y = 1.204` (bawah `1.183`, duduk rata di atas top rail skirtboard!), `benchBoard` di `Y = 1.239`. | Mencegah interpenetrasi dengan `skirtFrame` top rail (`Y = 1.1705..1.183`). |
 
-### 2.1. Kontrak 5-State Lifecycle Aset (`SopAssetPhase`)
-Setiap komponen yang diganti hanya memiliki **2 entitas fisik nyata di dunia**: **(A) Unit Lama (OLD)** dan **(B) Unit Baru (NEW)**. Jumlah total unit yang terlihat di layar pada saat bersamaan **TIDAK BOLEH PERNAH > 2** dan **TIDAK BOLEH PERNAH < 1** (kecuali saat transisi *belt* yang digulung/ditarik).
+### A.3. Safe Perimeter Walkway Corridor Rules (Anti-Clipping Highway)
 
-```ts
-export type SopAssetPhase =
-  | 'PRE_EXTRACT'       // Unit Lama terpasang di mesin; Unit Baru di slot NEW troli.
-  | 'EXTRACTING'        // Unit Lama bergerak dari mesin -> slot OLD troli; Unit Baru diam di slot NEW troli.
-  | 'EXTRACTED_WAITING' // Mesin KOSONG (installedPart = HIDDEN); Unit Lama DIAM di slot OLD troli; Unit Baru DIAM di slot NEW troli.
-  | 'INSTALLING'        // Mesin KOSONG (installedPart = HIDDEN); Unit Lama DIAM di slot OLD troli; Unit Baru bergerak dari slot NEW troli -> mesin.
-  | 'INSTALLED_NEW';    // Unit Baru terpasang di mesin (installedPart = VISIBLE NEW); Unit Lama DIAM di slot OLD troli; newCargo = HIDDEN (merged).
+```
+                         Z = -1.85 m  [LOTO & Outer -Z Transit Lane]
+                         Z = -1.42 m  [-Z Motor-Clear Walkway (clears travel_motor -1.07)]
+   ┌─────────────────────────────────────────────────────────────────────────┐
+   │ X = -4.30 m          CONVEYOR NO-GO ZONE (X ∈ [-3.54, +3.54])           │ X = +4.30 m
+   │ (Head Wrap)     Rails Z=±0.74 | Frame Z=±0.575 | Chute X=±0.535         │ (Tail Wrap)
+   │                 Belt Motor Z=-0.915 | Travel Motor Z=-1.07              │
+   └─────────────────────────────────────────────────────────────────────────┘
+                         Z = +1.18 m  [+Z Work & Transit Lane (clears rail +0.80 by 0.38 m)]
+                         Z = +1.68 m  [Outer +Z Pass-By / Trolley Approach Lane]
+                         Z = +2.03..+3.21 m  [SERVICE TROLLEY FOOTPRINT (No-Walk Zone)]
 ```
 
-| State (`SopAssetPhase`) | `installedPart` (di Mesin) | `oldCargo` (Unit Lama Lepas) | `newCargo` (Unit Baru Cadangan) |
-| :--- | :--- | :--- | :--- |
-| `PRE_EXTRACT` | `VISIBLE (OLD)` di posisi mesin `(0,0,0)` | `HIDDEN` (masih menyatu di mesin) | `ON_TROLLEY_NEW_SLOT` |
-| `EXTRACTING(p)` | `HIDDEN` *(atau carrier bergerak jika pakai mesh asli, lalu `oldCargo = HIDDEN`)* | `DETACHING_ON_MACHINE` → `HOISTED_ON_CRANE` / `CARRIED_BY_CREW` | `ON_TROLLEY_NEW_SLOT` |
-| `EXTRACTED_WAITING` | **`HIDDEN (REMOVED)` — DILARANG MUNCUL!** | **`ON_TROLLEY_OLD_SLOT` — DILARANG HILANG/BALIK!** | `ON_TROLLEY_NEW_SLOT` |
-| `INSTALLING(p)` | **`HIDDEN (REMOVED)`** sampai `p = 1.0` | **`ON_TROLLEY_OLD_SLOT`** | `HOISTED_ON_CRANE` / `CARRIED_BY_CREW` → `INSTALLING_ON_MACHINE` |
-| `INSTALLED_NEW` | **`VISIBLE (NEW)`** (material OEM bersih, fault = 0) | **`ON_TROLLEY_OLD_SLOT`** (tetap terlihat sebagai bukti barang bekas) | `HIDDEN (MERGED_TO_MACHINE)` |
+**HUKUM PERIMETER MUTLAK:**
+1. **DILARANG menyeberang dari `-Z` ke `+Z` (atau sebaliknya) pada `X ∈ (-3.75, +3.75)`!** Setiap perpindahan sisi WAJIB memutar lewat **Head Wrap (`X <= -4.30 m`, atau `X <= -5.65 m` saat `belt` / `rails` parkir `-X`)** atau **Tail Wrap (`X >= +4.30 m`, atau `X >= +5.95 m` saat `rails`)**.
+2. **DILARANG memotong garis kaki Gantry (`Z = -1.65` saat `yaw=0`, `Z = +1.65` saat `yaw=π`) di dalam rentang `X ∈ [gantryX - 0.85, gantryX + 0.85]`.**
 
-### 2.2. Aturan Hukum Fisika Wajib Lainnya
-1. **World-Space Floor Anchoring:** `sop.props.root` WAJIB menjadi anak dari `this.root` (lantai pabrik), bukan `this.conveyor`. Gantry, troli servis, pedestal LOTO, dongkrak hidrolik, dan teknisi tidak boleh meluncur atau miring mengikuti pergerakan rangka konveyor.
-2. **No Ghost Teleport on Scrub / Step Jump:** Semua state (`lotoLocked`, `tailSlackM`, `chocksPlaced`, `jackRaiseM`, `assetPhase`, `capLiftT`, `deflectorVisible`) WAJIB bersifat **deterministik murni** dari `(partId, stepIndex, stepProgress)` sehingga melompat ke step mana pun (maju/mundur) tidak pernah meninggalkan artefak.
-3. **Zero-Energy First, Energize Last:** `completeTestRun = true` HANYA diizinkan pada langkah terakhir SETELAH semua baut dikencangkan, pelindung/deflektor dipasang kembali, ganjal roda dilepas, gembok LOTO dibuka, dan kedua teknisi berdiri di luar batas rel (`|Z| >= 1.25 m`).
-4. **Arrival-Before-Motion:** Beban tidak boleh terangkat/bergeser sebelum teknisi yang memandu tiba di posisi kerja dan memasang sling/pegangan.
-5. **Konvensi ID Teknis:** 12 `PartId` resmi pada kode adalah: `head_pulley`, `tail_pulley`, `belt`, `belt_motor`, `travel_motor`, `carry_idlers`, `return_rollers`, `wheels`, `rails`, `skirtboard`, `frame`, dan `guides_trc` *(alias konseptual: `safety_switch` — TRC Alignment Safety Switch & Edge Roller)*.
+### A.4. Master Trolley Slot, Gantry & LOTO Coordinates (All 12 SOPs — v2.0 Collision-Free)
 
----
-
-## 3. MANUAL SOP LENGKAP — 12 KOMPONEN
-
----
-
-### SOP 01: `head_pulley` — Penggantian Head Drive Pulley (Ø400 × 950 mm)
-- **Lokasi Stasiun:** `X = -3.00 m, Y = 0.69 m, Z = 0.00 m` (Ujung Head)
-- **Peralatan Utama:** Overhead A-Frame Gantry (`X = -3.00 m`, `yaw = 0`), Service Trolley (`-2.90, 0, +2.62`), Pedestal LOTO (`-3.95, 0, -1.25`)
-- **Total Langkah:** 7 Langkah (`s = 0..6`)
-
-| Step | Judul (ID / EN) | Safety / LOTO & Tools | `installedPart` | `oldCargo` | `newCargo` | Auxiliary Parts | Worker 1 (Lead) & Worker 2 (Partner) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** (`s=0`) | **Terapkan LOTO & Verifikasi Energi Nol** / *Apply LOTO & Buddy Zero-Energy Check* | **LOTO:** ON di `t>0.68` (0 VAC). **Tools:** Gembok LOTO Merah, Checklist SOP. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | Deflektor Head: `VISIBLE`. Belt: diam (`0 m/s`), material bulk disembunyikan saat LOTO aktif. | **Lead:** Jalan ke Pedestal LOTO `(-3.95, -1.78)`, matikan isolator, pasang gembok & pull-test. **Partner:** Berdiri di `(-2.36, +1.06)`, cek belt `0 m/s` & tanda tangan clipboard. |
-| **2** (`s=1`) | **Kendurkan Kedua Ulir Take-Up Tail Merata** / *Back Off Both Tail Take-Up Screws Evenly* | **LOTO:** ON. **Tools:** 2× Kunci Ratchet 30 mm. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | `tailSlackM`: `0 → 0.075 m` (`t=0.52..0.96`). Deflektor Head: `VISIBLE`. | **Lead (+Z)** di `(2.54, +1.08)` & **Partner (-Z)** di `(2.54, -1.08)` membungkuk & memutar mur take-up M30 secara sinkron. |
-| **3** (`s=2`) | **Lepas Tutup Bearing & Geser Gearbox SEW** / *Unbolt Bearing Caps & Slide SEW Gearbox* | **LOTO:** ON. **Tools:** 2× Ratchet 24 mm, Spanner 19 mm. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | `tailSlackM = 0.075 m`. `boltBackoutM: 0→0.032 m`. `capLiftT: 0→1` (tutup SNL ke troli). `motorSlideZ: 0→-0.28 m`. **Deflektor Head dilepas (`HIDDEN`) di `t>=0.60`**. | **Lead (+Z)** di `(-3.00, +1.06)` lepas baut M16 & angkat tutup SNL depan. **Partner (-Z)** di `(-2.98, -1.24→-1.44)` lepas tutup SNL belakang & geser mundur SEW KA77 `-0.28 m`. |
-| **4** (`s=3`) | **Tarik Aksial & Angkat Drum dengan Gantry** / *Axial Extract & Overhead Gantry Hoist* | **LOTO:** ON. **Tools:** Gantry A-Frame, Chain Block 1T, Sling Journal. | `HIDDEN (REMOVED)` *(setelah `t>=0.16`)* | `DETACHING_ON_MACHINE` (`t=0.16..0.44`, aksial `+Z` ke `1.08 m`) → `HOISTED_ON_CRANE` (`t=0.44..0.82`) → `ON_TROLLEY_OLD_SLOT` (`t>=0.96`) | `ON_TROLLEY_NEW_SLOT` | `beltHeadLiftM: 0→0.068 m` (`t=0.05..0.20`). Deflektor Head: `HIDDEN`. Caps di troli, motor geser `-0.28 m`. | **Lead (-X flank)** pasang sling (`t<0.16`) lalu memandu drum aksial keluar `+Z` (tetap di `Z<=1.38 m` luar troli). **Partner (+X flank)** berjalan ke sisi `+Z` & menarik rantai tangan hoist (`t=0.38..0.96`). |
-| **5** (`s=4`) | **Bersihkan Kedua Dudukan Bearing & Inspeksi** / *Clean Both Bearing Saddles & Inspect Seats* | **LOTO:** ON. **Tools:** 2× Sikat Kawat Kuningan, Kain Lap. | **`HIDDEN (REMOVED)`** | **`ON_TROLLEY_OLD_SLOT`** | `ON_TROLLEY_NEW_SLOT` | `beltHeadLiftM = 0.068 m`. `cleanGlow` aktif di pedestal head. Deflektor Head: `HIDDEN`. Gantry kembali ke `Z=1.35 m`, hook naik `2.18 m`. | **Lead (+Z)** di `(-3.00, +1.04)` & **Partner (-Z)** di `(-3.38, -1.04)` menyikat & mengelap kedua dudukan plummer block secara bersamaan. |
-| **6** (`s=5`) | **Angkat Gantry & Pasang Head Pulley OEM Baru** / *Gantry Hoist & Seat New OEM Head Pulley* | **LOTO:** ON. **Tools:** Gantry A-Frame, Chain Block 1T. | **`HIDDEN (REMOVED)`** *(sampai `t=0.95`)* | **`ON_TROLLEY_OLD_SLOT`** | `HOISTED_ON_CRANE` (`t=0.14..0.72`) → `INSTALLING_ON_MACHINE` (`t=0.72..0.95`, masuk aksial ke `Z=0`) | `beltHeadLiftM: 0.068→0 m` (`t=0.80..0.96`). Deflektor Head: `HIDDEN`. | **Partner (+X flank)** menarik rantai hoist mengangkat drum OEM baru dari troli. **Lead (-X flank)** memandu drum baru aksial masuk ke loop sabuk & dudukan bearing. |
-| **7** (`s=6`) | **Torsi Tutup, Tegangkan, Lepas LOTO & Uji Jalan** / *Torque Caps, Re-Tension, Clear LOTO & Test* | **LOTO:** OFF di `t>0.84`. **Tools:** 2× Kunci Torsi (180 N·m), Kunci 30 mm. | **`VISIBLE (NEW)`** *(lagging diamond baru, profil 0% aus)* | **`ON_TROLLEY_OLD_SLOT`** *(tetap di troli)* | `HIDDEN (MERGED_TO_MACHINE)` | `motorSlideZ: -0.28→0`, `capLiftT: 1→0`, `boltBackoutM: 0.032→0`. **Deflektor Head dipasang kembali (`VISIBLE`) di `t>=0.22`**. `tailSlackM: 0.075→0` (`t=0.47..0.63`). `completeTestRun = true` di `t>=0.88`. | **Lead & Partner:** Torsi tutup SNL 2-tangan (`t=0.08..0.32`), kencangkan take-up tail (`t=0.47..0.60`), **Lead** buka gembok LOTO (`t=0.82..0.88`), keduanya berdiri aman di `+Z` mengamati uji putar `1.25 m/s`. |
-
-**Invarian Khusus `head_pulley`:**
-- `headDrumCarrier` (drum lama) tidak boleh kembali ke head pulley pada Step 5–6.
-- `headDeflectorGroup` WAJIB `VISIBLE` pada Step 1–2 dan kembali `VISIBLE` pada Step 7 (`t>=0.22`); hanya `HIDDEN` saat aksial ekstraksi/inspeksi/instalasi (Step 3 `t>=0.60` s/d Step 7 `t<0.22`).
+| # | `PartId` | `gantryVisible` | `gantryX` / `yaw` | `trolleyPos` (m) | `lotoPos` (m) | `NEW` Slot Local `(lx, ly, lz)` | `OLD` Slot Local `(lx, ly, lz)` | `liftY` Aman (m) |
+| :-: | :--- | :-: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 1 | `head_pulley` | Ya | `-3.00` / `0` | `(-2.90, 0, +2.62)` | **`(-4.15, 0, -1.25)`** | `(-0.36, 0.96, 0)` | `(+0.36, 0.96, 0)` | `1.38` |
+| 2 | `tail_pulley` | Ya | `+3.00` / `0` | `(+2.90, 0, +2.62)` | **`(+4.15, 0, -1.25)`** | `(-0.36, 0.96, 0)` | `(+0.36, 0.96, 0)` | `1.38` |
+| 3 | `belt` | Ya | `-4.55` / `0` | `(-4.55, 0, +2.42)` | **`(-5.65, 0, -1.32)`** | `(-0.36, 1.004, 0)` | `(+0.36, 1.004, 0)` | `1.62` |
+| 4 | `belt_motor` | Ya | `-3.00` / `π` | `(-2.90, 0, -2.62)` | `(-4.15, 0, -1.25)` | `(-0.18, 0.891, -0.26)` | `(-0.18, 0.891, +0.26)` | `1.48` |
+| 5 | `travel_motor` | Ya | `-2.00` / `π` | `(-2.00, 0, -2.62)` | `(-4.15, 0, -1.25)` | `(-0.34, 0.891, 0)` | `(+0.26, 0.891, 0)` | `1.48` |
+| 6 | `carry_idlers` | Tidak | `-0.60` / `0` | `(-0.60, 0, +2.55)` | `(-4.15, 0, -1.25)` | `(-0.34, 0.789, 0)` | `(+0.28, 0.789, 0)` | `1.20` |
+| 7 | `return_rollers` | Tidak | `-0.10` / `0` | `(-0.10, 0, +2.55)` | `(-4.15, 0, -1.25)` | `(-0.32, 0.821, 0)` | `(+0.24, 0.821, 0)` | `1.12` |
+| 8 | `wheels` | Tidak | `+2.00` / `0` | `(+2.00, 0, +2.62)` | `(+4.15, 0, -1.25)` | `(-0.34, 0.896, 0)` | `(+0.26, 0.896, 0)` | **`1.18`** *(FIX!)* |
+| 9 | `rails` | Ya | `+4.05` / `0` | `(+4.05, 0, +2.62)` | **`(+4.15, 0, -1.25)`** *(FIX!)* | `(-0.06, 0.811, -0.24)` | `(-0.06, 0.811, +0.24)` | `1.28` |
+| 10 | `skirtboard` | Ya | **`+1.15`** / `0` *(FIX!)* | **`(+1.15, 0, +2.62)`** | `(-4.15, 0, -1.25)` | `(-0.06, 0.778, -0.24)` | `(-0.06, 0.778, +0.24)` | `1.48` *(slide Z dulu!)* |
+| 11 | `frame` | Ya | `-1.72` / `π` | `(-1.72, 0, -2.62)` | `(-4.15, 0, -1.25)` | `(-0.06, 0.794, -0.20)` | `(-0.06, 0.794, +0.20)` | **`1.32`** *(+rotasi 90°!)* |
+| 12 | `guides_trc` | Tidak | `-2.26` / `0` | `(-2.26, 0, +2.55)` | `(-4.15, 0, -1.25)` | `(-0.32, 0.826, 0)` | `(+0.24, 0.826, 0)` | `1.12` |
 
 ---
 
-### SOP 02: `tail_pulley` — Penggantian Tail Pulley (Ø400 × 950 mm) & Sensor RC
-- **Lokasi Stasiun:** `X = +3.00 m` (mundur ke `+2.915 m` saat kendur), `Y = 0.69 m, Z = 0.00 m`
-- **Peralatan Utama:** Overhead A-Frame Gantry (`X = +3.00 m`, `yaw = 0`, rantai tangan sisi `-X`), Tail Service Trolley (`+2.90, 0, +2.62`), Tail LOTO Pedestal (`+3.95, 0, -1.25`)
-- **Total Langkah:** 7 Langkah (`s = 0..6`)
+## SECTION B — COMPLETE ITEMIZED COLLISION DEFECT LIST (EXACT `file:line` AUDIT)
 
-| Step | Judul (ID / EN) | Safety / LOTO & Tools | `installedPart` | `oldCargo` | `newCargo` | Auxiliary Parts | Worker 1 (Lead) & Worker 2 (Partner) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** (`s=0`) | **Terapkan LOTO & Verifikasi Energi Nol Tail** / *Apply LOTO & Verify Tail Zero-Energy* | **LOTO:** ON di `t>0.68`. **Tools:** Gembok LOTO, Checklist SOP. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | Deflektor Tail: `VISIBLE`. Sensor RC: terpasang (`rcDetachT=0`), 0 RPM. | **Lead:** Jalan ke Tail LOTO `(3.95, -1.78)`, kunci & pull-test. **Partner:** Di `(3.22, +1.02)`, cek sensor RC `0 RPM` & catat checklist. |
-| **2** (`s=1`) | **Kendurkan Kedua Ulir Take-Up Tail Merata** / *Back Off Both Tail Take-Up Screws Evenly* | **LOTO:** ON. **Tools:** 2× Ratchet 30 mm. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | `tailSlackM: 0 → 0.085 m` (`t=0.46..0.96`). Deflektor Tail: `VISIBLE`. | **Lead (-Z)** di `(2.54, -1.08)` & **Partner (+Z)** di `(2.54, +1.08)` memutar mur M24/M30 take-up sinkron. |
-| **3** (`s=2`) | **Lepas Sensor RC & Tutup Bearing Tail** / *Remove RC Sensor & Unbolt Bearing Caps* | **LOTO:** ON. **Tools:** 2× Ratchet 24 mm, Spanner 13 mm. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | `rcDetachT: 0→1` (`t=0.24..0.46`, sensor RC ke troli). `boltBackoutM: 0→0.032 m`. `capLiftT: 0→1`. **Deflektor Tail dilepas (`HIDDEN`) di `t>=0.62`**. | **Partner (+Z)** lepas braket sensor RC (`t<0.44`) lalu buka baut & tutup SNL `+Z`. **Lead (-Z)** buka baut & tutup SNL `-Z`. |
-| **4** (`s=3`) | **Tarik Aksial & Angkat Tail Drum dengan Gantry** / *Axial Extract & Overhead Gantry Hoist* | **LOTO:** ON. **Tools:** Gantry A-Frame, Chain Block 1T, Sling. | `HIDDEN (REMOVED)` *(setelah `t>=0.26`)* | `DETACHING_ON_MACHINE` → `HOISTED_ON_CRANE` → `ON_TROLLEY_OLD_SLOT` | `ON_TROLLEY_NEW_SLOT` | `beltTailLiftM: 0→0.068 m` (`t=0.05..0.20`). Deflektor Tail: `HIDDEN`. | **Lead (+X flank)** berjalan memutar ke `+Z` (`t<0.26`), pasang sling & pandu drum keluar aksial `+Z`. **Partner (-X flank)** operasikan rantai tangan gantry (`t=0.38..0.96`). |
-| **5** (`s=4`) | **Bersihkan Rel Take-Up & Dudukan Bearing** / *Clean Take-Up Slides & Bearing Saddles* | **LOTO:** ON. **Tools:** 2× Sikat Kawat Kuningan, Kain Lap. | **`HIDDEN (REMOVED)`** | **`ON_TROLLEY_OLD_SLOT`** | `ON_TROLLEY_NEW_SLOT` | `beltTailLiftM = 0.068 m`. `cleanGlow` aktif di pedestal tail. Deflektor Tail: `HIDDEN`. | **Lead (-Z)** di `(curTailX, -1.04)` & **Partner (+Z)** di `(curTailX, +1.04)` menyikat & membersihkan dudukan SNL serta alur take-up. |
-| **6** (`s=5`) | **Angkat Gantry & Pasang Tail Pulley OEM Baru** / *Gantry Hoist & Seat New OEM Tail Pulley* | **LOTO:** ON. **Tools:** Gantry A-Frame, Chain Block 1T. | **`HIDDEN (REMOVED)`** *(sampai `t=0.95`)* | **`ON_TROLLEY_OLD_SLOT`** | `HOISTED_ON_CRANE` → `INSTALLING_ON_MACHINE` | `beltTailLiftM: 0.068→0 m` (`t=0.80..0.96`). Deflektor Tail: `HIDDEN`. | **Partner (-X flank)** menarik rantai hoist menurunkan drum Q345B baru. **Lead (+X flank)** memandu drum aksial masuk ke loop sabuk. |
-| **7** (`s=6`) | **Torsi Tutup, Pasang RC, Tegangkan & Uji** / *Torque Caps, Re-Fit RC Sensor, Tension & Test* | **LOTO:** OFF di `t>0.84`. **Tools:** 2× Kunci Torsi (180 N·m), Kunci 30 mm. | **`VISIBLE (NEW)`** *(shell baja Q345B baru `tailPlain`)* | **`ON_TROLLEY_OLD_SLOT`** | `HIDDEN (MERGED_TO_MACHINE)` | `capLiftT: 1→0`, `rcDetachT: 1→0`, `boltBackoutM: 0.032→0`. **Deflektor Tail dipasang kembali (`VISIBLE`) di `t>=0.22`**. `tailSlackM: 0.085→0` (`t=0.47..0.63`). `completeTestRun = true` di `t>=0.88`. | **Lead (-Z) & Partner (+Z):** Torsi tutup SNL (`t=0.12..0.36`), pasang RC, tegangkan take-up (`t=0.47..0.63`), **Lead** buka LOTO (`t=0.75..0.86`), keduanya pantau uji jalan `1.25 m/s`. |
+Seluruh cacat tabrakan/kliping nyata yang ditemukan langsung dari pembacaan koordinat 3D pada kode saat ini:
 
-**Invarian Khusus `tail_pulley`:**
-- Gerakan ekstraksi di Step 4 WAJIB mulai di `t >= 0.26` (setelah Lead tiba di sisi `+Z`), bukan `t = 0.16`.
-- `tailDeflectorGroup` WAJIB `VISIBLE` di Step 1–2 dan kembali `VISIBLE` di Step 7 (`t>=0.22`).
-
----
-
-### SOP 03: `belt` — Penggantian Sabuk Karet EP 200 × 800 mm (Cold Splicing)
-- **Lokasi Stasiun:** Bay Perawatan Tetap di `X_ANCHOR = -4.55 m` (koordinat dunia, stasioner!). Shuttle parkir ke `shuttleParkX = +0.65 m` (`headWorldX = -2.35 m`, `chockX = +2.65 m`). Meja Splicing di `X_SPLICE = +1.20 m`.
-- **Peralatan Utama:** Gantry (`X = -4.55 m`), Trolley (`-4.55, 0, +2.42`), Belt Roller Stand (`-4.55, 0, 0`), LOTO (`-4.55, 0, -1.32`), Meja & Klem Splicing (`+1.20, 0, 0`)
-- **Total Langkah:** 8 Langkah (`s = 0..7`)
-
-| Step | Judul (ID / EN) | Safety / LOTO & Tools | `installedPart` (Belt Loop) | `oldCargo` (Gulungan Scrap) | `newCargo` (Gulungan EP200 Baru) | Auxiliary Parts | Worker 1 (Lead) & Worker 2 (Partner) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** (`s=0`) | **Kosongkan Chute, Parkir Shuttle & Inspeksi** / *Empty Chute, Park Shuttle & Inspect Belt* | **LOTO:** OFF (shuttle parkir). **Tools:** JSA/TBM, Spec Gauge. | `VISIBLE (OLD)` *(tekstur aus 82%)* | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` (`-4.91, 1.00, 2.42`) | `shuttleParkX: 0 → +0.65 m` (`t=0.05..0.48`). Material bulk kosong (`HIDDEN`). Skirt & Deflektor Head: `VISIBLE`. | **Lead:** Di `(0.25→1.20, +1.45→+1.18)` cek keausan sabuk & area splice. **Partner:** Di `(-3.25→-2.85, +1.56→+1.45)` cek gulungan baru di troli. |
-| **2** (`s=1`) | **LOTO Ganda, Uji Start & Ganjal Roda** / *Dual LOTO (1 Man 1 Key), Try-Start & Wheel Chocks* | **LOTO:** ON di `t>0.68`. **Tools:** Gembok LOTO, 2× Ganjal Roda. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | `shuttleParkX = +0.65 m`. `wheelChocksGroup`: `VISIBLE` mulai `t>=0.34` di `(2.65, 0, +0.74)` (saat Lead berlutut memasang). | **Partner:** Jalan ke LOTO `(-4.55, -1.84)`, pasang LOTO ganda & try-start. **Lead:** Jalan ke `(2.65, +1.18)`, berlutut pasang ganjal roda bogie belakang (`t=0.28..0.72`). |
-| **3** (`s=2`) | **Kendurkan Take-Up, Lepas Skirt, Klem & Potong 90°** / *Slack Take-Up, Remove Skirts, Clamp & Cut 90°* | **LOTO:** ON. **Tools:** 2× Ratchet 30 mm, 2× Klem Sabuk, Pemotong Sabuk. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | `tailSlackM: 0→0.085 m` (`t=0.32..0.58`). `skirtLiftM: 0→0.14 m`, `skirtRemoved = true` di `t>=0.58`. **Deflektor Head dilepas (`HIDDEN`) di `t>=0.58`**. `beltClampsGroup` di `X=1.20` (`t>=0.58`), `spliceCutLineGroup` (`t>=0.74`). | **Lead (+Z)** & **Partner (-Z)** kendurkan take-up di `X=3.20` (`t<0.58`), lalu ke `X=1.20`: **Partner** tahan klem, **Lead** potong sabuk siku 90° (`t=0.72..0.96`). |
-| **4** (`s=3`) | **Tarik Keluar dengan Gantry & Gulung Sabuk Aus** / *Winch / Gantry Pull Out & Coil Worn Belt* | **LOTO:** ON. **Tools:** Gantry A-Frame, Chain Block / Tirfor. | **`HIDDEN (REMOVED)`** *(tepat di `t>=0.16`, nol overlap!)* | `DETACHING_ON_MACHINE` (`t=0.16`) → `HOISTED_ON_CRANE` (`t=0.18..0.94`) → `ON_TROLLEY_OLD_SLOT` (`-4.19, 1.00, 2.42`) | `ON_TROLLEY_NEW_SLOT` | `skirtRemoved = true`, `tailSlackM = 0.085 m`, `spliceCutLineGroup` hilang di `t>=0.16`. Deflektor Head: `HIDDEN`. | **Lead (+Z)** jalan ke rantai gantry (`t<0.34`) lalu tarik rantai hoist. **Partner (-Z)** memandu gulungan scrap ke troli. *(Catatan: pengangkatan utama mulai setelah kru di posisi, `t>=0.34`!)*. |
-| **5** (`s=4`) | **Bersihkan Idler & Angkat Gulungan Baru ke Stand** / *Clean Idlers, Check Rollers & Hoist Roll to Stand* | **LOTO:** ON. **Tools:** Gantry, Sikat Kawat, Belt Roller Stand. | **`HIDDEN (REMOVED)`** | **`ON_TROLLEY_OLD_SLOT`** | `ON_TROLLEY_NEW_SLOT` (`t<0.48`) → `HOISTED_ON_CRANE` (`t=0.48..0.96`) → `ON_ROLLER_STAND` (`-4.55, 0.612, 0`) | `cleanGlow` aktif di rangka (`t<0.48`). `beltStandGroup` tetap di `(-4.55, 0, 0)`. | **Fase A (`t<0.48`):** Lead (+Z) & Partner (-Z) menyikat idler. **Fase B (`t>=0.48`):** Lead tarik rantai gantry, Partner pandu gulungan baru ke Roller Stand. |
-| **6** (`s=5`) | **Tarik Sabuk EP200 Baru Melewati Carry, Tail & Return** / *Thread Fresh EP200 Belt Across Carry, Tail & Return* | **LOTO:** ON. **Tools:** Rem Stand, Pulling Sock & Tirfor. | `VISIBLE (NEW)` *(muncul progresif setelah pita umpan masuk head di `t>=0.24`, tekstur baru 0% aus)* | **`ON_TROLLEY_OLD_SLOT`** | `ON_ROLLER_STAND` *(berputar mengurai, menyusut halus & habis di `t>=0.92`)* | `beltFeedStrapMesh` terbentang dari stand `(-4.55)` ke head `(-2.35)` sepanjang `t=0.0..0.92`. | **Lead (+Z)** menarik ujung sabuk dari head menuju tail (`X=2.95`) lalu kembali ke meja splice (`X=1.20`). **Partner (-Z)** kendalikan rem stand (`t<0.24`) lalu dampingi sisi `-Z` ke `X=1.20`. |
-| **7** (`s=6`) | **Cold Splicing: Kupas Ply, Buffing, Solvent & SC2000** / *Cold Splice: Skive Plies, Buff, Solvent & SC2000 Cement* | **LOTO:** ON. **Tools:** Meja & Klem Splicing, SC2000 + Hardener, Stitch Roller. | `VISIBLE (NEW)` *(jembatan splice naik `beltSpliceBridgeT = 1`)* | **`ON_TROLLEY_OLD_SLOT`** | `HIDDEN (MERGED_TO_MACHINE)` | `spliceTableGroup`, `beltClampsGroup`, `spliceSeamGroup` aktif di `X=1.20` (warna berubah: skive abu → lem SC2000 amber → curing hitam). | **Lead (+Z)** & **Partner (-Z)** di `X=1.20, Z=±1.12`: kupas 4-ply step-lap (`t<0.34`), oles 2 lapis SC2000 (`t=0.34..0.68`), pengerolan stitch (`t>=0.68`). |
-| **8** (`s=7`) | **Tegangkan L=R, Pasang Skirt, Lepas LOTO, Uji 2 Arah & 5S** / *Tension L=R, Skirts, Unlock LOTO, 2-Way Test & 5S* | **LOTO:** OFF di `t>0.72`. **Tools:** Kunci 30 mm, Kunci LOTO, Clipboard. | **`VISIBLE (NEW)`** | **`ON_TROLLEY_OLD_SLOT`** | `HIDDEN (MERGED_TO_MACHINE)` | Meja & klem dilepas (`t>=0.12`), `beltSpliceBridgeT: 1→0`, `skirtRemoved = false` & **Deflektor Head dipasang (`VISIBLE`) di `t>=0.14`**, `tailSlackM: 0.085→0` (`t=0.16..0.38`), `chocksPlaced = false` (`t>=0.56`), `completeTestRun = true` (`t>=0.74`, FWD `0.74..0.87`, REV `0.87..1.00`). | **Lead (+Z) & Partner (-Z):** Tegangkan take-up (`t=0.16..0.38`), **Lead** lepas ganjal roda (`t=0.48..0.60`), **Partner** buka LOTO (`t=0.68..0.75`), keduanya pantau uji Maju & Mundur. |
-
-**Invarian Khusus `belt`:**
-- `sop.props.root` WAJIB di `this.root` sehingga `bayX = -4.55`, troli, LOTO, gantry, dan roller stand benar-benar diam di lantai beton saat `conveyor.position.x` bergeser `+0.65 m`.
-- Nol overlap antara `beltObj.mesh` dan `oldAltCargoGroup` di Step 4.
+| ID | Tingkat | SOP Terdampak | Lokasi Kode (`file:line`) | Deskripsi Tabrakan / Kliping Fisik Nyata | Solusi Wajib (v2.0) |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| **COL-01** | **KRITIS** | `skirtboard`, `rails` (Step terakhir) | `HeadPulleyReplacementSOP.ts:3821-3825` | **Lead berjalan diagonal MENEMBUS SELURUH KONVEYOR, SABUK, CHUTE & REL!** Di `u=0.86` Lead di LOTO `(-3.95, -1.81)` (`-Z`), lalu di `u=0.94` berjalan lurus ke `(2.45, +1.44)` atau `(-1.15, +1.44)` (`+Z`) tanpa waypoint perimeter! | Untuk `skirtboard`: tambah waypoint memutar `(-4.30, -1.78) -> (-4.30, +1.44) -> (-1.15, +1.44)`. Untuk `rails`: pindahkan `lotoPos` ke `TAIL_LOTO_POS (+4.15, 0, -1.25)` sehingga Lead memutar pendek lewat `(+5.95, -1.78) -> (+5.95, +1.44) -> (+3.20, +1.44)`! |
+| **COL-02** | **KRITIS** | `wheels` (Step 3 & 4) | `HeadPulleyReplacementSOP.ts:4363-4370`, `2519`, `2549` | **Wheelset menembus badan baja troli & menyembul ke atas melalui dek troli!** `liftY = 0.52 m` lebih rendah dari `trolleyOldWorld.y = 0.896 m`! Selama `EXTRACTING`, poros roda bergerak horizontal di `Y=0.52` menembus rangka/tray troli lalu mendadak naik menembus dek atas; selama `INSTALLING`, turun menembus dek troli! | Naikkan `liftY` dari `0.52` menjadi **`1.18 m`** (`> 0.896 + 0.13` radius roda + margin), dan pastikan di `syncAltCargoTrajectories` `curY` selalu `>= Math.max(trolleyY, stationY) + 0.25` selama fase transit `pTrolley`. |
+| **COL-03** | **KRITIS** | `skirtboard` (Step 3 & 4) | `SopStepCatalog.ts:1084-1094`, `HeadPulleyReplacementSOP.ts:3415-3456`, `ShuttleConveyorTwin.ts:3585-3664` | **Gantry, Spreader Bar & Panel Skirtboard 4.3 m MENABRAK FEED CHUTE!** Feed Chute stasioner menempati `X ∈ [-0.535, +0.535], Y ∈ [1.19, 2.06], Z ∈ [-0.485, +0.485]`. Gantry di `gantryX = 0.0` menurunkan hook/spreader (`1.08 m` Z) langsung menembus hopper chute, dan `skirtReplaceCarrier` (4.3 m) terangkat vertikal melalui dinding chute lalu menjorok 1.37 m melewati troli & memotong kaki gantry! | 1) Pindahkan `skirtboard` `gantryX` & `trolleyPos.x` ke **`+1.15 m`** (bebas Chute `X <= +0.535`).<br>2) Pada `EXTRACTING`, geser `skirtReplaceCarrier` keluar ke `+Z = +1.15 m` **di ketinggian `Y = 1.016 m` (di bawah tenggorokan chute `1.19 m`) SEBELUM diangkat (`pUp`) ke `liftY = 1.48 m`**.<br>3) Tukar mesh panjang ke proxy modular `1.24 m` saat diletakkan di troli (atau buat panel modular 1.24 m sebagai segmen aus di `X = +1.15 m`). |
+| **COL-04** | **KRITIS** | `frame` (Step 3 & 5) | `HeadPulleyReplacementSOP.ts:3415-3438`, `2519`; `ShuttleConveyorTwin.ts:2274-2288` | **Tiang Festoon Vertikal (1.945 m) MENEMBUS HOIST BLOCK DI ATAS DAN MENUSUK DEK TROLI HINGGA LANTAI DI BAWAH!** Saat `liftY = 1.52`, puncak tiang naik ke `Y = 2.28 m` menembus hook (`2.13 m`) & spreader bar (`2.075 m`). Saat diturunkan ke troli (`Y = 0.794`), alas tiang turun ke **`Y = 0.031 m`**, menusuk tembus dek atas (`0.74`) dan tray bawah (`0.24`) troli sampai lantai beton! | 1) Turunkan `liftY` tiang ke **`1.32 m`** (`top <= 2.08 m`, `hookY = 2.20 m`).<br>2) Selama `pTrolley` & `pDown`, **rebahkan (rotasi Z = `Math.PI / 2`)** `mastCarrier` secara halus (`rotation.z = lerp(0, Math.PI/2, pTrolley)`) sehingga tiang terbaring horizontal rata di atas dek troli (`Y = 0.794`) — cocok 100% dengan `oldAltCargoGroup` tanpa menusuk dek & tanpa *visual pop*! |
+| **COL-05** | **KRITIS** | `belt` (Step 2, 4, 6, 8) | `SopStepCatalog.ts:1039-1047`, `HeadPulleyReplacementSOP.ts:2880-2885`, `3008-3011`, `3128`, `3270-3274` | **3 Tabrakan Sekaligus pada LOTO & Kaki Gantry `belt`:**<br>1) Gantry di `X=-4.55` berkaki di `Z=-1.65, X∈[-5.25,-3.85]`; Partner jalan lewat `(-5.20, -1.84)` menembus kaki gantry lalu menjangkau LOTO `(-4.55, -1.32)` **menembus tiang & palang oranye gantry**.<br>2) Di Step 6 (`L3128`), Partner berdiri di `(-4.55, -1.04)` — **punggung & kakinya MENEMBUS PEDESTAL LOTO di `(-4.55, -1.32)`!**<br>3) Di Step 4 (`L3011`), Partner di `(-3.60, -1.08)` tertabrak kaki gantry yang bergeser `X = -2.93 → -4.19`. | 1) Pindahkan `belt` `lotoPos` ke **`(-5.65, 0, -1.32)`** (40 cm di luar kaki gantry `-5.25`).<br>2) Rutekan Partner memutar di `X = -5.95` saat ke LOTO.<br>3) Di Step 6, Partner kontrol rem roller stand dari **`(-4.55, -1.16)`** (kini 100% bebas karena LOTO sudah di `-5.65`!).<br>4) Di Step 4, Partner memandu dari **`(-3.45, -1.38)`** (di luar jalur kaki gantry `-1.65` dan jelas `|Z| >= 1.12`). |
+| **COL-06** | **TINGGI** | `rails` (Step 1, 2, 5) | `SopStepCatalog.ts:1165`, `HeadPulleyReplacementSOP.ts:3350-3365`, `3541`, `3603` | **Konveyor parkir `-1.25 m` menabrak/mendesak zona LOTO + sprint 13 meter:** Saat `shuttleParkX = -1.25 m`, `belt_motor` bergeser ke `X ∈ [-4.40, -3.59], Z = -0.915` (hanya 20 cm dari `LOTO_POS (-3.95, -1.25)`) dan deflektor head mencapai `X = -4.79 m`. Lead juga dipaksa lari 13 m bolak-balik antara `X = -3.95` dan `X = +5.95`. | Ganti `PART_SOP_META.rails.lotoPos` menjadi **`TAIL_LOTO_POS (+4.15, 0, -1.25)`**! Jarak dari segmen rel hanya 3 m, 100% jauh dari konveyor yang parkir di `-X`, dan bebas kaki gantry (`+4.05, Z=-1.65` -> atur `lotoPos` `rails` di `(+5.15, 0, -1.25)` agar bebas kaki gantry `+4.75`!). |
+| **COL-07** | **TINGGI** | `head_pulley`, `tail_pulley`, `belt`, `carry_idlers`, `belt_motor`, `frame` | `HeadPulleyReplacementSOP.ts` (63 waypoints! L1155, 1208, 1238, 1264, 1383, 1453, 1484, 1584, 1639, 1920, 2099, 2304, 2908, 2946, 3011, 3231, 3268, 3707) | **63 Waypoint Melanggar Clearance Minimum (`\|Z\| < 1.12 m`) — Sepatu Menembus Rel & Bahu Menabrak Motor:**<br>1) Di `belt` Step 3, 4, 8 (`L2908, 2946, 3231, 3268`): berdiri di `Z = ±0.90` & `±0.96` -> sepatu & tulang kering menembus rel baja (`Z = ±0.74..0.80`)!<br>2) Di `head_pulley` Step 2, 3, 7 (`L1265, 1334, 1644`) & `belt` Step 3, 4 (`L2941, 3009`): lintasan `-Z` di `Z = -1.24..-1.31` menabrak `travel_motor` (`Z = -1.07`, clearance hanya `0.17 m < 0.26 m`!).<br>3) Di `head_pulley` Step 5 (`L1484`): Partner di `(-3.38, -1.04)` menabrak `belt_motor` yang sudah digeser keluar (`Z = -1.04..-1.195`)!<br>4) Di `head_pulley` Step 4 (`L1383`) & `tail_pulley` Step 4 (`L2099`): Lead di `Z = +0.98` terserempet drum Ø400 yang ditarik aksial ke `Z = +1.08`! | **Aturan Global Wajib:**<br>- Semua standing/walking `+Z`: **`Z >= +1.14 m`** (nominal kerja `1.16..1.24 m`, transit `1.24..1.45 m`).<br>- Semua standing/walking `-Z`: **`Z <= -1.16 m`** (area tail), **`Z <= -1.38 m`** melintas `X ∈ [-3.30, -1.45]` (hindari `travel_motor` `-1.07`), dan **`Z <= -1.48 m`** saat `belt_motor` mundur (`head_pulley` Step 3–6).<br>- Di `head_pulley`/`tail_pulley` Step 4: Lead berdiri di `Z >= 1.18 m` (bukan `0.98`). |
+| **COL-08** | **TINGGI** | `belt` (Step 7 Cold Splice) | `MaintenanceWorkerRig.ts:2562-2570`, `ShuttleConveyorTwin.ts:3013-3014` | **`spliceTableGroup` menembus & z-fighting dengan `skirtFrame` top rail!** `crossBeam` meja splice berada di `Y = 1.141..1.183`, tepat di ruang besi yang sama dengan `skirtFrameLeft/Right` top rail (`Y = 1.1705..1.183`, `Z = ±0.5375`). | Naikkan seluruh geometri `spliceTableGroup` + `spliceSeamGroup` sebesar **`+0.042 m`** (`crossBeam` center `1.204`, `benchBoard` center `1.238`, `beltClamps` on bench `Y = 1.266`) agar meja splice duduk rapi DI ATAS rel atas skirtboard tanpa tembus! |
+| **COL-09** | **TINGGI** | `carry_idlers`, `return_rollers`, `wheels` (Step Ekstrak & Instal) | `HeadPulleyReplacementSOP.ts:4192-4198`, `4229-4235`, `4524-4529`, `4569-4574` | **Beban Melayang Telekinetik 1.13 Meter Tanpa Gantry!** Pada SOP manual-carry (tanpa gantry), Lead & Partner berhenti di `Z = 1.42 m` sementara idler/roller/wheelset terbang sendiri menuju dek troli di `Z = 2.55..2.62 m`! | Izinkan kru manual-carry melangkah mengikuti beban hingga **`Z = Math.min(trolleyPos.z - 0.84, cargoPos.z + 0.30)`** (yaitu `Z = 1.71 m` untuk troli `2.55`, `Z = 1.78 m` untuk troli `2.62` — tetap `>= 0.25 m` di luar tepi depan troli!), sehingga tangan kru benar-benar meletakkan & mengangkat part langsung di atas dek troli! |
+| **COL-10** | **MENENGAH** | `head_pulley`, `belt_motor`, `travel_motor`, `frame` | `SopStepCatalog.ts:48-49`, `MaintenanceWorkerRig.ts:2270-2320` | **Jarak Sempit Kaki Gantry (`X = -3.70`) vs Lead di LOTO (`X = -3.95`):** Selisih hanya `0.25 m` (`< 0.26 m` radius bahu Lead) saat gantry di `X = -3.00`, berpotensi bahu kanan Lead menyenggol kaki oranye gantry. | Geser `LOTO_POS` ke **`(-4.15, 0, -1.25)`** dan `TAIL_LOTO_POS` ke **`(+4.15, 0, -1.25)`** (margin `0.45 m` bersih dari kaki gantry!). |
+| **COL-11** | **MENENGAH** | `belt` (Step 7→8), `wheels` (Step 4→5→6), `sideGantry` (`frame` Step 2→3) | `HeadPulleyReplacementSOP.ts:3231, 3268, 4584, 4642, 3686` | **C0 Position Snaps (Lompatan Teleport Kecil Antar-Step):**<br>1) `belt` Step 7 berakhir di `Z = ±1.12`, Step 8 mulai di `Z = ±0.90` (lompat 22 cm ke atas rel!).<br>2) `wheels` Step 4 berakhir di `Lead (1.38, 1.22)`, Step 5 mulai di `(1.48, 1.28)` lalu Step 6 mulai di `(2.0, 1.14)`.<br>3) `frame` Step 3 (`extractIdx`) Partner di `chainStandX = -2.20, Z = -1.26` terlalu dekat `travel_motor` (`-2.00, -1.07`). | Samakan titik awal (`u = 0.0`) setiap step 100% identik dengan titik akhir (`u = 1.0`) step sebelumnya (`ΔX = 0, ΔZ = 0`). Untuk `frame`, geser `chainStandZ <= -1.38` agar bebas `travel_motor`. |
+| **COL-12** | **MENENGAH** | `head_pulley`, `tail_pulley` (Spreader Bar & Non-Drum Cargo) | `MaintenanceWorkerRig.ts:2393-2405`, `HeadPulleyReplacementSOP.ts:564-680` | **Trolley V-Chocks & Gantry Spreader Bar Kliping:** 1) `trolleyChocksGroup` (ganjal V-kayu untuk drum) harus **disembunyikan** untuk semua cargo datar/motor/rel/tiang (`setTrolleyChocksVisible(kind === 'head_drum' || kind === 'tail_drum' || kind === 'belt_roll')`). 2) `hoistHookGroup` memiliki `hookBar` panjang `1.08 m` sejajar Z yang wajar untuk drum/belt, tetapi di `belt_motor`/`travel_motor`/`frame`/`rails` terlalu lebar jika `hoistZ` dekat rangka — pastikan `sideClearZ = sideSign * 1.22 m` agar spreader bar bebas dari rangka/chute. | Pastikan `setTrolleyChocksVisible` aktif HANYA untuk `head_drum`, `tail_drum`, `belt_roll`; naikkan `sideClearZ` ke `sideSign * 1.22 m` di `syncAltCargoTrajectories`. |
 
 ---
 
-### SOP 04: `belt_motor` — Penggantian Motor Penggerak Sabuk (SEW KA77 4.0 kW)
-- **Lokasi Stasiun:** `X = -3.00 m, Y = 0.72 m, Z = -0.78 m` (Sisi `-Z` Head Pulley)
-- **Peralatan Utama:** Gantry (`X = -3.00 m`, `yaw = π`), Service Trolley (`-2.90, 0, -2.62`), Pedestal LOTO (`-3.95, 0, -1.25`)
-- **Total Langkah:** 6 Langkah (`s = 0..5`) — **MEMILIKI LANGKAH PREP (`s = 3`), TITIK BUG-01!**
+## SECTION C — COLLISION-FREE CHOREOGRAPHY SPEC (ALL 12 SOPs)
 
-| Step | Judul (ID / EN) | Safety / LOTO & Tools | `installedPart` (`beltMotorSlideGroup`) | `oldCargo` (`oldAltCargoGroup`) | `newCargo` (`newAltCargoGroup`) | Auxiliary Parts | Worker 1 (Lead) & Worker 2 (Partner) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** (`s=0`) | **Terapkan LOTO & Kunci Feeder Breaker** / *Apply LOTO & Lock Drive Feeder Breaker* | **LOTO:** ON di `t>0.64` (0 VAC 380V). **Tools:** Gembok LOTO, Voltage Tester. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` (`-3.08, 0.891, -2.86`) | `sopAssetPhase = PRE_EXTRACT`. Conveyor diam, bulk material hidden saat LOTO aktif. | **Lead:** Jalan ke LOTO `(-3.95, -1.81)`, kunci breaker. **Partner:** Di `(-3.23, -1.26)` uji tegangan 0 VAC & catat checklist. |
-| **2** (`s=1`) | **Lepas Guard, Torque Arm & Kendurkan Shrink Disc** / *Remove Guard, Torque Arm & Loosen Shrink Disc* | **LOTO:** ON. **Tools:** Socket 19 & 24 mm, Kunci L (Allen). | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | `sopAssetPhase = PRE_EXTRACT`. `boltBackoutM: 0→0.032 m` (`t=0.35..0.85`). | **Lead** di `(-2.45, -1.26)` & **Partner** di `(-3.23, -1.26)` membungkuk melepas baut torque arm & mengendurkan baut shrink disc merata. |
-| **3** (`s=2`) | **Pasang Sling Gantry & Tarik SEW KA77 Keluar Poros** / *Gantry Sling & Pull SEW KA77 Off Drive Shaft* | **LOTO:** ON. **Tools:** Gantry A-Frame, Chain Block 1T, Eyebolt Sling. | `HIDDEN` *(atau carrier meluncur ke troli saat `EXTRACTING`, lalu `HIDDEN` di akhir langkah)* | `DETACHING_ON_MACHINE` (`t=0.18..0.44`, aksial `-Z` ke `-1.15 m`) → `HOISTED_ON_CRANE` (`t=0.44..0.84`) → **`ON_TROLLEY_OLD_SLOT`** (`-3.08, 0.891, -2.38`) | `ON_TROLLEY_NEW_SLOT` | `sopAssetPhase = EXTRACTING(p)` (`p = smoothstep(0.18, 0.94, t)`). Gantry mengayun dari `(-2.84, -0.78)` ke troli `-Z`. | **Lead** di `(-2.28, -1.18..-1.42)` memandu unit SEW keluar aksial `-Z` (tangan lepas ke pose spotting saat beban di atas troli). **Partner** di sisi `-X` menarik rantai tangan hoist (`t=0.24..0.94`). |
-| **4** (`s=3`) | **Poles Poros Ø64 Head & Oles Anti-Seize** / *Polish Ø64 Head Shaft & Apply Anti-Seize* | **LOTO:** ON. **Tools:** Amplas Halus (Emery), MoS2 Anti-Seize, Kain Lap. | **`HIDDEN (REMOVED)` — WAJIB KOSONG! (FIX BUG-01)** | **`ON_TROLLEY_OLD_SLOT` — WAJIB TETAP DI TROLI! (FIX BUG-01)** | **`ON_TROLLEY_NEW_SLOT`** | `sopAssetPhase = EXTRACTED_WAITING`. `cleanGlow` aktif di poros stub head (`-3.00, 0.69, -0.78`). Gantry parkir di `Z = -1.35 m`, hook naik `2.13 m`. | **Lead** di `(-2.45, -1.26)` & **Partner** di `(-3.23, -1.26)` memoles poros Ø64 yang **terbuka kosong** dan mengoleskan anti-seize. |
-| **5** (`s=4`) | **Angkat Gantry & Pasang SEW KA77 4.0 kW Baru** / *Gantry Hoist & Slide Fresh SEW KA77 4.0 kW Unit* | **LOTO:** ON. **Tools:** Gantry A-Frame, Chain Block 1T. | **`HIDDEN (REMOVED)`** *(sampai `t=0.94`)* | **`ON_TROLLEY_OLD_SLOT`** | `HOISTED_ON_CRANE` (`t=0.18..0.76`) → `INSTALLING_ON_MACHINE` (`t=0.76..0.94`, masuk aksial ke `Z = -0.78 m`) | `sopAssetPhase = INSTALLING(p)` (`p = smoothstep(0.18, 0.94, t)`). | **Partner** menarik rantai hoist mengangkat SEW baru dari troli. **Lead** memandu hollow-shaft SEW baru masuk lurus ke poros Ø64 head pulley. |
-| **6** (`s=5`) | **Torsi Shrink Disc, Baut Torque Arm & Uji Beban** / *Torque Shrink Disc, Bolt Torque Arm & Load Test* | **LOTO:** OFF di `t>0.80`. **Tools:** Kunci Torsi (85 N·m Pola Bintang), Kunci LOTO. | **`VISIBLE (NEW)`** *(material SEW baru bersih, fault = 0)* | **`ON_TROLLEY_OLD_SLOT`** *(tetap di troli)* | `HIDDEN (MERGED_TO_MACHINE)` | `sopAssetPhase = INSTALLED_NEW`. `completeTestRun = true` di `t>=0.86`. | **Lead & Partner** torsi shrink disc & torque arm (`t=0.14..0.42`). **Lead** jalan ke LOTO buka gembok (`t=0.72..0.86`), **Partner** berdiri aman di `-Z` catat uji jalan `1.25 m/s`. |
-
-**Invarian Khusus `belt_motor` (Anti-Ghosting):**
-- Pada Step 4 (`s=3`), `beltMotorSlideGroup.visible` **WAJIB `false`**, `oldAltCargoGroup.visible` **WAJIB `true`** di `trolleyOldWorld`, dan `newAltCargoGroup.visible` **WAJIB `true`** di `trolleyNewWorld`. Motor lama DILARANG KERAS muncul kembali di head pulley!
+> **Kontrak Global yang Berlaku untuk Semua 12 SOP:**
+> 1. **5-State Asset Lifecycle (`SopAssetPhase`)** dari v1.0 tetap wajib (`PRE_EXTRACT` → `EXTRACTING` → `EXTRACTED_WAITING` → `INSTALLING` → `INSTALLED_NEW`), total entitas fisik `1..2`, nol *ghosting*.
+> 2. **World-Space Floor Anchoring:** `this.sop.props.root` adalah anak `this.root`.
+> 3. **Arrival-Before-Motion:** Pergerakan beban (`extract`/`install`) baru mulai setelah kru tiba di posisi kerja.
+> 4. **C0 Continuity:** Titik `(x, z)` di `u = 0.0` setiap step WAJIB sama dengan titik akhir step sebelumnya.
+> 5. **Clearance Minimum:** `|Z| >= 1.14 m` (`+Z`), `Z <= -1.16 m` (`-Z` umum), `Z <= -1.38 m` (`-Z` di `X ∈ [-3.30, -1.45]`), `dist(Lead, Partner) >= 0.72 m`, `wrapX = ±4.30 m` (atau `-5.95 m` di `belt`, `+5.95 m` di `rails`).
 
 ---
 
-### SOP 05: `travel_motor` — Penggantian Motor Travel Shuttle (SEW KA77 1.5 kW Vertikal)
-- **Lokasi Stasiun:** `X = -2.00 m, Y = 0.46 m, Z = -0.92 m` (Sisi `-Z` Bogie Depan)
-- **Peralatan Utama:** Gantry (`X = -2.00 m`, `yaw = π`), Service Trolley (`-2.00, 0, -2.62`), Pedestal LOTO (`-3.95, 0, -1.25`), 2× Wheel Chocks (`+2.00, 0, -0.74`)
-- **Total Langkah:** 5 Langkah (`s = 0..4`)
+### SOP 01: `head_pulley` (7 Steps)
+- **Props:** Gantry `X = -3.00, yaw = 0` | Trolley `(-2.90, 0, +2.62)` (`chocks = ON`) | LOTO **`(-4.15, 0, -1.25)`**
+- **Cargo & Lift:** `headDrumCarrier` / `newOemDrumGroup` | `sideClearZ = +1.18 m` | `liftY = 1.38 m` | `hookHeadroom = 0.39 m` (`hookY <= 2.18 m`).
 
-| Step | Judul (ID / EN) | Safety / LOTO & Tools | `installedPart` (`travelMotorCarrier`) | `oldCargo` | `newCargo` | Auxiliary Parts | Worker 1 (Lead) & Worker 2 (Partner) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** (`s=0`) | **Ganjal Roda Rel & LOTO VFD Travel** / *Chock Rail Wheels & LOTO Travel VFD* | **LOTO:** ON di `t>0.64`. **Tools:** 2× Ganjal Roda, Gembok LOTO. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` (`-2.34, 0.891, -2.62`) | `sopAssetPhase = PRE_EXTRACT`. **`wheelChocksGroup`: `HIDDEN` saat `t<0.40`, lalu `VISIBLE` di `(2.0, 0, -0.74)` setelah Partner memasangnya (`t>=0.40`)!** | **Lead:** Kunci LOTO di `(-3.95, -1.81)`. **Partner:** Jalan ke bogie belakang `(2.0, -1.16)`, berlutut memasang ganjal roda rel `-Z` (`t>=0.36`). |
-| **2** (`s=1`) | **Lepas Braket Torsi Vertikal & Kopling Poros** / *Unbolt Vertical Torque Bracket & Axle Coupling* | **LOTO:** ON. **Tools:** Socket 24 mm, Spanner 17 mm. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | `wheelChocksGroup`: `VISIBLE`. `boltBackoutM: 0→0.032 m`. | **Lead** di `(-1.61, -1.32)` & **Partner** di `(-2.39, -1.32)` membungkuk melepas braket reaksi web & shrink ring poros roda. |
-| **3** (`s=2`) | **Angkat Gantry Motor Travel 1.5 kW Vertikal** / *Gantry Hoist Upright 1.5 kW SEW Travel Drive* | **LOTO:** ON. **Tools:** Gantry A-Frame, Chain Block 1T. | `HIDDEN` *(setelah `EXTRACTING`)* | `DETACHING_ON_MACHINE` → `HOISTED_ON_CRANE` → `ON_TROLLEY_OLD_SLOT` (`-1.74, 0.891, -2.62`) | `ON_TROLLEY_NEW_SLOT` | `sopAssetPhase = EXTRACTING(p)` (`p = smoothstep(0.18, 0.94, t)`). `wheelChocksGroup`: `VISIBLE`. | **Lead** pandu motor vertikal bebas dari rel `-Z` & tiang festoon `X=-1.72`. **Partner** tarik rantai tangan gantry (`t=0.24..0.94`). |
-| **4** (`s=3`) | **Bersihkan Poros Depan & Pasang Motor Rem Baru** / *Clean Front Axle Stub & Lower Fresh Brake Drive* | **LOTO:** ON. **Tools:** Gantry, Sikat Spline. | **`HIDDEN (REMOVED)`** *(sampai `t=0.94`)* | **`ON_TROLLEY_OLD_SLOT`** | `HOISTED_ON_CRANE` (`t=0.22..0.78`) → `INSTALLING_ON_MACHINE` (`t=0.78..0.94`) | `sopAssetPhase = INSTALLING(p)`. `cleanGlow` aktif di `t<0.22`. `wheelChocksGroup`: `VISIBLE`. | **Partner** turunkan unit SEW 1.5 kW baru via gantry. **Lead** bersihkan poros (`t<0.22`) lalu pandu unit baru masuk ke poros & braket torsi. |
-| **5** (`s=4`) | **Torsi Baut, Lepas Ganjal & Uji Travel 0.55 m/s** / *Torque Bolts, Clear Chocks & 0.55 m/s Travel Test* | **LOTO:** OFF di `t>0.80`. **Tools:** Kunci Torsi (75 N·m), Feeler Air-Gap. | **`VISIBLE (NEW)`** | **`ON_TROLLEY_OLD_SLOT`** | `HIDDEN (MERGED_TO_MACHINE)` | `sopAssetPhase = INSTALLED_NEW`. `wheelChocksGroup` **`HIDDEN` di `t>=0.72`** (saat Partner melepas ganjal). `completeTestRun = true` di `t>=0.86`. | **Lead & Partner** torsi baut (`t=0.14..0.42`). **Partner** jalan ke `(2.0, -1.16)` melepas ganjal (`t=0.62..0.76`). **Lead** buka LOTO (`t=0.72..0.86`). Keduanya amati uji jalan. |
-
----
-
-### SOP 06: `carry_idlers` — Penggantian Carrying Idler Station #4 (3-Roll Ø89 mm, 35°)
-- **Lokasi Stasiun:** `X = -0.60 m, Y = 0.88 m, Z = 0.00 m`
-- **Peralatan Utama:** Tanpa Gantry (`gantryVisible = false`), Service Trolley (`-0.60, 0, +2.55`), Pedestal LOTO (`-3.95, 0, -1.25`), Penyangga Sabuk (*Belt Lifter Prop*)
-- **Total Langkah:** 5 Langkah (`s = 0..4`)
-
-| Step | Judul (ID / EN) | Safety / LOTO & Tools | `installedPart` (`carryStationCarrier`) | `oldCargo` | `newCargo` | Auxiliary Parts | Worker 1 (Lead) & Worker 2 (Partner) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** (`s=0`) | **Terapkan LOTO & Tandai Stasiun Macet #4** / *Lock Out Drives & Locate Seized Station #4* | **LOTO:** ON di `t>0.65`. **Tools:** Gembok LOTO, IR Pyrometer. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` (`-0.94, 0.789, +2.55`) | `sopAssetPhase = PRE_EXTRACT`. `beltCarryLiftM = 0`. | **Lead:** Jalan memutar ke LOTO `(-3.95, -1.81)`, pasang gembok. **Partner:** Di `(-0.22, +1.14)` cek suhu roller macet #4. |
-| **2** (`s=1`) | **Angkat Sabuk Lokal (+65 mm) & Buka Baut Stasiun** / *Elevate Belt Locally (+65 mm) & Unbolt Station* | **LOTO:** ON. **Tools:** Belt Lifter Prop, 2× Ratchet 19 mm. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | `beltCarryLiftM: 0 → 0.068 m` (`t=0.25..0.68`). | **Lead (-Z)** di `(-0.78, -1.16)` & **Partner (+Z)** di `(-0.36, +1.14)` buka 4× baut M12 flens transom di kedua sisi stringer. |
-| **3** (`s=2`) | **Tarik Keluar Stasiun Garland 3-Roll Rusak** / *Extract Damaged 3-Roll Ø89 mm Garland Station* | **LOTO:** ON. **Tools:** Handle Angkat, Service Trolley. | `HIDDEN` *(setelah `t>=0.36`)* | `DETACHING_ON_MACHINE` (`t=0.36..0.60`) → `CARRIED_BY_CREW` (`t=0.60..0.94`) → `ON_TROLLEY_OLD_SLOT` (`-0.32, 0.789, +2.55`) | `ON_TROLLEY_NEW_SLOT` | `beltCarryLiftM = 0.068 m`. **`extractPhase` WAJIB mulai di `t=0.36` (FIX BUG-06, setelah Lead tiba di `+Z` pada `t=0.34`)!** | **Lead** jalan memutar dari `-Z` ke `+Z` (`t=0..0.34`), lalu bersama **Partner** menggeser stasiun 3-roll keluar aksial `+Z` & menaruhnya ke troli (`t=0.36..0.94`). |
-| **4** (`s=3`) | **Geser & Pasang Stasiun Carry Idler 35° Baru** / *Slide & Bolt Fresh 35° Carry Idler Station* | **LOTO:** ON. **Tools:** Kunci Torsi, Gauge 35°. | **`HIDDEN (REMOVED)`** *(sampai `t=0.94`)* | **`ON_TROLLEY_OLD_SLOT`** | `CARRIED_BY_CREW` (`t=0.26..0.76`) → `INSTALLING_ON_MACHINE` (`t=0.76..0.94`) | `beltCarryLiftM = 0.068 m`. `cleanGlow` aktif di `t<0.26`. | **Partner** sikat dudukan (`t<0.26`), lalu **Lead & Partner** mengangkat stasiun OEM baru dari troli dan memasukkannya ke bawah sabuk terangkat. |
-| **5** (`s=4`) | **Turunkan Sabuk, Torsi Transom, Lepas LOTO & Uji** / *Lower Belt, Torque Transom, Clear LOTO & Test* | **LOTO:** OFF di `t>0.78`. **Tools:** Kunci Torsi (70 N·m), Kunci LOTO. | **`VISIBLE (NEW)`** *(roller berputar bebas, fault jam = 0)* | **`ON_TROLLEY_OLD_SLOT`** | `HIDDEN (MERGED_TO_MACHINE)` | `beltCarryLiftM: 0.068→0 m` (`t=0.18..0.44`). `completeTestRun = true` di `t>=0.84`. | **Lead & Partner** torsi baut M12 (`t=0.14..0.40`). **Lead** buka LOTO (`t=0.74..0.84`). Keduanya pantau putaran halus `1.25 m/s`. |
+| Step | Lead Waypoints `(x, z)` & Pose/Tool | Partner Waypoints `(x, z)` & Pose/Tool | Props, Cargo & Clearance Notes |
+| :-: | :--- | :--- | :--- |
+| **1** | `(-2.14, 1.42)` → `(-4.35, 1.20)` → `(-4.35, -1.81)` → `(-4.15, -1.81)` (`loto` kunci & pull-test) | `(-1.44, 1.20)` → `(-2.36, 1.20)` (`clipboard+pen`, cek `0 m/s`) | LOTO ON `t>0.68`. Deflektor Head `VISIBLE`. Semua `Z >= 1.20`. |
+| **2** | `(-4.15, -1.81)` → `(-4.35, -1.40)` → `(-4.35, 1.20)` → `(2.54, 1.16)` (`wrench`, putar take-up `+Z`) | `(-2.36, 1.20)` → `(-4.35, 1.20)` → `(-4.35, -1.42)` → `(-1.35, -1.42)` → `(2.54, -1.16)` (`wrench`, take-up `-Z`) | Partner lewat `Z = -1.42` di `X ∈ [-4.35, -1.35]` -> **bebas `belt_motor` & `travel_motor`!** `tailSlackM: 0→0.075`. |
+| **3** | `(2.54, 1.16)` → `(-3.00, 1.16)` (`wrench` lepas tutup SNL `+Z` & angkat ke troli) | `(2.54, -1.16)` → `(-1.35, -1.42)` → `(-2.98, -1.42)` → `(-2.98, -1.56)` (`wrench`, geser motor `-0.28 m`) | Partner mundur ke `-1.56` saat `motorSlideZ = -0.28` -> **nol tabrakan motor!** Deflektor `HIDDEN` `t>=0.60`. |
+| **4** | `(-3.00, 1.16)` → `(-3.62, 1.18)` (`sling` `t<0.16`) → ikuti `(drumX - 0.62, clamp(drumZ+0.36, 1.18, 1.44))` | `(-2.98, -1.56)` → `(-4.35, -1.42)` → `(-4.35, 1.22)` → `(gantryX + 0.48, clamp(hoistZ, 1.16, 1.52))` (tarik rantai) | Lead tetap di `Z >= 1.18` (tidak terserempet drum & bebas rel!). `extractPhase` `t=0.20..0.96`. |
+| **5** | `(akhir S4)` → `(-3.00, 1.16)` (`brush+rag`, sikat pedestal `+Z`) | `(akhir S4)` → `(-4.35, 1.26)` → `(-4.35, -1.48)` → `(-3.45, -1.48)` (`brush+rag`, sikat pedestal `-Z`) | Partner di `(-3.45, -1.48)` **bebas total dari `belt_motor` yang mundur (`-1.195`)!** `EXTRACTED_WAITING`. |
+| **6** | `(-3.00, 1.16)` → `(-3.62, 1.38)` → ikuti `(np.x - 0.62, clamp(np.z+0.36, 1.18, 1.44))` | `(-3.45, -1.48)` → `(-4.35, -1.48)` → `(-4.35, 1.38)` → `(gantryX + 0.48, clamp(hoistZ, 1.16, 1.52))` (tarik rantai) | `INSTALLING` `t=0.24..0.95`. Gantry hook `<= 2.18`. |
+| **7** | `(akhir S6)` → `(-3.00, 1.18)` (torsi) → `(2.54, 1.16)` (tegangkan) → `(-4.35, 1.20)` → `(-4.35, -1.81)` → `(-4.15, -1.81)` (buka LOTO) → `(-4.35, -1.45)` → `(-4.35, 1.30)` → `(-2.18, 1.44)` | `(akhir S6)` → `(-4.35, 1.24)` → `(-4.35, -1.48)` → `(-2.98, -1.48)` (torsi) → `(-1.35, -1.42)` → `(2.54, -1.16)` (tegangkan) → `(-1.35, -1.42)` → `(-4.35, -1.42)` → `(-4.35, 1.30)` → `(-1.54, 1.36)` | Deflektor `VISIBLE` `t>=0.22`. LOTO OFF `t>0.84`. `completeTestRun` `t>=0.88`. Kedua kru di `+Z >= 1.36`, jarak `0.65→0.74 m` (atur Lead `-2.30, 1.44`, Partner `-1.54, 1.36` -> `dist = 0.76 m >= 0.72 m`!). |
 
 ---
 
-### SOP 07: `return_rollers` — Penggantian Return Roller (Ø110 × 950 mm)
-- **Lokasi Stasiun:** `X = -0.10 m, Y = 0.463 m, Z = 0.00 m` (Bawah Rangka)
-- **Peralatan Utama:** Tanpa Gantry (`gantryVisible = false`), Service Trolley (`-0.10, 0, +2.55`), Pedestal LOTO (`-3.95, 0, -1.25`), Baji Kayu (*Hardwood Wedge*)
-- **Total Langkah:** 4 Langkah (`s = 0..3`)
+### SOP 02: `tail_pulley` (7 Steps)
+- **Props:** Gantry `X = +3.00, yaw = 0` | Trolley `(+2.90, 0, +2.62)` (`chocks = ON`) | LOTO **`(+4.15, 0, -1.25)`**
+- **Cargo & Lift:** `tailDrumCarrier` / `newOemDrumGroup` | `sideClearZ = +1.18 m` | `liftY = 1.38 m`.
 
-| Step | Judul (ID / EN) | Safety / LOTO & Tools | `installedPart` (`returnRollerCarrier`) | `oldCargo` | `newCargo` | Auxiliary Parts | Worker 1 (Lead) & Worker 2 (Partner) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** (`s=0`) | **Terapkan LOTO & Ganjal Sabuk Return** / *Apply LOTO & Wedge Return Strand Clear* | **LOTO:** ON di `t>0.65`. **Tools:** Gembok LOTO, Baji Kayu Return. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` (`-0.42, 0.821, +2.55`) | `beltRetLiftM: 0 → 0.062 m` (`t=0.55..0.95`). | **Lead:** Kunci LOTO `(-3.95, -1.81)`. **Partner:** Berlutut di `(0.28, +1.14)` mengganjal sabuk bawah `+55 mm` menjauhi roller. |
-| **2** (`s=1`) | **Buka Drop Hanger & Keluarkan Roller Ø110 Aus** / *Unbolt Drop Hangers & Slide Out Worn Ø110 Roller* | **LOTO:** ON. **Tools:** 2× Spanner 17 mm, Troli. | `HIDDEN` *(setelah `t>=0.38`)* | `DETACHING_ON_MACHINE` → `CARRIED_BY_CREW` → `ON_TROLLEY_OLD_SLOT` (`+0.14, 0.821, +2.55`) | `ON_TROLLEY_NEW_SLOT` | `beltRetLiftM = 0.062 m`. **`extractPhase` WAJIB mulai di `t=0.38` (FIX BUG-06, setelah Lead tiba di `+Z` pada `t=0.36`)!** | **Lead** jalan dari LOTO ke `+Z` (`t=0..0.36`), lalu bersama **Partner** berlutut membuka U-cap & menarik roller Ø110 ke troli (`t=0.38..0.94`). |
-| **3** (`s=2`) | **Bersihkan Slot Braket & Pasang Roller OEM Baru** / *Clean Bracket Slots & Insert Fresh OEM Roller* | **LOTO:** ON. **Tools:** Sikat Kawat, Klip Poros Ø28. | **`HIDDEN (REMOVED)`** *(sampai `t=0.94`)* | **`ON_TROLLEY_OLD_SLOT`** | `CARRIED_BY_CREW` (`t=0.26..0.76`) → `INSTALLING_ON_MACHINE` (`t=0.76..0.94`) | `beltRetLiftM = 0.062 m`. `cleanGlow` aktif di `t<0.28`. | **Partner** sikat kerak di slot braket (`t<0.28`), lalu **Lead & Partner** memasang roller Ø110 baru & mengunci kedua U-cap. |
-| **4** (`s=3`) | **Torsi Locknut, Lepas Baji & Uji Putar** / *Torque Locknuts, Remove Wedge & Spin Test* | **LOTO:** OFF di `t>0.78`. **Tools:** Kunci Torsi (45 N·m), Kunci LOTO. | **`VISIBLE (NEW)`** | **`ON_TROLLEY_OLD_SLOT`** | `HIDDEN (MERGED_TO_MACHINE)` | `beltRetLiftM: 0.062→0 m` (`t=0.32..0.56`). `completeTestRun = true` di `t>=0.84`. | **Lead & Partner** torsi mur M10 (`t=0.14..0.40`), lepas baji kayu. **Lead** buka LOTO (`t=0.74..0.84`). Keduanya pantau uji putar. |
-
----
-
-### SOP 08: `wheels` — Penggantian Rail Wheelset Double-Flange (Ø240 mm, Bogie Belakang)
-- **Lokasi Stasiun:** `X = +2.00 m, Y = 0.21 m, Z = 0.00 m` (Bogie Belakang)
-- **Peralatan Utama:** Tanpa Gantry (`gantryVisible = false`), **20T Hydraulic Bottle Jack** (`+2.00, 0, +0.44`, stasioner di lantai!), Service Trolley (`+2.00, 0, +2.62`), Tail LOTO (`+3.95, 0, -1.25`), 2× Wheel Chocks di **Bogie Depan** (`-2.00, 0, +0.74`)
-- **Total Langkah:** 6 Langkah (`s = 0..5`)
-
-| Step | Judul (ID / EN) | Safety / LOTO & Tools | `installedPart` (`rearWheelsetCarrier`) | `oldCargo` | `newCargo` | Auxiliary Parts | Worker 1 (Lead) & Worker 2 (Partner) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** (`s=0`) | **Ganjal Bogie Depan & LOTO Drive Travel** / *Chock Front Bogie & LOTO Travel Drive* | **LOTO:** ON di `t>0.66`. **Tools:** 2× Ganjal Roda, Gembok LOTO. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` (`+1.66, 0.896, +2.62`) | `jackRaiseM = 0`. **`wheelChocksGroup`: `HIDDEN` saat `t<0.45`, lalu `VISIBLE` di `(-2.00, 0, +0.74)` setelah Partner memasangnya (FIX BUG-05)!** | **Lead:** Jalan ke Tail LOTO `(3.95, -1.81)`, pasang gembok. **Partner:** Jalan ke **bogie depan `(-2.00, +1.14)`** & berlutut memasang ganjal roda (`t=0.35..0.85`). |
-| **2** (`s=1`) | **Pasang Dongkrak Hidrolik & Angkat Rangka Belakang** / *Set Hydraulic Bottle Jack & Elevate Rear Frame* | **LOTO:** ON. **Tools:** Dongkrak Botol 20T, Cribbing Kayu. | `VISIBLE (OLD)` *(tetap menapak rel saat rangka naik!)* | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | `jackRaiseM: 0 → 0.052 m` (`t=0.42..0.94`). **Dongkrak, troli & teknisi TETAP rata di lantai (FIX BUG-02)!** Hanya `conveyor` yang miring naik. | **Lead:** Jalan ke `(1.78, +1.18)`, berlutut memompa tuas dongkrak hidrolik (`t>=0.42`). **Partner:** Kembali ke `(2.75, +1.24)` memantau celah +45 mm flens roda. |
-| **3** (`s=2`) | **Buka Baut Pedestal & Keluarkan Poros Roda Aus** / *Unbolt Pedestal Foot Studs & Roll Out Axle* | **LOTO:** ON. **Tools:** 2× Ratchet 24 mm, Cart Wheelset. | `HIDDEN` *(setelah `t>=0.52`)* | `DETACHING_ON_MACHINE` (`t=0.52..0.68`) → `CARRIED_BY_CREW` (`t=0.68..0.96`) → `ON_TROLLEY_OLD_SLOT` (`+2.26, 0.896, +2.62`) | `ON_TROLLEY_NEW_SLOT` | `jackRaiseM = 0.052 m`. `wheelChocksGroup`: `VISIBLE`. | **Lead (-Z)** & **Partner (+Z)** buka 4× baut M16 pedestal **selesai di `t=0.50` (FIX BUG-06)**. Di `t>=0.52`, Lead berhenti memutar kunci & mendorong dari `-Z` sementara Partner menarik roda ke troli `+Z`. |
-| **4** (`s=3`) | **Inspeksi Bearing & Masukkan Wheelset Baru** / *Inspect Inverted Bearings & Roll New Wheelset* | **LOTO:** ON. **Tools:** Sikat Kawat, Grease Gun NLGI-2. | **`HIDDEN (REMOVED)`** *(sampai `t=0.94`)* | **`ON_TROLLEY_OLD_SLOT`** | `CARRIED_BY_CREW` (`t=0.34..0.76`) → `INSTALLING_ON_MACHINE` (`t=0.76..0.94`) | `jackRaiseM = 0.052 m`. `cleanGlow` aktif di `t<0.34`. | **Lead** pindah ke `+Z` (`t<0.33`), bersama **Partner** menggulingkan wheelset 42CrMo4 baru dari troli masuk ke bawah pedestal belakang (`t=0.34..0.94`). |
-| **5** (`s=4`) | **Torsi Baut Pedestal & Turunkan Dongkrak** / *Torque Foot Studs & Lower Hydraulic Jack* | **LOTO:** ON. **Tools:** Kunci Torsi (180 N·m), Kunci Rilis Dongkrak. | **`VISIBLE (NEW)`** *(wheelset 42CrMo4 baru, fault wheel = 0)* | **`ON_TROLLEY_OLD_SLOT`** | `HIDDEN (MERGED_TO_MACHINE)` | `jackRaiseM: 0.052 → 0 m` (`t=0.55..0.94`). `wheelChocksGroup`: `VISIBLE`. | **Lead (+Z)** & **Partner (-Z)** torsi baut M16 (`t<0.55`), lalu **Lead** menurunkan dongkrak hidrolik perlahan hingga roda menapak sempurna di rel (`t=0.55..0.94`). |
-| **6** (`s=5`) | **Lepas Ganjal, Buka LOTO & Uji Gelinding** / *Remove Chocks, Clear LOTO & Travel Check* | **LOTO:** OFF di `t>0.80`. **Tools:** Kunci LOTO, Checklist. | **`VISIBLE (NEW)`** | **`ON_TROLLEY_OLD_SLOT`** | `HIDDEN (MERGED_TO_MACHINE)` | `jackRaiseM = 0`. `wheelChocksGroup` **`HIDDEN` di `t>=0.72`**. `completeTestRun = true` di `t>=0.86`. | **Partner** lepas ganjal bogie depan (`t<0.72`), **Lead** buka Tail LOTO (`t=0.52..0.80`), keduanya amati uji jalan bebas getaran `0.55 m/s`. |
+| Step | Lead Waypoints `(x, z)` & Pose/Tool | Partner Waypoints `(x, z)` & Pose/Tool | Props, Cargo & Clearance Notes |
+| :-: | :--- | :--- | :--- |
+| **1** | `(2.18, 1.40)` → `(4.35, 1.20)` → `(4.35, -1.81)` → `(4.15, -1.81)` (`loto`) | `(3.55, 1.18)` → `(3.22, 1.16)` (`clipboard+pen`, cek RC `0 RPM`) | Semua `Z >= 1.16`. Deflektor Tail `VISIBLE`. |
+| **2** | `(4.15, -1.81)` → `(2.54, -1.16)` (`wrench`, take-up `-Z`) | `(3.22, 1.16)` → `(2.54, 1.16)` (`wrench`, take-up `+Z`) | `tailSlackM: 0→0.085`. |
+| **3** | `(2.54, -1.16)` → `(curTailX, -1.16)` (`wrench`, lepas tutup SNL `-Z`) | `(2.54, 1.16)` → `(curTailX, 1.16)` (`wrench`, lepas RC + tutup SNL `+Z`) | `rcDetachT: 0→1`, `capLiftT: 0→1`, Deflektor Tail `HIDDEN` `t>=0.62`. |
+| **4** | `(curTailX, -1.16)` → `(4.35, -1.16)` → `(4.35, 1.18)` → `(curTailX + 0.62, 1.18)` (`sling` lalu pandu `Z ∈ [1.18, 1.44]`) | `(curTailX, 1.16)` → `(gantryX - 0.48, clamp(hoistZ, 1.16, 1.52))` (tarik rantai `-X` flank) | **`extractPhase` mulai `t>=0.28` setelah Lead tiba di `+Z`!** |
+| **5** | `(akhir S4)` → `(4.35, 1.22)` → `(4.35, -1.16)` → `(curTailX, -1.16)` (`brush+rag`) | `(akhir S4)` → `(curTailX, 1.16)` (`brush+rag`) | `EXTRACTED_WAITING`, `cleanGlow` aktif. |
+| **6** | `(curTailX, -1.16)` → `(4.35, -1.16)` → `(4.35, 1.38)` → ikuti `(np.x + 0.62, clamp(np.z+0.36, 1.18, 1.44))` | `(curTailX, 1.16)` → `(gantryX - 0.48, clamp(hoistZ, 1.16, 1.52))` (tarik rantai) | `INSTALLING` `t=0.24..0.95`. |
+| **7** | `(akhir S6)` → `(4.35, 1.18)` → `(4.35, -1.18)` → `(curTailX, -1.18)` (torsi) → `(2.54, -1.16)` (tegangkan) → `(4.15, -1.81)` (buka LOTO) → `(4.35, -1.38)` | `(akhir S6)` → `(curTailX, 1.18)` (torsi + RC) → `(2.54, 1.16)` (tegangkan) → `(3.92, 1.36)` (`clipboard+pen`) | Deflektor `VISIBLE` `t>=0.22`. LOTO OFF `t>0.84`. `completeTestRun` `t>=0.88`. |
 
 ---
 
-### SOP 09: `rails` — Penggantian Segmen Rel Baja Vignoles (U71Mn, 3.3 m)
-- **Lokasi Stasiun:** `X = +4.05 m` (`X = +2.40..+5.70 m`), `Y = 0.045 m, Z = +0.74 m` (Rel `+Z` Ujung Tail, STASIONER di lantai!)
-- **Peralatan Utama:** Gantry (`X = +4.05 m`, `yaw = 0`, stasioner di dunia!), Service Trolley (`+4.05, 0, +2.62`), Pedestal LOTO (`-3.95, 0, -1.25`), Wheel Chocks (`-3.25, 0, +0.74` setelah parkir)
-- **Total Langkah:** 5 Langkah (`s = 0..4`)
+### SOP 03: `belt` (8 Steps — Cold Splicing)
+- **Props (semua di `this.root`!):** Gantry `X = -4.55, yaw = 0` | Trolley `(-4.55, 0, +2.42)` (`chocks = ON`) | **LOTO `(-5.65, 0, -1.32)` *(FIX COL-05!)*** | Roller Stand `(-4.55, 0, 0)` | Splice Table `(+1.20, +0.042, 0)` *(FIX COL-08!)*.
+- **Shuttle Park:** `shuttleParkX = +0.65 m` (`headWorldX = -2.35`, `travel_motor` di `X = -1.35, Z = -1.07`, `chockX = +2.65`).
 
-| Step | Judul (ID / EN) | Safety / LOTO & Tools | `installedPart` (`railSegCarrier`) | `oldCargo` | `newCargo` | Auxiliary Parts | Worker 1 (Lead) & Worker 2 (Partner) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** (`s=0`) | **Parkir Shuttle (-X) & LOTO Drive Travel** / *Park Shuttle Clear (-X) & LOTO Travel Drive* | **LOTO:** ON di `t>0.64`. **Tools:** Gembok LOTO, Ganjal Roda. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` (`+3.99, 0.811, +2.38`) | `shuttleParkX: 0 → -1.25 m` (`t=0.18..0.72`). **Gantry, Troli, LOTO & Kru TETAP di koordinat dunia (FIX BUG-02)!** `wheelChocksGroup` `VISIBLE` di `(-3.25, 0, +0.74)` setelah parkir (`t>=0.72`). | **Lead:** Jalan ke LOTO `(-3.95, -1.81)` kunci VFD. **Partner:** Berdiri di `(+4.65, +1.30)` verifikasi zona splice rel bebas dari konveyor. |
-| **2** (`s=1`) | **Lepas Klip Tie-Plate & Buffer Stop Kuning** / *Unbolt Tie-Plate Clips & Yellow Buffer Stop* | **LOTO:** ON. **Tools:** 2× Ratchet 24 mm, Linggis. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | `shuttleParkX = -1.25 m`. `boltBackoutM: 0→0.032 m`. `wheelChocksGroup`: `VISIBLE`. | **Lead** di `(+3.30, +1.30)` & **Partner** di `(+4.65, +1.30)` berlutut membuka klip jangkar rel & buffer stop ujung (`X=+5.58 m`). |
-| **3** (`s=2`) | **Angkat Gantry Segmen Rel U71Mn Aus** / *Gantry Lift Inner-Side Worn U71Mn Rail Segment* | **LOTO:** ON. **Tools:** Gantry A-Frame, Rail Tongs. | `HIDDEN` *(setelah `EXTRACTING`)* | `DETACHING_ON_MACHINE` → `HOISTED_ON_CRANE` → `ON_TROLLEY_OLD_SLOT` (`+3.99, 0.811, +2.86`) | `ON_TROLLEY_NEW_SLOT` | `shuttleParkX = -1.25 m`. Gantry mengangkat lurus tepat di atas `X = +4.05 m`! | **Lead** memandu segmen rel 3.3 m keluar dari tie-plate ke troli. **Partner** mengoperasikan rantai tangan hoist (`t=0.24..0.94`). |
-| **4** (`s=3`) | **Sikat Tie-Plate & Pasang Rel U71Mn Baru** / *Brush Tie Plates & Hoist Fresh U71Mn Rail* | **LOTO:** ON. **Tools:** Track Gauge Stick (1.480 mm), Sikat Kawat. | **`HIDDEN (REMOVED)`** *(sampai `t=0.94`)* | **`ON_TROLLEY_OLD_SLOT`** | `HOISTED_ON_CRANE` (`t=0.18..0.78`) → `INSTALLING_ON_MACHINE` (`t=0.78..0.94`) | `shuttleParkX = -1.25 m`. `cleanGlow` aktif di `t<0.22`. | **Partner** menurunkan rel U71Mn baru via gantry. **Lead** menyikat tie-plate (`t<0.20`), memandu rel baru masuk klip, & cek gauge 1.480 mm. |
-| **5** (`s=4`) | **Torsi Klip, Pasang Stop & Uji Lintasan** / *Torque Anchor Clips, Refit Stop & Test Pass* | **LOTO:** OFF di `t>0.80`. **Tools:** Kunci Torsi (160 N·m), Kunci LOTO. | **`VISIBLE (NEW)`** *(rel U71Mn baru, fault rail = 0)* | **`ON_TROLLEY_OLD_SLOT`** | `HIDDEN (MERGED_TO_MACHINE)` | **`wheelChocksGroup` WAJIB `HIDDEN` di `t>=0.74` (FIX BUG-05 — jangan dilindas shuttle!)**. `shuttleParkX: -1.25 → 0 m` (`t=0.80..0.98`). `completeTestRun = true` di `t>=0.86`. | **Lead & Partner** berlutut torsi klip 160 N·m (`t=0.14..0.42`). **Lead** buka LOTO (`t=0.78..0.86`), ganjal dilepas, keduanya amati shuttle kembali ke posisi awal. |
-
----
-
-### SOP 10: `skirtboard` — Penggantian Liner AR400 & Karet Seal Skirtboard (+Z)
-- **Lokasi Stasiun:** `X = 0.00 m, Y = 1.016 m, Z = +0.328 m` (Skirtboard Sisi `+Z`)
-- **Peralatan Utama:** Gantry (`X = 0.00 m`, `yaw = 0`), Service Trolley (`0.00, 0, +2.62`), Pedestal LOTO (`-3.95, 0, -1.25`)
-- **Total Langkah:** 5 Langkah (`s = 0..4`)
-
-| Step | Judul (ID / EN) | Safety / LOTO & Tools | `installedPart` (`skirtReplaceCarrier`) | `oldCargo` | `newCargo` | Auxiliary Parts | Worker 1 (Lead) & Worker 2 (Partner) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** (`s=0`) | **Kunci Drive & Isolasi Gate Chute Batch** / *Lock Out Drives & Isolate Batch Chute Gate* | **LOTO:** ON di `t>0.64`. **Tools:** Gembok LOTO, Pin Gate Chute. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` (`-0.06, 0.778, +2.38`) | Aliran pasir/cullet berhenti & hidden saat LOTO aktif. | **Lead:** Kunci LOTO `(-3.95, -1.81)`. **Partner:** Di `(+0.42, +1.22)` verifikasi gate chute tertutup & inspeksi liner AR400. |
-| **2** (`s=1`) | **Buka Klem Seal & Liner AR400 Aus** / *Unbolt Skirt Seal Clamp & Worn AR400 Liner* | **LOTO:** ON. **Tools:** 2× Ratchet 19 mm, Linggis. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | `boltBackoutM: 0→0.032 m` (11× baut M12 klem skirt). | **Lead** di `(-0.42, +1.22)` & **Partner** di `(+0.42, +1.22)` membuka baut M12 sepanjang papan skirt `+Z`. |
-| **3** (`s=2`) | **Angkat Gantry Skirt Aus & Bersihkan Rangka** / *Gantry Hoist Worn Skirt Assembly & Clean Frame* | **LOTO:** ON. **Tools:** Gantry A-Frame, Sikat Kawat, Scraper. | `HIDDEN` *(setelah `EXTRACTING`)* | `DETACHING_ON_MACHINE` → `HOISTED_ON_CRANE` → `ON_TROLLEY_OLD_SLOT` (`-0.06, 0.778, +2.86`) | `ON_TROLLEY_NEW_SLOT` | `sopAssetPhase = EXTRACTING(p)` (`liftY = 1.58 m`). | **Lead** pandu panel skirt 4.3 m keluar dari gusset 21.4° ke troli. **Partner** tarik rantai hoist (`t=0.24..0.94`). |
-| **4** (`s=3`) | **Angkat & Pasang Liner AR400 + Seal 60A Baru** / *Hoist & Seat New AR400 Liner + 60A Rubber Seal* | **LOTO:** ON. **Tools:** Gantry A-Frame, Alignment Drift Pin. | **`HIDDEN (REMOVED)`** *(sampai `t=0.94`)* | **`ON_TROLLEY_OLD_SLOT`** | `HOISTED_ON_CRANE` (`t=0.18..0.78`) → `INSTALLING_ON_MACHINE` (`t=0.78..0.94`) | `cleanGlow` aktif di `t<0.25`. | **Partner** turunkan liner AR400 + seal karet 60A baru. **Lead** sejajarkan lubang baut gusset tanpa menjepit tepi sabuk. |
-| **5** (`s=4`) | **Torsi Batang Klem, Setel Kontak Seal & Uji** / *Torque Clamp Bar, Set Kiss Contact & Test* | **LOTO:** OFF di `t>0.80`. **Tools:** Kunci Torsi (65 N·m), Feeler Gauge. | **`VISIBLE (NEW)`** | **`ON_TROLLEY_OLD_SLOT`** | `HIDDEN (MERGED_TO_MACHINE)` | `completeTestRun = true` di `t>=0.86`. | **Lead & Partner** torsi M12 @ 65 N·m (`t=0.14..0.42`). **Lead** buka LOTO (`t=0.78..0.86`), keduanya cek tidak ada kebocoran cullet di `1.25 m/s`. |
+| Step | Lead Waypoints `(x, z)` & Pose/Tool | Partner Waypoints `(x, z)` & Pose/Tool | Props, Cargo & Clearance Notes |
+| :-: | :--- | :--- | :--- |
+| **1** | `(0.25, 1.45)` → `(1.20, 1.18)` (`clipboard+pen`, inspeksi splice) | `(-3.25, 1.50)` → `(-2.85, 1.45)` (`clipboard+pen`, cek roll baru di troli) | `shuttleParkX: 0→+0.65`. `Z >= 1.18`. |
+| **2** | `(1.20, 1.18)` → `(2.65, 1.18)` (berlutut pasang wheel chocks `t=0.28..0.72`) | `(-2.85, 1.45)` → **`(-5.95, 1.45)` → `(-5.95, -1.88)` → `(-5.65, -1.88)`** (`loto` kunci & try-start) | **Partner memutar di `X = -5.95` -> 100% BEBAS kaki gantry (`-5.25`)!** `wheelChocks` `VISIBLE` `t>=0.34`. |
+| **3** | `(2.65, 1.18)` → `(3.20, 1.16)` (`wrench`, kendur take-up) → `(1.20, 1.14)` (`knife`, potong 90°) | `(-5.65, -1.88)` → `(-2.65, -1.42)` → `(-0.35, -1.42)` → `(3.20, -1.16)` (`wrench`) → `(1.20, -1.14)` (tahan klem) | **FIX COL-07:** Kedua kru di `Z = ±1.14` (bukan `±0.96`!) & Partner lewat `Z = -1.42` bebas `travel_motor` (`X=-1.35`). |
+| **4** | `(1.20, 1.14)` → `(gantryX + 0.48, clamp(hoistZ, 1.18, 1.48))` (tarik rantai hoist `t>=0.34`) | `(1.20, -1.14)` → `(-0.35, -1.42)` → `(-2.40, -1.42)` → **`(-3.45, -1.38)`** (pandu roll scrap) | **FIX COL-05:** Partner di `(-3.45, -1.38)` bebas kaki gantry `-1.65` & rel `-0.80`! `partVisible = t < 0.16`, `oldAltCargo.visible = t >= 0.16` (nol overlap). |
+| **5** | `(akhir S4)` → `(-0.45, 1.18)` → `(0.65, 1.18)` (`brush`) → `(gantryX + 0.48, clamp(hoistZ, 1.18, 1.48))` (hoist roll baru `t>=0.48`) | `(-3.45, -1.38)` → `(-0.35, -1.40)` (`brush`) → `(-2.40, -1.42)` → **`(-3.95, -1.36)`** (pandu roll ke Stand) | Roll baru naik ke `liftArc` mulus ke `(-4.55, 0.612, 0)`. |
+| **6** | `(akhir S5)` → `(headWorldX, 1.22)` → `(2.95, 1.22)` → `(1.20, 1.16)` (tarik pita belt baru) | `(-3.95, -1.36)` → **`(-4.55, -1.16)`** (kontrol rem stand `t<0.24`) → `(-2.35, -1.42)` → `(0.0, -1.42)` → `(2.95, -1.22)` → `(1.20, -1.16)` | **FIX COL-05:** `(-4.55, -1.16)` kini 100% bebas karena LOTO di `-5.65`! `beltFeedStrapMesh` sinkron `t<0.92`. |
+| **7** | `(1.20, 1.16)` (`knife` → `brush` → `roller` di meja splice `Y = 1.238`) | `(1.20, -1.16)` (`wrench` → `rag` → `clipboard+pen` di meja splice) | **FIX COL-08:** `spliceTableGroup` dinaikkan `+0.042 m` duduk rapi di atas top rail skirtboard! |
+| **8** | **`(1.20, 1.16)`** *(FIX COL-11!)* → `(3.20, 1.16)` (`wrench`, tegangkan) → `(2.65, 1.18)` (lepas ganjal `t=0.48..0.60`) → `(1.10, 1.56)` (`clipboard+pen`) | **`(1.20, -1.16)`** → `(3.20, -1.16)` (`wrench`) → `(-0.35, -1.42)` → `(-2.65, -1.42)` → **`(-5.65, -1.88)`** (buka LOTO `t=0.68..0.75`) → `(-3.65, -1.52)` | `wheelChocks` `HIDDEN` `t>=0.56`. LOTO OFF `t>0.72`. `completeTestRun` `t>=0.74` (FWD/REV). |
 
 ---
 
-### SOP 11: `frame` — Penggantian Tiang Festoon Kabel (1.945 mm) & Perbaikan Rangka (-Z)
-- **Lokasi Stasiun:** `X = -1.72 m, Y = 1.1825 m, Z = -0.613 m` (Sisi `-Z` C-Channel Web)
-- **Peralatan Utama:** Gantry (`X = -1.72 m`, `yaw = π`), Service Trolley (`-1.72, 0, -2.62`), Pedestal LOTO (`-3.95, 0, -1.25`), 2× Wheel Chocks (`+2.00, 0, -0.74`)
-- **Total Langkah:** 6 Langkah (`s = 0..5`) — **MEMILIKI LANGKAH PREP (`s = 3`), TITIK BUG-01!**
+### SOP 04: `belt_motor` (6 Steps — SEW KA77 4.0 kW)
+- **Props:** Gantry `X = -3.00, yaw = π` (`legs Z = +1.65, -3.58`) | Trolley `(-2.90, 0, -2.62)` (`chocks = OFF`) | LOTO `(-4.15, 0, -1.25)`
+- **Cargo & Lift:** `stationWorld = (-3.00, 0.72, -0.78)` | `sideClearZ = -1.22 m` | `liftY = 1.48 m` | `slingXOff = +0.16 m`.
 
-| Step | Judul (ID / EN) | Safety / LOTO & Tools | `installedPart` (`mastCarrier`) | `oldCargo` | `newCargo` | Auxiliary Parts | Worker 1 (Lead) & Worker 2 (Partner) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** (`s=0`) | **Ganjal Roda Rel & LOTO Drive Travel** / *Chock Rail Wheels & LOTO Travel Drive* | **LOTO:** ON di `t>0.64`. **Tools:** 2× Ganjal Roda, Gembok LOTO. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` (`-1.78, 0.794, -2.82`) | **`wheelChocksGroup`: `HIDDEN` saat `t<0.40`, lalu `VISIBLE` di `(2.0, 0, -0.74)` setelah Partner memasangnya (FIX BUG-05)!** | **Lead:** Kunci LOTO `(-3.95, -1.81)`. **Partner:** Jalan ke bogie belakang `(2.0, -1.16)`, berlutut pasang ganjal roda rel `-Z`. |
-| **2** (`s=1`) | **Lepas Kabel Festoon & Klem Tiang** / *Disconnect Festoon Loom & Unbolt Mast Clamps* | **LOTO:** ON. **Tools:** Socket 24 mm, Spanner 17 mm. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` | `boltBackoutM: 0→0.032 m` (4× M16 klem C-channel). `wheelChocksGroup`: `VISIBLE`. | **Lead** di `(-1.62, -1.22)` buka baut klem web atas/bawah. **Partner** di `(-0.92, -1.22)` amankan kabel & catat checklist. |
-| **3** (`s=2`) | **Angkat Gantry Tiang Festoon 1.945 mm Rusak** / *Gantry Hoist Damaged 1,945 mm Festoon Mast* | **LOTO:** ON. **Tools:** Gantry A-Frame, Nylon Sling. | `HIDDEN` *(setelah `EXTRACTING`)* | `DETACHING_ON_MACHINE` → `HOISTED_ON_CRANE` → **`ON_TROLLEY_OLD_SLOT`** (`-1.78, 0.794, -2.42`) | `ON_TROLLEY_NEW_SLOT` | `sopAssetPhase = EXTRACTING(p)` (`liftY = 1.52 m`). `wheelChocksGroup`: `VISIBLE`. | **Lead** pandu tiang bengkok bebas dari motor travel (`X=-2.00`) ke troli `-Z`. **Partner** tarik rantai hoist (`t=0.24..0.94`). |
-| **4** (`s=3`) | **Sikat Web C-Channel & Dudukan Klem** / *Wire-Brush Side C-Channel Web & Seat Pad* | **LOTO:** ON. **Tools:** Sikat Kawat Kuningan, Kain Primer. | **`HIDDEN (REMOVED)` — WAJIB KOSONG! (FIX BUG-01)** | **`ON_TROLLEY_OLD_SLOT` — WAJIB TETAP DI TROLI! (FIX BUG-01)** | **`ON_TROLLEY_NEW_SLOT`** | `sopAssetPhase = EXTRACTED_WAITING`. `cleanGlow` aktif di web `-Z`. Gantry parkir di `Z = -1.35 m`. | **Lead** di `(-1.62, -1.22)` & **Partner** di `(-0.92, -1.14)` menyikat karat/kerak pada web C-channel yang **terbuka kosong**. |
-| **5** (`s=4`) | **Angkat & Klem Tiang Kabel Epoxy-Zinc Baru** / *Hoist & Clamp Fresh Epoxy-Zinc Cable Mast* | **LOTO:** ON. **Tools:** Gantry A-Frame, Waterpass (Spirit Level). | **`HIDDEN (REMOVED)`** *(sampai `t=0.94`)* | **`ON_TROLLEY_OLD_SLOT`** | `HOISTED_ON_CRANE` (`t=0.18..0.78`) → `INSTALLING_ON_MACHINE` (`t=0.78..0.94`) | `sopAssetPhase = INSTALLING(p)`. `wheelChocksGroup`: `VISIBLE`. | **Partner** turunkan tiang baru via gantry. **Lead** dudukkan kedua pelat klem di web `-Z` tegak lurus ±0.2°. |
-| **6** (`s=5`) | **Torsi Klem, Lepas Ganjal & Uji Travel** / *Torque Clamps, Unchock & Travel Test* | **LOTO:** OFF di `t>0.80`. **Tools:** Kunci Torsi (145 N·m), Kunci LOTO. | **`VISIBLE (NEW)`** | **`ON_TROLLEY_OLD_SLOT`** | `HIDDEN (MERGED_TO_MACHINE)` | `sopAssetPhase = INSTALLED_NEW`. `wheelChocksGroup` **`HIDDEN` di `t>=0.72`**. `completeTestRun = true` di `t>=0.86`. | **Lead** torsi M16 @ 145 N·m (`t=0.14..0.42`), lalu buka LOTO (`t=0.72..0.86`). **Partner** lepas ganjal roda di `(2.0, -1.16)` (`t=0.62..0.76`), lalu pantau uji jalan. |
-
----
-
-### SOP 12: `guides_trc` *(Alias: `safety_switch`)* — Penggantian TRC Alignment Safety Switch & Edge Guide Roller (Ø38)
-- **Lokasi Stasiun:** `X = -2.26 m, Y = 0.776 m, Z = +0.5375 m` (Flens Atas Stringer `+Z` Dekat Head)
-- **Peralatan Utama:** Tanpa Gantry (`gantryVisible = false`), Service Trolley (`-2.26, 0, +2.55`), Pedestal LOTO (`-3.95, 0, -1.25`)
-- **Total Langkah:** 4 Langkah (`s = 0..3`)
-
-| Step | Judul (ID / EN) | Safety / LOTO & Tools | `installedPart` (`guidesTrcCarrier`) | `oldCargo` | `newCargo` | Auxiliary Parts | Worker 1 (Lead) & Worker 2 (Partner) |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** (`s=0`) | **Terapkan LOTO & Isolasi Interlock Alignment** / *Apply LOTO & Isolate Alignment Interlock* | **LOTO:** ON di `t>0.65` (0 VAC + 24 VDC Safe). **Tools:** Gembok LOTO, Multimeter. | `VISIBLE (OLD)` | `HIDDEN` | `ON_TROLLEY_NEW_SLOT` (`-2.58, 0.826, +2.55`) | `sopAssetPhase = PRE_EXTRACT`. | **Lead:** Kunci LOTO `(-3.95, -1.81)`. **Partner:** Di `(-1.88, +1.14)` buka terminal box IP65 & inspeksi roller tepi Ø38. |
-| **2** (`s=1`) | **Lepas Switch TRC Rusak & Edge Roller Ø38** / *Unbolt Faulty TRC Switch & Ø38 Edge Roller* | **LOTO:** ON. **Tools:** Spanner 17 & 13 mm, Label Kabel. | `HIDDEN` *(setelah `t>=0.48`)* | `DETACHING_ON_MACHINE` (`t=0.48..0.58`) → **`CARRIED_BY_CREW`** (`t=0.58..0.92`, dibawa tangan Lead ke troli!) → `ON_TROLLEY_OLD_SLOT` (`-2.02, 0.826, +2.55`) | `ON_TROLLEY_NEW_SLOT` | `sopAssetPhase = EXTRACTING(p)` (`p = smoothstep(0.48, 0.94, t)`). | **Lead** tiba di `(-2.64, +1.22)` (`t<0.34`), buka baut bersama **Partner** (`t=0.34..0.48`), lalu **Lead membawa unit TRC lama berjalan ke troli (`Z=+1.85`) dan meletakkannya di slot OLD (FIX BUG-06 — tidak melayang sendiri!)**. |
-| **3** (`s=2`) | **Pasang TRC IP65 Baru & Edge Roller Hardened** / *Mount Fresh IP65 TRC & Hardened Guide Roller* | **LOTO:** ON. **Tools:** Baut M10, Obeng Torx. | **`HIDDEN (REMOVED)`** *(sampai `t=0.94`)* | **`ON_TROLLEY_OLD_SLOT`** | **`CARRIED_BY_CREW`** (`t=0.22..0.72`, diambil Lead dari troli!) → `INSTALLING_ON_MACHINE` (`t=0.72..0.94`) | `cleanGlow` aktif di flens atas (`t<0.35`). | **Partner** bersihkan flens C-channel (`t<0.35`). **Lead** mengambil unit TRC baru dari troli (`Z=+1.85`), berjalan kembali ke mesin, dan memasangnya bersama Partner dengan celah +5 mm dari tepi sabuk. |
-| **4** (`s=3`) | **Kalibrasi Tuas Trip 12°/20° & Uji Tracking** / *Calibrate 12°/20° Trip Arm & Tracking Test* | **LOTO:** OFF di `t>0.78`. **Tools:** Busur Derajat, Kunci LOTO. | **`VISIBLE (NEW)`** *(beacon hijau sehat, fault guide = 0)* | **`ON_TROLLEY_OLD_SLOT`** | `HIDDEN (MERGED_TO_MACHINE)` | `completeTestRun = true` di `t>=0.84`. | **Partner** kalibrasi defleksi 12°/20° (`t=0.14..0.40`). **Lead** torsi M10 lalu buka LOTO (`t=0.74..0.84`). Keduanya pantau tracking sentris `1.25 m/s`. |
+| Step | Lead Waypoints `(x, z)` & Pose/Tool | Partner Waypoints `(x, z)` & Pose/Tool | Props, Cargo & Clearance Notes |
+| :-: | :--- | :--- | :--- |
+| **1** | `(-2.38, -1.40)` → `(-4.15, -1.81)` (`loto` kunci breaker) | `(-3.46, -1.38)` → `(-3.28, -1.38)` (`clipboard+pen`, cek `0 VAC`) | `PRE_EXTRACT`. Keduanya di `Z <= -1.38` (bebas `belt_motor` `-0.915` & `travel_motor` `-1.07`!). |
+| **2** | `(-4.15, -1.81)` → `(-2.45, -1.38)` (`wrench`, lepas torque arm & shrink disc) | `(-3.28, -1.38)` (`wrench`, lepas guard & baut) | Jarak Lead–Partner `0.83 m >= 0.72 m`. `boltBackoutM: 0→0.032`. |
+| **3** | `(-2.45, -1.38)` → ikuti `(cargoPos.x + 0.72, clamp(cargoPos.z - 0.30, -1.52, -1.24))` | `(-3.28, -1.38)` → `(gantryX - 0.48, clamp(hoistZ, -1.52, -1.26))` (tarik rantai hoist) | `EXTRACTING` `t=0.18..0.94`. Lead tidak pernah lebih dekat dari `Z = -1.24` (FIX COL-07). |
+| **4** | `(akhir S3)` → `(-2.45, -1.38)` (`brush+rag`, poles poros Ø64) | `(akhir S3)` → `(-3.28, -1.38)` (`brush+rag`, oles anti-seize) | **`EXTRACTED_WAITING` (BUG-01 FIXED):** `beltMotorSlideGroup = HIDDEN`, `oldAltCargo = ON_TROLLEY_OLD`, `newAltCargo = ON_TROLLEY_NEW`. |
+| **5** | `(-2.45, -1.38)` → ikuti `(cargoPos.x + 0.72, clamp(cargoPos.z - 0.30, -1.52, -1.24))` | `(-3.28, -1.38)` → `(gantryX - 0.48, clamp(hoistZ, -1.52, -1.26))` (tarik rantai) | `INSTALLING` `t=0.18..0.94`. |
+| **6** | `(akhir S5)` → `(-2.45, -1.38)` (torsi) → `(-4.15, -1.81)` (buka LOTO `t=0.78..0.86`) → `(-4.10, -1.50)` | `(akhir S5)` → `(-3.28, -1.38)` (torsi) → `(-2.15, -1.50)` (`clipboard+pen`) | `INSTALLED_NEW` (material SEW baru). LOTO OFF `t>0.80`. `completeTestRun` `t>=0.86`. |
 
 ---
 
-## 4. CHECKLIST IMPLEMENTASI 1:1 UNTUK `@sop-impl`
+### SOP 05: `travel_motor` (5 Steps — SEW KA77 1.5 kW Vertikal)
+- **Props:** Gantry `X = -2.00, yaw = π` | Trolley `(-2.00, 0, -2.62)` (`chocks = OFF`) | LOTO `(-4.15, 0, -1.25)` | Chocks `(+2.00, 0, -0.74)`
+- **Cargo & Lift:** `stationWorld = (-2.00, 0.46, -0.92)` | `sideClearZ = -1.26 m` | `liftY = 1.48 m` | `hookHeadroom = 0.46 m`.
 
-1. **`src/sim/HeadPulleyReplacementSOP.ts`**:
-   - Refaktor `syncAltCargoTrajectories(...)` agar menerima `phase: SopAssetPhase` (`'PRE_EXTRACT' | 'EXTRACTING' | 'EXTRACTED_WAITING' | 'INSTALLING' | 'INSTALLED_NEW'`) dan `phaseT: number`.
-   - Di `evaluateSideGantrySOP`: saat `prepIdx >= 0 && s === prepIdx` (`belt_motor` Step 4 & `frame` Step 4), kirim `phase = 'EXTRACTED_WAITING'`! **Ini menutup BUG-01 secara permanen.**
-   - Perbaiki visibilitas `wheelChocksGroup` pada `frame`, `travel_motor`, `wheels` (muncul hanya setelah Partner memasangnya di Step 1, hilang sebelum test run) dan tambahkan hide `wheelChocksGroup` sebelum test run di `rails` (`t >= 0.74`).
-   - Perbaiki `wheels` Step 1 (Partner ke bogie depan `X = -2.0` untuk pasang ganjal) dan Step 3 (Lead berhenti memutar kunci di `t = 0.50` sebelum roda keluar di `t = 0.52`).
-   - Perbaiki `carry_idlers` & `return_rollers` (`extractPhase` mulai di `t = 0.36..0.38` setelah Lead tiba) dan `guides_trc` (Lead berjalan membawa unit TRC ke/dari troli, bukan objek terbang sendiri).
-   - Perbaiki `belt` Step 4 (hilangkan overlap 4% antara sabuk & gulungan scrap; mulai hoist setelah kru tiba di `t = 0.34`) dan Step 6 (sinkronisasi gulungan baru dengan `beltFeedStrapMesh`).
-   - Ekspor flag `headDeflectorVisible` & `tailDeflectorVisible` pada `SopEvaluationOutput` agar deflektor hanya dilepas saat bongkar-pasang, bukan sejak Step 1.
-   - Pertahankan `boltBackoutM = 0.032` selama `s = 2..installIdx` di `evaluateSideGantrySOP` hingga ditorsi kembali di `testIdx` (`t = 0.14..0.42`).
-2. **`src/sim/ShuttleConveyorTwin.ts`**:
-   - Pindahkan `this.conveyor.add(this.sop.props.root)` (L649) menjadi `this.root.add(this.sop.props.root)` (**FIX BUG-02**).
-   - Di `wheels` (L4156), terapkan `-sopOut.jackRaiseM` pada `rearWheelsetCarrier.position.y` HANYA saat wheelset masih berada di bawah rangka (`PRE_EXTRACT`), bukan saat sedang diekstraksi/di troli (mencegah wheelset tenggelam 52 mm ke dek troli).
-   - Konsumsi `sopOut.headDeflectorVisible` / `sopOut.tailDeflectorVisible` untuk visibilitas `headDeflectorGroup` & `tailDeflectorGroup`.
-   - Saat `sopOut.newPartInConveyor` berubah dari `false` ke `true` pada SOP mana pun (bukan hanya `head_pulley`/`tail_pulley`/`belt`), segera pulihkan kondisi visual/fault part tersebut menjadi **NEW (OEM)** sehingga part tidak terlihat rusak selama langkah uji jalan.
-3. **`src/sim/SopStepCatalog.ts` & `src/i18nSop.ts`**:
-   - Pastikan judul, deskripsi, *safetyCheck*, dan *actionLabel* pada semua 12 SOP (baik EN di `SopStepCatalog.ts` maupun ID di `i18nSop.ts`) 100% sinkron dengan tabel langkah & koordinat pada manual ini.
+| Step | Lead Waypoints `(x, z)` & Pose/Tool | Partner Waypoints `(x, z)` & Pose/Tool | Props, Cargo & Clearance Notes |
+| :-: | :--- | :--- | :--- |
+| **1** | `(-1.38, -1.42)` → `(-4.15, -1.81)` (`loto`) | `(-2.62, -1.42)` → `(-1.20, -1.42)` → `(2.00, -1.18)` (berlutut pasang chocks `t>=0.36`) | `wheelChocks` `VISIBLE` `t>=0.40`. Partner lewat `Z = -1.42` bebas `travel_motor` (`-1.07`)! |
+| **2** | `(-4.15, -1.81)` → `(-1.60, -1.40)` (`wrench`, lepas braket torsi) | `(2.00, -1.18)` → `(-1.20, -1.42)` → `(-2.42, -1.40)` (`wrench`, lepas shrink ring) | Jarak Lead–Partner `0.82 m >= 0.72 m`. `boltBackoutM: 0→0.032`. |
+| **3** | `(-1.60, -1.40)` → ikuti `(cargoPos.x + 0.68, clamp(cargoPos.z - 0.30, -1.52, -1.32))` | `(-2.42, -1.40)` → `(gantryX - 0.48, clamp(hoistZ, -1.52, -1.38))` (tarik rantai) | `EXTRACTING` `t=0.18..0.94`. Bebas dari `cable mast` (`X = -1.72`). |
+| **4** | `(akhir S3)` → `(-1.60, -1.40)` (`brush` `t<0.22`) → ikuti `(cargoPos.x + 0.68, clamp(cargoPos.z - 0.30, -1.52, -1.32))` | `(akhir S3)` → `(gantryX - 0.48, clamp(hoistZ, -1.52, -1.38))` (tarik rantai) | `INSTALLING` `t=0.22..0.94`, `cleanGlow` `t<0.22`. |
+| **5** | `(akhir S4)` → `(-1.60, -1.40)` (torsi) → `(-4.15, -1.81)` (buka LOTO `t=0.78..0.86`) → `(-3.10, -1.50)` | `(akhir S4)` → `(-2.42, -1.40)` (torsi) → `(-1.20, -1.42)` → `(2.00, -1.18)` (lepas chocks `t=0.62..0.76`) → `(-1.05, -1.45)` (`clipboard+pen`) | `wheelChocks` `HIDDEN` `t>=0.72`. LOTO OFF `t>0.80`. `completeTestRun` `t>=0.86`. |
+
+---
+
+### SOP 06: `carry_idlers` (5 Steps — Stasiun #4, Ø89 mm 35°)
+- **Props:** Tanpa Gantry (`gantryVisible = false`) | Trolley `(-0.60, 0, +2.55)` (`chocks = OFF`) | LOTO `(-4.15, 0, -1.25)`
+- **Cargo & Lift:** `stationWorld = (-0.60, 0.88, 0.00)` | `sideClearZ = +1.18 m` | `liftY = 1.20 m`.
+
+| Step | Lead Waypoints `(x, z)` & Pose/Tool | Partner Waypoints `(x, z)` & Pose/Tool | Props, Cargo & Clearance Notes |
+| :-: | :--- | :--- | :--- |
+| **1** | `(-1.15, 1.32)` → `(-4.35, 1.22)` → `(-4.35, -1.81)` → `(-4.15, -1.81)` (`loto`) | `(-0.05, 1.24)` → `(-0.22, 1.16)` (`clipboard+pen`, cek roller macet) | `PRE_EXTRACT`. |
+| **2** | `(-4.15, -1.81)` → `(-2.45, -1.42)` → `(-0.78, -1.18)` (`wrench`, baut transom `-Z`) | `(-0.22, 1.16)` → `(-0.36, 1.16)` (`wrench`, baut transom `+Z`) | `beltCarryLiftM: 0→0.068`. Lead melintas `Z = -1.42` bebas `travel_motor`! |
+| **3** | `(-0.78, -1.18)` → `(-2.45, -1.42)` → `(-4.35, -1.42)` → `(-4.35, 1.24)` → `(-1.22, 1.24)` (`t<0.34`) → **berjalan mengikuti `(cargoPos.x - 0.62, clamp(cargoPos.z + 0.30, 1.22, 1.71))`** | `(-0.36, 1.16)` → `(-0.00, 1.24)` → **berjalan mengikuti `(cargoPos.x + 0.62, clamp(cargoPos.z + 0.30, 1.22, 1.71))`** | **FIX COL-09:** Kru berjalan menggotong hingga `Z = 1.71 m` (tepi depan troli `1.96 m` — nol levitasi telekinetik!). `EXTRACTING` `t=0.36..0.94`. |
+| **4** | `(akhir S3)` → **ambil dari troli di `Z = 1.71` & bawa ke `Z = 1.22`** (`cargoPos.x - 0.62`) | `(akhir S3)` → `(-0.00, 1.24)` (`brush` `t<0.26`) → **ambil bersama dari `Z = 1.71` ke `1.22`** (`cargoPos.x + 0.62`) | `INSTALLING` `t=0.26..0.94`, `cleanGlow` `t<0.26`. Jarak kru `1.24 m >= 0.72 m`. |
+| **5** | `(-1.22, 1.22)` → `(-0.99, 1.16)` (torsi) → `(-4.35, 1.22)` → `(-4.35, -1.81)` → `(-4.15, -1.81)` (buka LOTO) → `(-2.45, -1.42)` → `(-1.85, -1.44)` | `(0.02, 1.22)` → `(-0.21, 1.16)` (torsi) → `(0.35, 1.38)` (`clipboard+pen`) | `beltCarryLiftM: 0.068→0`. LOTO OFF `t>0.78`. `completeTestRun` `t>=0.84`. |
+
+---
+
+### SOP 07: `return_rollers` (4 Steps — Return Roller Ø110 × 950 mm)
+- **Props:** Tanpa Gantry (`gantryVisible = false`) | Trolley `(-0.10, 0, +2.55)` (`chocks = OFF`) | LOTO `(-4.15, 0, -1.25)`
+- **Cargo & Lift:** `stationWorld = (-0.10, 0.463, 0.00)` | `sideClearZ = +1.18 m` | `liftY = 1.12 m`.
+
+| Step | Lead Waypoints `(x, z)` & Pose/Tool | Partner Waypoints `(x, z)` & Pose/Tool | Props, Cargo & Clearance Notes |
+| :-: | :--- | :--- | :--- |
+| **1** | `(-0.65, 1.32)` → `(-4.35, 1.22)` → `(-4.35, -1.81)` → `(-4.15, -1.81)` (`loto`) | `(0.45, 1.24)` → `(0.28, 1.16)` (berlutut pasang baji return) | `beltRetLiftM: 0→0.062`. |
+| **2** | `(-4.15, -1.81)` → `(-4.35, -1.42)` → `(-4.35, 1.22)` → `(-0.72, 1.24)` (`t<0.36`) → **gotong bersama hingga `Z = 1.71 m`** | `(0.28, 1.16)` → `(0.52, 1.24)` → **gotong bersama hingga `Z = 1.71 m`** | **FIX COL-09:** `EXTRACTING` `t=0.38..0.94`, kru jalan sampai `Z = 1.71 m` menaruh di troli. |
+| **3** | `(akhir S2)` → **ambil dari troli `Z = 1.71` & pasang ke `Z = 1.22`** | `(akhir S2)` → `(0.52, 1.24)` (`brush` `t<0.26`) → **ambil bersama dari `Z = 1.71` ke `1.22`** | `INSTALLING` `t=0.26..0.94`, `cleanGlow` `t<0.28`. |
+| **4** | `(-0.72, 1.22)` → `(-0.49, 1.16)` (torsi) → `(-4.35, 1.22)` → `(-4.35, -1.81)` → `(-4.15, -1.81)` (buka LOTO) → `(-2.45, -1.42)` → `(-1.35, -1.44)` | `(0.52, 1.22)` → `(0.29, 1.16)` (torsi + lepas baji) → `(0.85, 1.38)` (`clipboard+pen`) | `beltRetLiftM: 0.062→0`. LOTO OFF `t>0.78`. `completeTestRun` `t>=0.84`. |
+
+---
+
+### SOP 08: `wheels` (6 Steps — Rail Wheelset Ø240 mm, Bogie Belakang)
+- **Props:** Tanpa Gantry | Hydraulic Jack `(+2.00, 0, +0.44)` (stasioner di `this.root`!) | Trolley `(+2.00, 0, +2.62)` (`chocks = OFF`) | LOTO `(+4.15, 0, -1.25)` | Chocks di Bogie Depan `(-2.00, 0, +0.74)`.
+- **Cargo & Lift (FIX COL-02!):** `stationWorld = (+2.00, 0.21, 0.00)` | `sideClearZ = +1.18 m` | **`liftY = 1.18 m`** (`> trolleyOldWorld.y 0.896 + 0.13` -> 100% BEBAS dek & dinding troli!).
+
+| Step | Lead Waypoints `(x, z)` & Pose/Tool | Partner Waypoints `(x, z)` & Pose/Tool | Props, Cargo & Clearance Notes |
+| :-: | :--- | :--- | :--- |
+| **1** | `(1.48, 1.38)` → `(4.35, 1.22)` → `(4.35, -1.81)` → `(4.15, -1.81)` (`loto`) | `(2.52, 1.24)` → `(-2.00, 1.16)` (berlutut pasang chocks bogie depan) | `wheelChocks` `VISIBLE` `t>=0.45` di `(-2.00, 0, +0.74)`. |
+| **2** | `(4.15, -1.81)` → `(4.35, -1.45)` → `(4.35, 1.20)` → `(1.78, 1.20)` (berlutut pompa dongkrak `t>=0.42`) | `(-2.00, 1.16)` → `(2.75, 1.24)` (pantau celah +45 mm) | `jackRaiseM: 0→0.052`. Dongkrak & kru tetap rata di lantai! |
+| **3** | `(1.78, 1.20)` → `(1.78, 1.72)` → `(4.35, 1.72)` → `(4.35, -1.22)` → `(2.00, -1.22)` (`wrench` `t=0.34..0.50`, lalu dorong roda `t>=0.52`) | `(2.75, 1.24)` → `(2.00, 1.24)` (`wrench` `t=0.22..0.50`) → **tarik & angkat roda hingga `Z = 1.76 m`** (`t=0.52..0.96`) | **FIX COL-02 & COL-09:** `liftY = 1.18 m` bebas troli, Partner jalan sampai `Z = 1.76 m`. |
+| **4** | `(2.00, -1.22)` → `(4.35, -1.18)` → `(4.35, 1.72)` → `(1.38, 1.72)` → **gotong bersama dari `Z = 1.76` ke `1.22`** | `(akhir S3)` → **ambil bersama dari `Z = 1.76` ke `1.22`** (`cargoPos.x + 0.62`) | `INSTALLING` `t=0.34..0.94`, `cleanGlow` `t<0.34`. |
+| **5** | **`(1.38, 1.22)`** *(FIX COL-11!)* → `(2.00, 1.22)` (`wrench` `t<0.55`, lalu rilis dongkrak `t=0.55..0.94`) | **`(2.62, 1.22)`** → `(4.35, 1.24)` → `(4.35, -1.22)` → `(2.00, -1.22)` (`wrench`, torsi `-Z`) | `INSTALLED_NEW`. `jackRaiseM: 0.052→0`. |
+| **6** | **`(2.00, 1.22)`** → `(4.35, 1.22)` → `(4.35, -1.81)` → `(4.15, -1.81)` (buka LOTO `t=0.52..0.80`) → `(4.35, -1.38)` | **`(2.00, -1.22)`** → `(4.35, -1.22)` → `(4.35, 1.24)` → `(-2.00, 1.16)` (lepas chocks `t=0.52..0.72`) → `(-1.45, 1.48)` (`clipboard+pen`) | `wheelChocks` `HIDDEN` `t>=0.72`. LOTO OFF `t>0.80`. `completeTestRun` `t>=0.86`. |
+
+---
+
+### SOP 09: `rails` (5 Steps — Segmen Rel Vignoles U71Mn, 3.3 m)
+- **Props (FIX COL-06!):** Gantry `X = +4.05, yaw = 0` (`legs X ∈ [3.35, 4.75]`) | Trolley `(+4.05, 0, +2.62)` (`chocks = OFF`) | **LOTO `(+5.15, 0, -1.25)`** *(bebas kaki gantry `+4.75` & jauh dari shuttle parkir `-1.25 m`!)* | Chocks `(-3.25, 0, +0.74)`.
+- **Cargo & Lift:** `stationWorld = (+4.05, 0.045, +0.74)` | `sideClearZ = +1.22 m` | `liftY = 1.28 m`.
+
+| Step | Lead Waypoints `(x, z)` & Pose/Tool | Partner Waypoints `(x, z)` & Pose/Tool | Props, Cargo & Clearance Notes |
+| :-: | :--- | :--- | :--- |
+| **1** | `(3.43, 1.38)` → `(5.95, 1.26)` → `(5.95, -1.81)` → **`(5.15, -1.81)`** (`loto`) | `(4.67, 1.32)` → `(4.65, 1.30)` (`clipboard+pen`, cek shuttle parkir) | `shuttleParkX: 0→-1.25`. `wheelChocks` `VISIBLE` `t>=0.72`. Jarak jalan Lead dipangkas dari 13 m menjadi 3.8 m! |
+| **2** | `(5.15, -1.81)` → `(5.95, -1.81)` → `(5.95, 1.30)` → `(3.30, 1.30)` (berlutut buka klip rel) | `(4.65, 1.30)` (berlutut buka klip & buffer stop) | `boltBackoutM: 0→0.032`. |
+| **3** | `(3.30, 1.30)` → `(3.20, 1.24)` → ikuti `(cargoPos.x - 0.85, clamp(cargoPos.z + 0.30, 1.22, 1.48))` | `(4.65, 1.30)` → `(gantryX + 0.48, clamp(hoistZ, 1.18, 1.52))` (tarik rantai) | `EXTRACTING` `t=0.18..0.94`. |
+| **4** | `(akhir S3)` → `(3.30, 1.30)` (`brush` `t<0.22`) → ikuti `(cargoPos.x - 0.85, clamp(cargoPos.z + 0.30, 1.22, 1.48))` | `(akhir S3)` → `(gantryX + 0.48, clamp(hoistZ, 1.18, 1.52))` (tarik rantai) | `INSTALLING` `t=0.22..0.94`, `cleanGlow` `t<0.22`. |
+| **5** | `(akhir S4)` → `(3.30, 1.30)` (torsi) → `(5.95, 1.30)` → `(5.95, -1.81)` → `(5.15, -1.81)` (buka LOTO `t=0.72..0.80`) → **`(5.95, -1.81)` → `(5.95, 1.44)` → `(3.20, 1.44)`** | `(akhir S4)` → `(4.65, 1.30)` (torsi) → `(5.10, 1.44)` (`clipboard+pen`) | **FIX COL-01:** Lead kembali ke `+Z` memutar lewat `X = +5.95` — **NOL menembus konveyor!** `wheelChocks` `HIDDEN` `t>=0.74`. `shuttleParkX: -1.25→0` (`t=0.80..0.98`). |
+
+---
+
+### SOP 10: `skirtboard` (5 Steps — Liner AR400 & Karet Seal `+Z`)
+- **Props (FIX COL-03!):** **Gantry `X = +1.15, yaw = 0`** *(bebas total dari Feed Chute `X ∈ [-0.535, +0.535]`!)* | **Trolley `(+1.15, 0, +2.62)`** (`chocks = OFF`) | LOTO `(-4.15, 0, -1.25)`.
+- **Cargo & Lift (FIX COL-03!):** `stationWorld = (+1.15, 1.016, +0.328)` | **Slide horizontal keluar ke `sideClearZ = +1.18 m` pada `Y = 1.016 m` (di bawah chute `1.19 m`) SEBELUM diangkat ke `liftY = 1.48 m`!**
+
+| Step | Lead Waypoints `(x, z)` & Pose/Tool | Partner Waypoints `(x, z)` & Pose/Tool | Props, Cargo & Clearance Notes |
+| :-: | :--- | :--- | :--- |
+| **1** | `(0.55, 1.38)` → `(-4.35, 1.24)` → `(-4.35, -1.81)` → `(-4.15, -1.81)` (`loto`) | `(1.75, 1.32)` → `(1.55, 1.22)` (`clipboard+pen`, cek gate chute) | `PRE_EXTRACT`. |
+| **2** | `(-4.15, -1.81)` → `(-4.35, -1.81)` → `(-4.35, 1.22)` → `(0.73, 1.22)` (`wrench`, buka baut M12) | `(1.55, 1.22)` (`wrench`, buka baut M12) | Jarak Lead–Partner `0.82 m >= 0.72 m`. `boltBackoutM: 0→0.032`. |
+| **3** | `(0.73, 1.22)` → ikuti `(cargoPos.x - 0.68, clamp(cargoPos.z + 0.30, 1.22, 1.48))` | `(1.55, 1.22)` → `(gantryX + 0.48, clamp(hoistZ, 1.18, 1.52))` (tarik rantai) | `EXTRACTING` `t=0.18..0.94`. Gantry di `X = +1.15` **100% bebas Chute!** |
+| **4** | `(akhir S3)` → `(0.73, 1.22)` (`brush` `t<0.22`) → ikuti `(cargoPos.x - 0.68, clamp(cargoPos.z + 0.30, 1.22, 1.48))` | `(akhir S3)` → `(gantryX + 0.48, clamp(hoistZ, 1.18, 1.52))` (tarik rantai) | `INSTALLING` `t=0.22..0.94`, `cleanGlow` `t<0.22`. |
+| **5** | `(akhir S4)` → `(0.73, 1.22)` (torsi) → `(-4.35, 1.22)` → `(-4.35, -1.81)` → `(-4.15, -1.81)` (buka LOTO `t=0.72..0.80`) → **`(-4.35, -1.81)` → `(-4.35, 1.44)` → `(-0.85, 1.44)`** | `(akhir S4)` → `(1.55, 1.22)` (torsi) → `(2.20, 1.42)` (`clipboard+pen`) | **FIX COL-01:** Lead kembali ke `+Z` memutar lewat `X = -4.35` — **NOL menembus konveyor!** LOTO OFF `t>0.80`. `completeTestRun` `t>=0.86`. |
+
+---
+
+### SOP 11: `frame` (6 Steps — Cable Festoon Mast 1.945 m `-Z`)
+- **Props:** Gantry `X = -1.72, yaw = π` | Trolley `(-1.72, 0, -2.62)` (`chocks = OFF`) | LOTO `(-4.15, 0, -1.25)` | Chocks `(+2.00, 0, -0.74)`.
+- **Cargo & Lift (FIX COL-04!):** `stationWorld = (-1.72, 1.1825, -0.613)` | `sideClearZ = -1.22 m` | **`liftY = 1.32 m`** (`top <= 2.08 m`, `hookY = 2.20 m`) + **rotasi rebah horizontal `mastCarrier.rotation.z = lerp(0, Math.PI / 2, pTrolley)`** selama transit ke troli agar duduk rata di `Y = 0.794` tanpa menusuk dek troli!
+
+| Step | Lead Waypoints `(x, z)` & Pose/Tool | Partner Waypoints `(x, z)` & Pose/Tool | Props, Cargo & Clearance Notes |
+| :-: | :--- | :--- | :--- |
+| **1** | `(-1.16, -1.40)` → `(-2.45, -1.42)` → `(-4.15, -1.81)` (`loto`) | `(-0.42, -1.36)` → `(2.00, -1.18)` (berlutut pasang chocks `t>=0.36`) | `wheelChocks` `VISIBLE` `t>=0.40`. |
+| **2** | `(-4.15, -1.81)` → `(-2.45, -1.42)` → `(-1.60, -1.30)` (`wrench`, buka klem mast) | `(2.00, -1.18)` → `(-0.88, -1.26)` (`clipboard+pen`, amankan kabel) | Jarak Lead–Partner `0.72 m`. `boltBackoutM: 0→0.032`. |
+| **3** | `(-1.60, -1.30)` → ikuti `(cargoPos.x + 0.68, clamp(cargoPos.z - 0.30, -1.52, -1.26))` | `(-0.88, -1.26)` → `(gantryX - 0.48, clamp(hoistZ, -1.52, -1.38))` (tarik rantai) | **FIX COL-04 & COL-11:** Tiang rebah horizontal saat ke troli; Partner di `Z <= -1.38` bebas `travel_motor` (`-2.00, -1.07`). |
+| **4** | `(akhir S3)` → `(-1.60, -1.30)` (`brush+rag`, sikat web C-channel) | `(akhir S3)` → `(-0.88, -1.26)` (`brush+rag`, bersihkan dudukan) | **`EXTRACTED_WAITING` (BUG-01 FIXED):** `mastCarrier = HIDDEN`, `oldAltCargo = ON_TROLLEY_OLD`, `newAltCargo = ON_TROLLEY_NEW`. |
+| **5** | `(-1.60, -1.30)` → ikuti `(cargoPos.x + 0.68, clamp(cargoPos.z - 0.30, -1.52, -1.26))` | `(-0.88, -1.26)` → `(gantryX - 0.48, clamp(hoistZ, -1.52, -1.38))` (tarik rantai) | `INSTALLING` `t=0.18..0.94` (tiang tegak kembali dari horizontal saat masuk web!). |
+| **6** | `(akhir S5)` → `(-1.60, -1.30)` (torsi) → `(-2.45, -1.42)` → `(-4.15, -1.81)` (buka LOTO) → `(-2.85, -1.50)` | `(akhir S5)` → `(-0.88, -1.26)` → `(2.00, -1.18)` (lepas chocks `t=0.62..0.76`) → `(-0.78, -1.45)` (`clipboard+pen`) | `INSTALLED_NEW`. `wheelChocks` `HIDDEN` `t>=0.72`. LOTO OFF `t>0.80`. `completeTestRun` `t>=0.86`. |
+
+---
+
+### SOP 12: `guides_trc` (4 Steps — TRC Alignment Safety Switch & Edge Roller Ø38)
+- **Props:** Tanpa Gantry | Trolley `(-2.26, 0, +2.55)` (`chocks = OFF`) | LOTO `(-4.15, 0, -1.25)`
+- **Cargo & Lift:** `stationWorld = (-2.26, 0.776, +0.5375)` | `liftY = 1.12 m` (dibawa tangan Lead langsung).
+
+| Step | Lead Waypoints `(x, z)` & Pose/Tool | Partner Waypoints `(x, z)` & Pose/Tool | Props, Cargo & Clearance Notes |
+| :-: | :--- | :--- | :--- |
+| **1** | `(-2.81, 1.32)` → `(-4.35, 1.22)` → `(-4.35, -1.81)` → `(-4.15, -1.81)` (`loto`) | `(-1.71, 1.24)` → `(-1.88, 1.18)` (`clipboard+pen`, cek box IP65) | `PRE_EXTRACT`. |
+| **2** | `(-4.15, -1.81)` → `(-4.35, -1.42)` → `(-4.35, 1.22)` → `(-2.64, 1.22)` (`wrench` `t=0.34..0.48`), lalu **bawa unit TRC jalan ke `(-2.34, 1.72)`** (`t=0.48..0.92`) | `(-1.88, 1.18)` (`t<0.48` bantu tahan) → `(-1.88, 1.22)` (amati) | Lead berjalan mengantar unit TRC hingga `Z = 1.72 m` (24 cm di depan troli `1.96 m` — nol tembus troli & nol melayang!). |
+| **3** | `(-2.34, 1.72)` → ambil unit TRC baru di troli (`t<0.22`) → **bawa kembali ke `(-2.64, 1.22)`** (`t=0.22..0.72`) → pasang (`t>=0.72`) | `(-1.88, 1.22)` (`brush` `t<0.35`, bantu sejajarkan +5 mm dari tepi sabuk) | Jarak Lead–Partner `0.76 m >= 0.72 m`. `INSTALLING` `t=0.22..0.94`. |
+| **4** | `(-2.64, 1.22)` → `(-2.65, 1.18)` (torsi) → `(-4.35, 1.22)` → `(-4.35, -1.81)` → `(-4.15, -1.81)` (buka LOTO `t=0.74..0.84`) → `(-3.55, -1.46)` | `(-1.88, 1.22)` → `(-1.87, 1.18)` (kalibrasi 12°/20°) → `(-1.31, 1.38)` (`clipboard+pen`) | `INSTALLED_NEW` (beacon hijau). LOTO OFF `t>0.78`. `completeTestRun` `t>=0.84`. |
+
+---
+
+## SECTION D — ACTIONABLE IMPLEMENTATION HANDOFF CHECKLIST
+
+### Untuk `@rig-props-fixer` (`MaintenanceWorkerRig.ts` + `SopStepCatalog.ts`)
+1. **`src/sim/SopStepCatalog.ts`:**
+   - Ubah `LOTO_POS` ke `(-4.15, 0, -1.25)` dan `TAIL_LOTO_POS` ke `(+4.15, 0, -1.25)` (**COL-10**).
+   - Ubah `PART_SOP_META.belt.lotoPos` ke `(-5.65, 0, -1.32)` (**COL-05**).
+   - Ubah `PART_SOP_META.rails.lotoPos` ke `(+5.15, 0, -1.25)` (**COL-06**).
+   - Ubah `PART_SOP_META.skirtboard.gantryX` ke `+1.15` dan `trolleyPos` ke `(+1.15, 0, +2.62)` (**COL-03**).
+2. **`src/sim/MaintenanceWorkerRig.ts`:**
+   - Naikkan seluruh geometri `spliceTableGroup` (`benchBoard`, `crossBeam`, `toolTray`, kaleng lem, T-square) dan `spliceSeamGroup` sebesar **`+0.042 m`** pada Y agar `crossBeam` duduk rata di atas `skirtFrame` top rail (`Y = 1.183`) tanpa interpenetrasi (**COL-08**).
+
+### Untuk `@sop-animator` (`HeadPulleyReplacementSOP.ts` + `ShuttleConveyorTwin.ts`)
+1. **`src/sim/HeadPulleyReplacementSOP.ts`:**
+   - **COL-01 (`evaluateSideGantrySOP` `s === testIdx`):** Tambah waypoint perimeter `wrapX` saat Lead kembali dari LOTO (`-Z`) ke sisi `+Z` pada `skirtboard` (`-4.35`) dan `rails` (`+5.95`).
+   - **COL-02 (`evaluateWheelsetSOP` + `syncAltCargoTrajectories`):** Naikkan `wheels` `liftY` dari `0.52` → **`1.18 m`** dan pastikan `syncAltCargoTrajectories` mengangkat di atas `Math.max(trolleyY, stationY) + 0.25`.
+   - **COL-03 (`evaluateSideGantrySOP` `skirtboard`):** Gunakan `tx = +1.15`, geser `pSlide` keluar ke `+Z = 1.18` di `Y = 1.016` sebelum `pUp` ke `liftY = 1.48`.
+   - **COL-04 (`evaluateSideGantrySOP` `frame`):** Turunkan `liftY` ke `1.32 m`, ekspor `partRotZ` pada `SopEvaluationOutput` (rebahkan `0 → Math.PI / 2` selama `pTrolley` pada `EXTRACTING` dan `Math.PI / 2 → 0` pada `INSTALLING`).
+   - **COL-05 (`evaluateBeltSOP`):** Rutekan Partner ke LOTO `(-5.65, -1.88)` lewat `X = -5.95`, rem stand di `(-4.55, -1.16)`, panduan Step 4 di `(-3.45, -1.38)`, dan `beltClamps` di bench `Y = 1.266`.
+   - **COL-07 & COL-11 (Seluruh 12 SOP):** Perbaiki seluruh 63 waypoint yang melanggar `|Z| < 1.12` (gunakan `>= 1.16` di `+Z`, `<= -1.16` di `-Z` umum, `<= -1.38` melintas `X ∈ [-3.30, -1.45]`, `<= -1.48` saat `belt_motor` mundur) dan tutup semua *C0 step-to-step position snaps*.
+   - **COL-09 (`evaluateCartAssemblySOP` & `evaluateWheelsetSOP`):** Izinkan kru manual-carry berjalan hingga `Z = 1.71..1.76 m` saat menaruh/mengambil beban di troli (nol levitasi 1.13 m).
+   - **COL-12:** Panggil `this.props.setTrolleyChocksVisible(kind === 'head_drum' || kind === 'tail_drum' || kind === 'belt_roll')` di `start()` dan naikkan `sideClearZ = sideSign * 1.22`.
+2. **`src/sim/ShuttleConveyorTwin.ts`:**
+   - Terapkan `this.mastCarrier.rotation.z = sopOut.partRotZ` saat SOP `frame` aktif (reset ke `0` saat selesai/stop) agar tiang 1.945 m rebah rata di atas troli tanpa menusuk dek (**COL-04**).
